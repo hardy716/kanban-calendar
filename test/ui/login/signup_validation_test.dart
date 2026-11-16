@@ -53,7 +53,8 @@ void main() {
     const cases = <String, String>{
       'test12': 'Include at least one symbol (e.g. ! @ #)',
       'test!!': 'Include at least one number',
-      '1234!!': 'Include at least one letter',
+      '1234!!': 'Include at least one lowercase letter',
+      'ABCD12!': 'Include at least one lowercase letter',
       'a1!': 'Use at least 6 characters',
     };
 

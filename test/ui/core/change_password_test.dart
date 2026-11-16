@@ -144,7 +144,7 @@ void main() {
     const cases = <String, String>{
       'new456': 'Include at least one symbol (e.g. ! @ #)',
       'newnew@': 'Include at least one number',
-      '123456@': 'Include at least one letter',
+      '123456@': 'Include at least one lowercase letter',
       'a1!': 'Use at least 6 characters',
     };
 

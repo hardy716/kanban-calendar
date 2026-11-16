@@ -36,7 +36,7 @@
 
 데모는 서버가 없어 **자격이 맞는지는 검사하지 않는다** — 다른 이메일·비밀번호
 조합으로도 들어와진다. 다만 **형식과 정책은 똑같이 걸린다**: 이메일은
-정규식을, 비밀번호는 **영문·숫자·기호를 섞어 6자 이상**을 통과해야 한다.
+정규식을, 비밀번호는 **소문자·숫자·기호를 섞어 6자 이상**을 통과해야 한다.
 위 값이 그 정책을 지키는 예다.
 
 ⋮ 메뉴의 **Change password**도 눌러볼 수 있다. 현재 비밀번호는 아무 값이나
@@ -58,7 +58,7 @@ Firebase에 붙는 실제 앱은 [hardy-kanban-board.web.app](https://hardy-kanb
 | 스택 | Flutter 3.41.8 / Dart 3.11.5 · provider(`ChangeNotifier`) · Firebase(Auth + Firestore) · go_router · freezed |
 | 플랫폼 | Android · iOS · Web · macOS · Windows · Linux |
 | 규모 | `lib/` **90파일 9,227줄** (생성 코드 제외) |
-| 테스트 | **681개** 통과, skip 0 — 그중 **16개가 아키텍처 규칙 자체**를 검사한다 |
+| 테스트 | **685개** 통과, skip 0 — 그중 **16개가 아키텍처 규칙 자체**를 검사한다 |
 | 보안 규칙 | Firestore 규칙 테스트 **34개** (에뮬레이터에 실제 요청을 쏜다) |
 | 정적 분석 | `flutter analyze` 경고 0 |
 
@@ -120,9 +120,12 @@ find lib -name '*.dart' ! -name '*.g.dart' ! -name '*.freezed.dart' ! -name '*.g
 - **날짜 범위 필터** — 지금 보이는 태스크 수를 함께 표시한다
 - **다크 모드** — 기기별로 영속한다(계정이 아니라 기기에 묶이는 설정이다)
 - **이메일 인증 가입 · 비밀번호 재설정 · 비밀번호 변경 · 계정 탈퇴**
-- **자격 정책** — 이메일은 정규식, 비밀번호는 영문·숫자·기호 혼합 6자 이상.
-  **가입과 로그인 양쪽**에 건다 — 약한 비밀번호가 계속 쓰이는 것을 막으려면
-  들어오는 길목에서도 걸러야 한다
+- **자격 정책** — 이메일은 정규식, 비밀번호는 **소문자·숫자·기호 혼합 6자
+  이상**. 가입·로그인·비밀번호 변경 **모두**에 건다
+- **같은 규칙을 서버에도 건다.** 폼만으로는 비밀번호 **재설정**을 막을 수
+  없다 — 그 흐름은 Firebase가 호스팅하는 페이지라 이 앱의 폼을 거치지
+  않는다. Identity Platform의 password policy를 같은 조건으로 켜 두어,
+  재설정·변경·가입 어느 경로로도 약한 비밀번호가 들어오지 못하게 한다
 - **정책에 막힌 사람에게는 탈출구가 있다.** 정책 이전에 만들어진 비밀번호는
   서버에서 여전히 유효한데 폼이 막으므로, 로그인 화면에 **Reset Password를
   항상 띄운다**. 오류 배너 안에 두면 안 되는 이유: 폼 validator에 막히면
@@ -384,6 +387,29 @@ Firebase 프로젝트는 `.firebaserc`에 박혀 있어 아래 명령들은 `--p
 ./firestore_rules_test/run.sh        # 규칙 테스트 34개부터
 firebase deploy --only firestore
 ```
+
+#### 비밀번호 정책 — 저장소 밖에 있는 설정
+
+클라이언트 정책(`domain/models/auth/credential_policy.dart`)과 **같은 규칙**이
+Firebase Identity Platform에도 걸려 있다. 둘 중 하나만 있으면 구멍이 난다:
+
+- 서버만 있으면 → 사용자가 서버에 갔다가 일반 오류를 받는다(어디가 틀렸는지
+  모른다)
+- 클라이언트만 있으면 → **비밀번호 재설정으로 우회된다.** 그 페이지는
+  Firebase가 호스팅하고 이 앱의 폼을 거치지 않는다
+
+```bash
+# 현재 정책 읽기 (firebase CLI 로그인 상태의 토큰을 쓴다)
+TOK=$(python3 -c "import json,os;print(json.load(open(os.path.expanduser(
+  '~/.config/configstore/firebase-tools.json')))['tokens']['access_token'])")
+curl -s -H "Authorization: Bearer $TOK" \
+  "https://identitytoolkit.googleapis.com/admin/v2/projects/hardy-kanban-board/config" \
+  | python3 -m json.tool | grep -A12 passwordPolicyConfig
+```
+
+클라이언트가 "영문"이 아니라 **"소문자"**를 요구하는 이유가 여기 있다 —
+Identity Platform이 표현할 수 있는 조건이 `containsLowercaseCharacter`뿐이라,
+"영문 아무거나"로 두면 `ABCDEF1!`이 폼은 통과하고 서버에서 거절당한다.
 
 `firestore.indexes.json`은 **지우지 마라.** 보드 목록(`ownerId` + `createdAt`)과
 칸반(`ownerId` + `boardId` + `createdAt`)이 복합 인덱스를 요구한다. 이 파일이

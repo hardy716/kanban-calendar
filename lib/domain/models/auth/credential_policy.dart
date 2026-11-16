@@ -17,7 +17,13 @@ enum EmailProblem { empty, malformed }
 /// 로그인에는 적용하지 않는다. 정책을 뒤에 바꾸면 그 전에 만들어진 비밀번호를
 /// 쓰는 사람이 **로그인 폼에서** 막히는데, 그 비밀번호는 서버에서 여전히
 /// 유효하다. 정책은 비밀번호를 **만드는 순간**에만 건다.
-enum PasswordProblem { empty, tooShort, missingLetter, missingDigit, missingSymbol }
+enum PasswordProblem {
+  empty,
+  tooShort,
+  missingLowercase,
+  missingDigit,
+  missingSymbol,
+}
 
 /// 새 비밀번호의 최소 길이. Firebase Auth의 하한(6)과 같은 값이다 —
 /// 더 낮추면 서버가 `weak-password`로 되돌려보낸다.
@@ -39,7 +45,14 @@ final _emailPattern = RegExp(
   r'(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$',
 );
 
-final _letter = RegExp(r'[A-Za-z]');
+/// 대문자가 아니라 **소문자**를 요구한다.
+///
+/// 서버(Firebase Identity Platform)의 비밀번호 정책이 표현할 수 있는 조건이
+/// `containsLowercaseCharacter`뿐이기 때문이다 — "영문 아무거나"라는 조건이
+/// 없다. 클라이언트만 느슨하게 두면 `ABCDEF1!` 같은 값이 이 폼을 통과한 뒤
+/// 서버에서 거절당하고, 사용자는 어디가 틀렸는지 모르는 일반 문구를 받는다.
+/// 양쪽을 **정확히 같은 규칙**으로 맞춘다.
+final _lowercase = RegExp(r'[a-z]');
 final _digit = RegExp(r'[0-9]');
 
 /// 영문·숫자가 아닌 모든 글자를 기호로 본다.
@@ -67,7 +80,7 @@ PasswordProblem? validateNewPassword(String? value) {
   final password = value ?? '';
   if (password.isEmpty) return PasswordProblem.empty;
   if (password.length < minPasswordLength) return PasswordProblem.tooShort;
-  if (!_letter.hasMatch(password)) return PasswordProblem.missingLetter;
+  if (!_lowercase.hasMatch(password)) return PasswordProblem.missingLowercase;
   if (!_digit.hasMatch(password)) return PasswordProblem.missingDigit;
   if (!_symbol.hasMatch(password)) return PasswordProblem.missingSymbol;
   return null;

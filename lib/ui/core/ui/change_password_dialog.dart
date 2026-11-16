@@ -84,7 +84,8 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
             _status = (text: 'Current password is incorrect.', isError: true));
       case NewPasswordTooWeak():
         setState(() => _status =
-            (text: 'That password is too weak. Try a longer one.', isError: true));
+            (text: 'The server rejected that password. Try a different one.',
+             isError: true));
       case null:
         break; // 실행되지 않은 명령 — 재진입이 막힌 경우다
     }
@@ -95,7 +96,8 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
         null => null,
         PasswordProblem.empty => 'Please enter a new password',
         PasswordProblem.tooShort => 'Use at least $minPasswordLength characters',
-        PasswordProblem.missingLetter => 'Include at least one letter',
+        PasswordProblem.missingLowercase =>
+          'Include at least one lowercase letter',
         PasswordProblem.missingDigit => 'Include at least one number',
         PasswordProblem.missingSymbol =>
           'Include at least one symbol (e.g. ! @ #)',

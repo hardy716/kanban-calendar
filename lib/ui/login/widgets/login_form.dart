@@ -150,7 +150,8 @@ class _LoginFormState extends State<LoginForm> {
         PasswordProblem.empty => 'Please enter your password',
         PasswordProblem.tooShort =>
           'Use at least $minPasswordLength characters',
-        PasswordProblem.missingLetter => 'Include at least one letter',
+        PasswordProblem.missingLowercase =>
+          'Include at least one lowercase letter',
         PasswordProblem.missingDigit => 'Include at least one number',
         PasswordProblem.missingSymbol =>
           'Include at least one symbol (e.g. ! @ #)',

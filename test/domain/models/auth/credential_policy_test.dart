@@ -59,7 +59,7 @@ void main() {
       // README가 데모 자격으로 적는 값. 여기서 깨지면 문서가 거짓말이 된다.
       'test123!',
       'a1!aaa',
-      'Pa55w0rd!',
+      'Pa55w0rd!',   // 대소문자 섞여도 소문자가 있으면 된다
       'aaa1 !',   // 공백도 기호로 센다
     ];
 
@@ -73,13 +73,15 @@ void main() {
       '': PasswordProblem.empty,
       'a1!': PasswordProblem.tooShort,
       'a1!aa': PasswordProblem.tooShort,          // 5자
-      '123456!': PasswordProblem.missingLetter,
+      '123456!': PasswordProblem.missingLowercase,
+      // 서버 정책이 표현할 수 있는 조건이 '소문자'뿐이라 대문자만으로는 안 된다.
+      'ABCDEF1!': PasswordProblem.missingLowercase,
       'abcdef!': PasswordProblem.missingDigit,
       'abcd1234': PasswordProblem.missingSymbol,
       'test123': PasswordProblem.missingSymbol,   // 기호만 빠진 흔한 실수
-      // 한글은 '영문'이 아니다 — 기호로 세어지므로 symbol은 채우지만
-      // letter는 못 채운다.
-      '한글123!': PasswordProblem.missingLetter,
+      // 한글은 소문자가 아니다 — 기호로 세어지므로 symbol은 채우지만
+      // lowercase는 못 채운다.
+      '한글123!': PasswordProblem.missingLowercase,
     };
 
     cases.forEach((password, expected) {
@@ -96,7 +98,7 @@ void main() {
   test('비밀번호는 공백을 떼지 않는다 — 공백도 적법한 글자다', () {
     // 떼면 사용자가 친 것과 서버에 가는 것이 달라진다.
     expect(validateNewPassword('  a1!  '), isNull);
-    expect(validateNewPassword('      '), PasswordProblem.missingLetter);
+    expect(validateNewPassword('      '), PasswordProblem.missingLowercase);
   });
 
   test('최소 길이는 Firebase의 하한과 같다', () {
