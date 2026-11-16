@@ -80,6 +80,21 @@ class AuthRepositoryMemory extends AuthRepository {
   Future<Result<bool>> reauthenticate({required String password}) async =>
       Result.ok(password.isNotEmpty);
 
+  /// 데모에는 저장된 비밀번호가 없으므로 비어 있지만 않으면 바꾼 셈 친다.
+  ///
+  /// 실제로 저장하고 다음 로그인에 요구하면, 바꾼 값을 잊은 방문자가 데모에서
+  /// 갇힌다. 새로고침하면 어차피 처음으로 돌아가는 빌드다.
+  @override
+  Future<Result<ChangePasswordOutcome>> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    if (currentPassword.isEmpty) {
+      return const Result.ok(WrongCurrentPassword());
+    }
+    return const Result.ok(PasswordChanged());
+  }
+
   /// 세션만 비운다. 보드·태스크를 지우는 것은 호출부의 몫이다 —
   /// Repository는 서로를 모른다.
   @override

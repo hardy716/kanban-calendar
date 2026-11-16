@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../domain/models/auth/auth_outcome.dart';
 import '../../../utils/result.dart';
+import '../view_models/change_password_viewmodel.dart';
 import '../view_models/delete_account_viewmodel.dart';
+import 'change_password_dialog.dart';
 import 'error_feedback.dart';
 import 'status_banner.dart';
 
@@ -16,9 +18,14 @@ import 'status_banner.dart';
 /// `ui/core/ui/`에 사는 이유는 [LogoutButton]과 같다 — 로그인한 뒤의 화면이
 /// 쓰는 위젯이지 어느 한 화면의 것이 아니다.
 class AccountMenuButton extends StatelessWidget {
-  const AccountMenuButton({super.key, required this.viewModel});
+  const AccountMenuButton({
+    super.key,
+    required this.viewModel,
+    required this.changePasswordViewModel,
+  });
 
   final DeleteAccountViewModel viewModel;
+  final ChangePasswordViewModel changePasswordViewModel;
 
   @override
   Widget build(BuildContext context) {
@@ -26,6 +33,19 @@ class AccountMenuButton extends StatelessWidget {
       icon: const Icon(Icons.more_vert),
       tooltip: 'More',
       itemBuilder: (context) => [
+        PopupMenuItem<void>(
+          // 메뉴를 닫은 뒤에 연다 — 닫히는 애니메이션과 겹치면 다이얼로그가
+          // 메뉴의 라우트에 묶여 함께 사라진다.
+          onTap: () => WidgetsBinding.instance.addPostFrameCallback(
+            (_) => showChangePasswordDialog(context, changePasswordViewModel),
+          ),
+          child: const ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(Icons.password),
+            title: Text('Change password'),
+          ),
+        ),
+        const PopupMenuDivider(),
         PopupMenuItem<void>(
           // 메뉴를 닫은 **뒤에** 다이얼로그를 연다. 닫히는 애니메이션과
           // 겹치면 다이얼로그가 메뉴의 라우트에 묶여 함께 사라진다.

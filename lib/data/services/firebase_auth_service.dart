@@ -63,6 +63,11 @@ class FirebaseAuthService {
         EmailAuthProvider.credential(email: email, password: password),
       );
 
+  /// 비밀번호를 바꾼다. Firebase가 최근 로그인을 요구하므로 호출 전에
+  /// [reauthenticate]를 거쳐야 한다.
+  Future<void> updatePassword(User user, String password) =>
+      user.updatePassword(password);
+
   /// 계정 자체를 지운다. 되돌릴 수 없다.
   Future<void> deleteUser(User user) => user.delete();
 

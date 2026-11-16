@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../../routing/routes.dart';
 import '../../core/themes/theme_viewmodel.dart';
+import '../../core/view_models/change_password_viewmodel.dart';
 import '../../core/view_models/delete_account_viewmodel.dart';
 import '../../core/view_models/logout_viewmodel.dart';
 import '../../core/ui/account_menu_button.dart';
@@ -30,11 +31,13 @@ class BoardListScreen extends StatefulWidget {
     required this.viewModel,
     required this.logoutViewModel,
     required this.deleteAccountViewModel,
+    required this.changePasswordViewModel,
   });
 
   final BoardListViewModel viewModel;
   final LogoutViewModel logoutViewModel;
   final DeleteAccountViewModel deleteAccountViewModel;
+  final ChangePasswordViewModel changePasswordViewModel;
 
   @override
   State<BoardListScreen> createState() => _BoardListScreenState();
@@ -63,6 +66,9 @@ class _BoardListScreenState extends State<BoardListScreen> {
     if (oldWidget.deleteAccountViewModel != widget.deleteAccountViewModel) {
       oldWidget.deleteAccountViewModel.dispose();
     }
+    if (oldWidget.changePasswordViewModel != widget.changePasswordViewModel) {
+      oldWidget.changePasswordViewModel.dispose();
+    }
   }
 
   @override
@@ -70,6 +76,7 @@ class _BoardListScreenState extends State<BoardListScreen> {
     widget.viewModel.dispose();
     widget.logoutViewModel.dispose();
     widget.deleteAccountViewModel.dispose();
+    widget.changePasswordViewModel.dispose();
     super.dispose();
   }
 
@@ -85,7 +92,10 @@ class _BoardListScreenState extends State<BoardListScreen> {
             ),
             ThemeToggleButton(viewModel: context.read<ThemeViewModel>()),
             LogoutButton(viewModel: widget.logoutViewModel),
-            AccountMenuButton(viewModel: widget.deleteAccountViewModel),
+            AccountMenuButton(
+              viewModel: widget.deleteAccountViewModel,
+              changePasswordViewModel: widget.changePasswordViewModel,
+            ),
             const SizedBox(width: 4),
           ],
         ),

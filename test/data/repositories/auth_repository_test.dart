@@ -30,6 +30,7 @@ class FakeAuthRepository extends AuthRepository {
   int sendVerificationEmailCalls = 0;
   int passwordResetCalls = 0;
   int reauthenticateCalls = 0;
+  int changePasswordCalls = 0;
   int deleteAccountCalls = 0;
 
   /// 미리 계정을 심는다. [verified]가 false면 인증 대기 상태의 계정이다.
@@ -159,6 +160,31 @@ class FakeAuthRepository extends AuthRepository {
     // 틀린 비밀번호는 실패가 아니라 '아니다'라는 답이다 —
     // checkEmailVerified와 같은 모양이다.
     return Result.ok(account.password == password);
+  }
+
+  @override
+  Future<Result<ChangePasswordOutcome>> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final failure = _takeFailure();
+    if (failure != null) return Result.error(failure);
+
+    final email = _currentEmail;
+    final account = _current;
+    if (email == null || account == null) {
+      return Result.error(Exception('no signed-in user'));
+    }
+
+    // 틀린 현재 비밀번호는 실패가 아니라 답이다.
+    if (account.password != currentPassword) {
+      return const Result.ok(WrongCurrentPassword());
+    }
+
+    _accounts[email] =
+        _Account(password: newPassword, verified: account.verified);
+    changePasswordCalls++;
+    return const Result.ok(PasswordChanged());
   }
 
   @override

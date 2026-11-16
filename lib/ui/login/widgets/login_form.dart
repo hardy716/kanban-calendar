@@ -235,14 +235,15 @@ class _LoginFormState extends State<LoginForm> {
                 ),
                 obscureText: _obscurePassword,
                 textInputAction: TextInputAction.done,
-                // 정책은 **가입에만** 건다. 로그인에까지 걸면 정책을 바꾼
-                // 뒤 옛 비밀번호를 쓰는 사람이 폼에서 막히는데, 그 비밀번호는
-                // 서버에서 여전히 유효하다.
-                validator: (value) => _isRegisterMode
-                    ? _passwordMessage(validateNewPassword(value))
-                    : (value == null || value.isEmpty
-                        ? 'Please enter your password'
-                        : null),
+                // 정책을 **로그인에도** 건다. 약한 비밀번호가 계속 쓰이는
+                // 것을 막으려면 들어오는 길목에서도 걸러야 한다.
+                //
+                // 대가가 있다: 정책 이전에 만들어진 비밀번호를 쓰는 사람은
+                // 서버에서는 멀쩡한데 폼에서 막힌다. 그 사람이 갇히지 않도록
+                // **Reset Password를 항상 띄운다**(아래) — 그것이 유일한
+                // 탈출구다.
+                validator: (value) =>
+                    _passwordMessage(validateNewPassword(value)),
                 onFieldSubmitted: (_) => _submit(),
                 enabled: !isLoading,
               ),
@@ -272,15 +273,22 @@ class _LoginFormState extends State<LoginForm> {
                     ],
                   ),
                 ),
-                TextButton(
-                  onPressed: _reset,
-                  style: TextButton.styleFrom(
-                    foregroundColor: theme.colorScheme.errorContainer,
-                    textStyle: theme.textTheme.bodyMedium,
-                  ),
-                  child: Text("Reset Password?"),
-                ),
               ],
+              // 오류 배너 **안이 아니라 밖**에 있다. 배너는 제출이 서버까지
+              // 갔다가 실패해야 뜨는데, 폼 validator에 막히면 제출 자체가
+              // 일어나지 않는다. 정책 이전의 비밀번호를 쓰는 사람이 정확히
+              // 그 상태에 빠지므로, 배너 안에 두면 탈출구가 보이지 않는다.
+              if (!_isRegisterMode)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: isLoading ? null : _reset,
+                    style: TextButton.styleFrom(
+                      textStyle: theme.textTheme.bodyMedium,
+                    ),
+                    child: const Text('Reset Password?'),
+                  ),
+                ),
               const SizedBox(height: 24),
               FilledButton(
                 onPressed: isLoading ? null : _submit,

@@ -89,3 +89,30 @@ class AccountDeleted extends DeleteAccountOutcome {
 class WrongPassword extends DeleteAccountOutcome {
   const WrongPassword();
 }
+
+/// 비밀번호 변경 시도가 **성공적으로 끝났을 때** 그 답.
+///
+/// 현재 비밀번호가 틀린 것은 오류가 아니다 — 서버와 통신이 됐고 답을 받았다.
+/// [InvalidCredentials]·[WrongPassword]와 같은 경계다.
+sealed class ChangePasswordOutcome {
+  const ChangePasswordOutcome();
+}
+
+/// 바뀌었다. 다음 로그인부터 새 비밀번호를 쓴다.
+class PasswordChanged extends ChangePasswordOutcome {
+  const PasswordChanged();
+}
+
+/// 현재 비밀번호가 틀렸다. **아무것도 바꾸지 않았다.**
+class WrongCurrentPassword extends ChangePasswordOutcome {
+  const WrongCurrentPassword();
+}
+
+/// 서버가 새 비밀번호를 약하다고 거절했다.
+///
+/// 폼의 정책이 Firebase의 하한보다 엄격하므로 정상 경로에서는 오지 않는다.
+/// 그래도 두는 이유는 그 하한이 **서버 설정**이라 바뀔 수 있기 때문이다 —
+/// 떨어뜨리면 사용자가 "알 수 없는 오류"를 보게 된다.
+class NewPasswordTooWeak extends ChangePasswordOutcome {
+  const NewPasswordTooWeak();
+}

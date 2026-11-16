@@ -237,6 +237,48 @@ class AuthRepositoryFirebase extends AuthRepository {
   }
 
   @override
+  Future<Result<ChangePasswordOutcome>> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    // 현재 비밀번호를 먼저 확인한다. 틀리면 아무것도 바꾸지 않는다.
+    final reauthenticated = await reauthenticate(password: currentPassword);
+    switch (reauthenticated) {
+      case Error<bool>(:final error):
+        return Result.error(error);
+      case Ok<bool>(value: false):
+        return const Result.ok(WrongCurrentPassword());
+      case Ok<bool>():
+        break;
+    }
+
+    // 재인증이 성공했으므로 세션은 확실히 있다. 그래도 다시 집는 이유는
+    // reauthenticate가 토큰을 새로 받으면서 User 인스턴스를 갈아끼울 수
+    // 있기 때문이다.
+    final user = _currentUser;
+    if (user == null) return const Result.error(Unauthenticated());
+
+    try {
+      // 공백을 떼지 않는다 — 공백은 비밀번호의 적법한 글자다. 여기서 떼면
+      // 사용자가 친 것과 서버에 저장되는 것이 달라져, 다음 로그인에 실패한다.
+      await _auth.updatePassword(user, newPassword);
+      return const Result.ok(PasswordChanged());
+    } on FirebaseAuthException catch (e, s) {
+      // 폼의 정책이 Firebase의 하한보다 엄격해 정상 경로에서는 오지 않는다.
+      // 하한은 서버 설정이라 바뀔 수 있으므로 그래도 읽는다.
+      if (e.code == 'weak-password') {
+        return const Result.ok(NewPasswordTooWeak());
+      }
+
+      _log.warning('changePassword failed with unmapped code: ${e.code}', e, s);
+      return Result.error(firebaseAppError(e, s));
+    } on Exception catch (e, s) {
+      _log.warning('changePassword failed', e, s);
+      return Result.error(firebaseAppError(e, s));
+    }
+  }
+
+  @override
   Future<Result<void>> deleteAccount() async {
     final user = _currentUser;
     if (user == null) return const Result.error(Unauthenticated());

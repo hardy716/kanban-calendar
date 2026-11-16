@@ -60,6 +60,21 @@ abstract class AuthRepository extends ChangeNotifier {
   /// 로그인한 채 자리를 비운 사이 남이 계정을 지우는 것을 막는 것이다.
   Future<Result<bool>> reauthenticate({required String password});
 
+  /// 비밀번호를 바꾼다.
+  ///
+  /// [currentPassword]를 **정책으로 검사하지 않는다.** 그것은 이미 존재하는
+  /// 비밀번호이고, 정책은 그것이 만들어진 뒤에 생겼을 수 있다. 검사하면
+  /// 서버에서는 멀쩡한 비밀번호를 쓰는 사람이 바꾸지도 못하고 갇힌다 —
+  /// 정책을 도입한 바로 그 사람들이 먼저 막힌다.
+  ///
+  /// 틀린 현재 비밀번호는 `Result.error`가 아니라
+  /// `Ok(WrongCurrentPassword())`다. 로그인의 `InvalidCredentials`와 같은
+  /// 이유다 — 서버와 통신이 됐고 답을 받았다.
+  Future<Result<ChangePasswordOutcome>> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  });
+
   /// 계정과 사용자 문서(`users/{uid}`)를 지운다. 되돌릴 수 없다.
   ///
   /// **앱 데이터(보드·태스크)는 지우지 않는다.** 그건 다른 Repository의

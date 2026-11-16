@@ -19,6 +19,7 @@ import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import 'package:kanban_board/ui/board_list/view_models/board_list_viewmodel.dart';
 import 'package:kanban_board/ui/board_list/widgets/board_list_screen.dart';
+import 'package:kanban_board/ui/core/view_models/change_password_viewmodel.dart';
 import 'package:kanban_board/ui/core/view_models/delete_account_viewmodel.dart';
 import 'package:kanban_board/ui/core/view_models/logout_viewmodel.dart';
 import 'package:kanban_board/ui/core/themes/theme_viewmodel.dart';
@@ -93,6 +94,8 @@ Future<void> _mount(
             boardRepository: boards,
             taskRepository: tasks,
           ),
+          changePasswordViewModel:
+              ChangePasswordViewModel(authRepository: FakeAuthRepository()),
         ),
       ),
     ),

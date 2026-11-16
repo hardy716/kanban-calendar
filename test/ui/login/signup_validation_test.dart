@@ -81,17 +81,49 @@ void main() {
     });
   });
 
-  group('로그인 — 정책이 걸리지 않는다', () {
-    testWidgets('짧고 기호도 없는 비밀번호로도 시도된다', (tester) async {
-      // 옛 비밀번호를 쓰는 사람이 폼에서 막히면 안 된다.
+  group('로그인 — 정책이 똑같이 걸린다', () {
+    testWidgets('정책을 지키면 들어간다', (tester) async {
+      final auth = await _form(tester)
+        ..seedAccount(email: 'hardy@test.com', password: 'test123!');
+
+      await _submit(tester, 'hardy@test.com', 'test123!', button: 'Login');
+
+      expect(auth.isAuthenticated, isTrue);
+    });
+
+    testWidgets('정책 이전의 약한 비밀번호는 폼에서 막힌다', (tester) async {
+      // 서버에서는 여전히 유효한 비밀번호다. 그래도 막는다 — 들어오는
+      // 길목에서 걸러야 약한 비밀번호가 계속 쓰이지 않는다.
       final auth = await _form(tester)
         ..seedAccount(email: 'old@user.com', password: 'abc');
 
       await _submit(tester, 'old@user.com', 'abc', button: 'Login');
 
-      expect(find.textContaining('Include at least'), findsNothing);
-      expect(find.textContaining('Use at least'), findsNothing);
-      expect(auth.isAuthenticated, isTrue);
+      expect(find.text('Use at least 6 characters'), findsOneWidget);
+      expect(auth.isAuthenticated, isFalse);
+    });
+
+    testWidgets('막힌 사람에게 탈출구가 보인다 — Reset Password', (tester) async {
+      // 이것이 없으면 정책 이전의 비밀번호를 쓰는 사람은 갇힌다:
+      // 폼이 제출을 막으므로 오류 배너가 뜨지 않고, 배너 안에만 있던
+      // Reset Password는 영영 보이지 않는다.
+      await _form(tester);
+
+      await _submit(tester, 'old@user.com', 'abc', button: 'Login');
+
+      expect(find.text('Reset Password?'), findsOneWidget);
+    });
+
+    testWidgets('Reset Password는 오류가 없어도 처음부터 보인다', (tester) async {
+      await _form(tester);
+
+      expect(find.text('Reset Password?'), findsOneWidget);
+    });
+
+    testWidgets('가입 모드에는 Reset Password가 없다', (tester) async {
+      await _form(tester, register: true);
+
+      expect(find.text('Reset Password?'), findsNothing);
     });
 
     testWidgets('빈 비밀번호는 여전히 막는다', (tester) async {
