@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/models/auth/auth_outcome.dart';
+import '../../../domain/models/auth/credential_policy.dart';
 import '../../core/ui/error_feedback.dart';
 import '../../core/ui/status_banner.dart';
 import '../../../utils/result.dart';
@@ -133,6 +134,28 @@ class _LoginFormState extends State<LoginForm> {
     );
   }
 
+  /// 도메인이 돌려준 원인을 사용자 문구로 바꾼다.
+  ///
+  /// 이 매핑이 UI에 있는 이유는 `ui/core/ui/error_feedback.dart`가
+  /// `AppError`에 대해 하는 일과 같다 — 도메인은 원인만 말하고, 무엇을 어떻게
+  /// 보여줄지는 화면이 정한다.
+  String? _emailMessage(EmailProblem? problem) => switch (problem) {
+        null => null,
+        EmailProblem.empty => 'Please enter your email',
+        EmailProblem.malformed => 'Please enter a valid email',
+      };
+
+  String? _passwordMessage(PasswordProblem? problem) => switch (problem) {
+        null => null,
+        PasswordProblem.empty => 'Please enter your password',
+        PasswordProblem.tooShort =>
+          'Use at least $minPasswordLength characters',
+        PasswordProblem.missingLetter => 'Include at least one letter',
+        PasswordProblem.missingDigit => 'Include at least one number',
+        PasswordProblem.missingSymbol =>
+          'Include at least one symbol (e.g. ! @ #)',
+      };
+
   void _showVerificationDialog() {
     showDialog(
       context: context,
@@ -185,15 +208,9 @@ class _LoginFormState extends State<LoginForm> {
                 ),
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter your email';
-                  }
-                  if (!value.contains('@') || !value.contains('.')) {
-                    return 'Please enter a valid email';
-                  }
-                  return null;
-                },
+                // 형식 검사는 로그인에도 건다 — 오타는 가입에서만 나는 것이
+                // 아니고, 틀린 주소를 서버까지 보낼 이유가 없다.
+                validator: (value) => _emailMessage(validateEmail(value)),
                 enabled: !isLoading,
               ),
               const SizedBox(height: 16),
@@ -218,15 +235,14 @@ class _LoginFormState extends State<LoginForm> {
                 ),
                 obscureText: _obscurePassword,
                 textInputAction: TextInputAction.done,
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter your password';
-                  }
-                  if (_isRegisterMode && value.length < 6) {
-                    return 'Password must be at least 6 characters';
-                  }
-                  return null;
-                },
+                // 정책은 **가입에만** 건다. 로그인에까지 걸면 정책을 바꾼
+                // 뒤 옛 비밀번호를 쓰는 사람이 폼에서 막히는데, 그 비밀번호는
+                // 서버에서 여전히 유효하다.
+                validator: (value) => _isRegisterMode
+                    ? _passwordMessage(validateNewPassword(value))
+                    : (value == null || value.isEmpty
+                        ? 'Please enter your password'
+                        : null),
                 onFieldSubmitted: (_) => _submit(),
                 enabled: !isLoading,
               ),

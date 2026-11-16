@@ -17,7 +17,7 @@ import 'auth_repository.dart';
 class AuthRepositoryMemory extends AuthRepository {
   AuthRepositoryMemory({
     this.demoUserId = 'demo-user',
-    this.demoEmail = 'demo@kanban.example',
+    this.demoEmail = 'hardy@test.com',
   });
 
   final String demoUserId;
