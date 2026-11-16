@@ -1,5 +1,18 @@
 {
   "projects": {
     "default": "hardy-kanban-board"
-  }
+  },
+  "targets": {
+    "hardy-kanban-board": {
+      "hosting": {
+        "app": [
+          "hardy-kanban-board"
+        ],
+        "demo": [
+          "hardy-kanban-demo"
+        ]
+      }
+    }
+  },
+  "etags": {}
 }

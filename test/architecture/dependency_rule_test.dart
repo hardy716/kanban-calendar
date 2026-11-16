@@ -63,12 +63,12 @@ final _providerImportPattern = RegExp(
 
 /// 구현체 이름의 꼬리. 저장소 종류마다 하나씩이다.
 ///
-/// `Firebase`만 있던 자리에 `Local`이 붙었다 — 테마 설정은 계정이 아니라
-/// 기기에 묶여 `SettingsRepositoryLocal`이 로컬 저장소에 쓴다. 꼬리를
-/// 늘리지 않으면 새 구현체는 아래 규칙의 **눈에 보이지 않는다**: 위반이
-/// 0이라 그대로 통과하면서, 실제로는 아무나 그 구현체를 import해도 막지
-/// 못한다.
-const _repositoryImplKinds = {'Firebase', 'Local'};
+/// `Firebase`만 있던 자리에 `Local`이 붙었고(테마 설정은 계정이 아니라
+/// 기기에 묶여 `SettingsRepositoryLocal`이 로컬 저장소에 쓴다), 그 뒤
+/// `Memory`가 붙었다(데모 빌드의 `*RepositoryMemory`). 꼬리를 늘리지 않으면
+/// 새 구현체는 아래 규칙의 **눈에 보이지 않는다**: 위반이 0이라 그대로
+/// 통과하면서, 실제로는 아무나 그 구현체를 import해도 막지 못한다.
+const _repositoryImplKinds = {'Firebase', 'Local', 'Memory'};
 
 /// `XRepositoryFirebase`·`XRepositoryLocal` 꼴의 **구현체 이름**. 생성자
 /// 호출이든 타입 표기든 이름을 적는 순간 그 파일은 구현을 알게 된다.

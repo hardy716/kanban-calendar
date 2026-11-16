@@ -3,12 +3,15 @@ import 'package:provider/single_child_widget.dart';
 
 import '../data/repositories/auth/auth_repository.dart';
 import '../data/repositories/auth/auth_repository_firebase.dart';
+import '../data/repositories/auth/auth_repository_memory.dart';
 import '../data/repositories/board/board_repository.dart';
 import '../data/repositories/board/board_repository_firebase.dart';
+import '../data/repositories/board/board_repository_memory.dart';
 import '../data/repositories/settings/settings_repository.dart';
 import '../data/repositories/settings/settings_repository_local.dart';
 import '../data/repositories/task/task_repository.dart';
 import '../data/repositories/task/task_repository_firebase.dart';
+import '../data/repositories/task/task_repository_memory.dart';
 import '../data/services/firebase_auth_service.dart';
 import '../data/services/firestore_service.dart';
 import '../data/services/shared_preferences_service.dart';
@@ -16,6 +19,7 @@ import '../domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import '../domain/use_cases/calendar/calendar_rows_use_case.dart';
 import '../domain/use_cases/task/visible_tasks_use_case.dart';
 import '../ui/core/themes/theme_viewmodel.dart';
+import 'demo_data.dart';
 
 /// Firebase에 연결하는 의존성 목록.
 ///
@@ -97,3 +101,66 @@ List<SingleChildWidget> providersFirebase({
         lazy: false,
       ),
     ];
+
+/// Firebase 없이 메모리에만 사는 의존성 목록. **데모 빌드가 쓴다.**
+///
+/// `lib/main_demo.dart`가 이것을 쓰고, `lib/main.dart`는 위의
+/// [providersFirebase]를 쓴다. 둘의 차이는 **이 목록 하나뿐이다** — 화면도
+/// ViewModel도 라우터도 그대로다.
+///
+/// 그게 Repository를 추상 타입으로 둔 이유다. 소비자가 보는 것이
+/// `BoardRepository`이지 `BoardRepositoryFirebase`가 아니므로, 구현을
+/// 갈아끼우는 데 바꿀 곳이 여기 한 군데다. 이 함수가 존재할 수 있다는 사실이
+/// 그 추상화가 장식이 아니라는 증거다.
+///
+/// **영속하지 않는다.** 새로고침하면 [DemoData]로 돌아간다 — 누가 데모를
+/// 어지럽혀도 다음 방문자는 항상 같은 상태를 본다. 서버에 데모 계정을 두는
+/// 길도 있었지만, 그러면 공개된 비밀번호와 "누구나 탈퇴시킬 수 있는 계정"이
+/// 따라온다(Auth 계정 삭제는 Firestore 규칙으로 막을 수 없다).
+///
+/// 테마만 예외로 로컬 저장소를 그대로 쓴다. 계정이 아니라 기기에 묶이는
+/// 설정이라 데모에서도 같은 자리가 맞다.
+List<SingleChildWidget> providersLocal({
+  required SharedPreferencesService sharedPreferencesService,
+  DateTime? now,
+}) {
+  final seedTime = now ?? DateTime.now();
+
+  return [
+    Provider.value(value: sharedPreferencesService),
+
+    ChangeNotifierProvider<AuthRepository>(
+      create: (_) => AuthRepositoryMemory(demoUserId: DemoData.ownerId),
+    ),
+    Provider<TaskRepository>(
+      create: (_) => TaskRepositoryMemory(
+        seed: DemoData.tasks(seedTime),
+        seedOwnerId: DemoData.ownerId,
+      ),
+    ),
+    Provider<BoardRepository>(
+      create: (_) => BoardRepositoryMemory(seed: DemoData.boards(seedTime)),
+    ),
+    Provider<SettingsRepository>(
+      create: (context) => SettingsRepositoryLocal(
+        preferences: context.read(),
+      ),
+    ),
+
+    // UseCase와 앱 전역 UI 상태는 운영과 **같은 것**을 쓴다. 데이터가 어디서
+    // 오는지 모르는 층이므로 바꿀 이유가 없다.
+    Provider(create: (_) => const VisibleTasksUseCase(), lazy: true),
+    Provider(create: (_) => const CalendarRowsUseCase(), lazy: true),
+    Provider(
+      create: (context) => DeleteBoardWithTasksUseCase(
+        boardRepository: context.read(),
+        taskRepository: context.read(),
+      ),
+      lazy: true,
+    ),
+    ChangeNotifierProvider(
+      create: (context) => ThemeViewModel(settingsRepository: context.read()),
+      lazy: false,
+    ),
+  ];
+}

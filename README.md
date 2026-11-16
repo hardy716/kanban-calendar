@@ -8,17 +8,24 @@
 그대로 적용하고, 그 레이어 규칙을 문서가 아니라 테스트로 강제한 것**이 이
 저장소의 핵심이다.
 
-### ▶ [라이브 데모 — hardy-kanban-board.web.app](https://hardy-kanban-board.web.app)
+### ▶ [라이브 데모 — hardy-kanban-demo.web.app](https://hardy-kanban-demo.web.app)
 
-웹 빌드가 올라가 있다. 데이터가 계정별로 격리되므로 **가입 후 이메일 인증**을
-거쳐야 보드가 보인다.
+**가입도 로그인도 없이 바로 열린다.** 보드와 태스크가 채워진 채로 시작하고,
+드래그·추가·삭제·Undo·달력까지 전부 실제로 동작한다. 어디까지 어지럽혀도
+괜찮다 — **새로고침하면 처음 상태로 돌아간다.**
+
+데모는 **서버와 한 번도 통신하지 않는다.** 같은 코드베이스를
+`providersFirebase` 대신 `providersLocal`로 배선한 두 번째 빌드일 뿐이다
+([왜 이렇게 했나](#데모는-어떻게-서버-없이-도는가)).
+Firebase에 붙는 실제 앱은 [hardy-kanban-board.web.app](https://hardy-kanban-board.web.app)에
+있고, 그쪽은 가입과 이메일 인증을 거쳐야 한다.
 
 | | |
 |---|---|
 | 스택 | Flutter 3.41.8 / Dart 3.11.5 · provider(`ChangeNotifier`) · Firebase(Auth + Firestore) · go_router · freezed |
 | 플랫폼 | Android · iOS · Web · macOS · Windows · Linux |
 | 규모 | `lib/` **90파일 9,227줄** (생성 코드 제외) |
-| 테스트 | **595개** 통과, skip 0 — 그중 **16개가 아키텍처 규칙 자체**를 검사한다 |
+| 테스트 | **617개** 통과, skip 0 — 그중 **16개가 아키텍처 규칙 자체**를 검사한다 |
 | 보안 규칙 | Firestore 규칙 테스트 **34개** (에뮬레이터에 실제 요청을 쏜다) |
 | 정적 분석 | `flutter analyze` 경고 0 |
 
@@ -169,6 +176,33 @@ lib/
 - **배선은 `config/dependencies.dart` 한 파일이다.** 위젯 트리 어디에서도
   `new`로 Repository를 만들지 않는다.
 
+### 데모는 어떻게 서버 없이 도는가
+
+위의 라이브 데모는 **이 구조가 장식이 아니라는 증거**다.
+
+```
+lib/main.dart        → providersFirebase()   → Firebase Auth + Firestore
+lib/main_demo.dart   → providersLocal()      → 메모리, 네트워크 0
+```
+
+두 진입점의 차이는 **배선 한 줄**이다. 화면도 ViewModel도 라우터도 UseCase도
+그대로 쓴다 — 소비자가 보는 타입이 `BoardRepository`이지
+`BoardRepositoryFirebase`가 아니기 때문이다. `*RepositoryMemory` 셋을 더하고
+`config/dependencies.dart`에 목록 하나를 추가한 것이 전부다.
+
+데모에서도 **어떤 버튼도 숨기지 않는다.** 로그아웃하면 정말 로그아웃되고,
+탈퇴하면 정말 데이터가 사라진다. 데모 전용으로 UI를 분기하기 시작하면
+방문자가 보는 앱과 실제 앱이 달라지고 그 분기는 운영 코드에 남는다. 여기서는
+`AuthRepository` 구현 하나가 다를 뿐이다.
+
+영속하지 않는 것도 의도다. 서버에 데모 계정을 두는 길도 있었지만 그러면
+공개된 비밀번호와 "누구나 지울 수 있는 계정"이 따라온다 — **Auth 계정 삭제는
+Firestore 규칙으로 막을 수 없다.** 메모리로 내리면 그 문제 자체가 사라진다.
+
+덤으로 데모의 CSP는 운영보다 좁다. Firebase를 전혀 쓰지 않아 인라인 스크립트가
+없으므로 `script-src`에서 **`'unsafe-inline'`을 뺐다** — 운영에서 그걸 못 뺀
+이유가 Flutter가 아니라 FlutterFire라는 것을 데모가 증명한다.
+
 ---
 
 ## 규칙을 테스트가 강제한다
@@ -313,12 +347,22 @@ firebase deploy --only firestore
 없으면 콘솔에서 손으로 만든 인덱스가 저장소 어디에도 남지 않고, 프로젝트를 다시
 만드는 순간 두 화면이 `failed-precondition`으로 죽는다.
 
-### 웹 — Firebase Hosting
+### 웹 — Firebase Hosting (두 사이트)
 
 ```bash
-~/fvm/versions/3.41.8/bin/flutter build web --release
-firebase deploy --only hosting
+# 실제 앱
+~/fvm/versions/3.41.8/bin/flutter build web --release -o build/web
+firebase deploy --only hosting:app
+
+# 데모 — 진입점과 출력 디렉터리가 **둘 다** 다르다
+~/fvm/versions/3.41.8/bin/flutter build web --release \
+  -t lib/main_demo.dart -o build/web_demo
+firebase deploy --only hosting:demo
 ```
+
+출력 디렉터리를 나눈 이유: 둘 다 `build/web`에 쓰면 데모를 빌드한 직후
+`hosting:app`을 배포했을 때 **데모가 운영에 올라간다.** 디렉터리가 다르면
+그 사고가 구조적으로 불가능하다.
 
 보안 헤더와 캐시 정책은 `firebase.json`의 `hosting.headers`에 있다. 기본은
 `no-cache`이고 해시가 박힌 경로만 길게 캐시한다 — `index.html`에만 `no-cache`를
