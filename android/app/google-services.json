@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "742550184807",
+    "project_id": "hardy-kanban-board",
+    "storage_bucket": "hardy-kanban-board.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:742550184807:android:7719bc224ec095e120c5c2",
+        "android_client_info": {
+          "package_name": "com.hardy.template"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAK3JRBpz1qOL6QwWGJa5KKrLXuX9Rybuw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

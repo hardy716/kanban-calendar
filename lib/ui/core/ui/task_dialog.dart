@@ -1,0 +1,395 @@
+import 'package:flutter/material.dart';
+
+import 'dates.dart';
+import 'breakpoints.dart';
+import 'date_accent.dart';
+import '../../../domain/models/task/task.dart';
+import '../../../domain/models/task/task_status.dart';
+
+/// 보드 선택기(다이얼로그, 나중에 다른 선택 UI)가 공통으로 쓰는 읽기 전용
+/// 투영. `BoardOption`(features/board)과 구조적으로 동일하지만 이 피처가
+/// features/board를 끌어들이지 않도록 따로 정의한다 — 호출부가 그대로
+/// 넘길 수 있다(구조적 타이핑).
+typedef TaskBoardOption = ({String id, String name});
+
+class TaskDialog extends StatefulWidget {
+  final Task? task;
+  final TaskStatus initialStatus;
+  final String boardId;
+
+  /// 보드 선택기에 띄울 선택지. 비어 있으면(기본값) 선택기를 그리지 않는다 —
+  /// 기존의 단일 보드 칸반 호출부는 영향 없음(D-k).
+  final List<TaskBoardOption> boardOptions;
+
+  /// 새 태스크의 시작/마감일 초깃값. 편집 중인 기존 태스크가 있으면
+  /// 무시된다 — initState의 분기 참고.
+  final DateTime? initialStartDate;
+  final DateTime? initialDueDate;
+
+  const TaskDialog({
+    super.key,
+    this.task,
+    required this.initialStatus,
+    required this.boardId,
+    this.boardOptions = const [],
+    this.initialStartDate,
+    this.initialDueDate,
+  });
+
+  @override
+  State<TaskDialog> createState() => _TaskDialogState();
+}
+
+class _TaskDialogState extends State<TaskDialog> {
+  late final TextEditingController _titleController;
+  late final TextEditingController _descriptionController;
+  late TaskStatus _selectedStatus;
+  DateTime? _startDate;
+  DateTime? _dueDate;
+  String? _dateError;
+  String? _selectedBoardId;
+
+  @override
+  void initState() {
+    super.initState();
+    _titleController = TextEditingController(text: widget.task?.title);
+    _descriptionController = TextEditingController(text: widget.task?.description);
+    _selectedStatus = widget.task?.status ?? widget.initialStatus;
+
+    // widget.task가 null이 아닐 때만(= 편집 중) 그 안의 null 날짜를 그대로
+    // 믿는다. `?? widget.initialStartDate` 식으로 쓰면 날짜 없이 저장된
+    // 기존 태스크를 열 때마다 initialStartDate(새 태스크용 prefill 값)를
+    // 조용히 주워 담는다 — nullable 필드에서는 task가 있고 없고로 분기해야
+    // 한다(status처럼 non-nullable 필드의 `??`와는 다른 상황).
+    _startDate = widget.task != null ? widget.task!.startDate : widget.initialStartDate;
+    _dueDate = widget.task != null ? widget.task!.dueDate : widget.initialDueDate;
+
+    // 선택지가 있을 때만 선택기를 세팅한다(비어 있으면 그려지지 않으니
+    // _selectedBoardId는 null로 남아야 _save()의 `??` 체인이 기존 단일 보드
+    // 칸반 호출부 동작을 그대로 유지한다). 편집 중인 기존 태스크는 자기
+    // 보드를 기본값으로 삼는다 — 열자마자 조용히 첫 옵션으로 바뀌면 안
+    // 된다. 새 태스크는 첫 옵션을 기본값으로 삼는다(기존 동작).
+    if (widget.boardOptions.isNotEmpty) {
+      _selectedBoardId = widget.task?.boardId ?? widget.boardOptions.first.id;
+    }
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _descriptionController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate({required bool isStart}) async {
+    final window = PickerDateWindow.aroundToday();
+
+    // 저장된 날짜는 창 밖일 수 있다 — Firestore에서 직접 넣은 값이나 창이
+    // 움직여 뒤처진 값. clamp 없이 넘기면 선택기가 단정문에서 죽는다.
+    final stored = (isStart ? _startDate : _dueDate) ?? DateUtils.dateOnly(DateTime.now());
+
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: window.clamp(stored),
+      firstDate: window.first,
+      lastDate: window.last,
+      builder: (context, child) =>
+          wrapWithDateAccentTheme(context, child!),
+    );
+
+    if (picked == null) return;
+
+    setState(() {
+      if (isStart) {
+        _startDate = DateUtils.dateOnly(picked);
+      } else {
+        _dueDate = DateUtils.dateOnly(picked);
+      }
+      _dateError = null;
+    });
+  }
+
+  void _save() {
+    if (_titleController.text.trim().isEmpty) {
+      return;
+    }
+
+    final start = _startDate;
+    final due = _dueDate;
+    if (start != null && due != null && due.isBefore(start)) {
+      setState(() {
+        _dateError = 'Due date must not be before the start date';
+      });
+      return;
+    }
+
+    final task = Task(
+      id: widget.task?.id ?? DateTime.now().millisecondsSinceEpoch.toString(),
+      title: _titleController.text.trim(),
+      description: _descriptionController.text.trim(),
+      status: _selectedStatus,
+      // 선택기가 그려졌다면(_selectedBoardId가 세팅돼 있다면) 사용자가 고른
+      // 값이 — 편집 중 아무것도 안 바꿨어도 initState가 심어둔 기본값
+      // 포함 — widget.task의 오래된 boardId보다 우선한다(D-l). 선택기가
+      // 없던 호출부(boardOptions 비었음)에서는 _selectedBoardId가 null로
+      // 남아 다음 단계로 넘어간다 — 기존 단일 보드 칸반 동작 그대로.
+      boardId: _selectedBoardId ?? widget.task?.boardId ?? widget.boardId,
+      startDate: start == null ? null : DateUtils.dateOnly(start),
+      dueDate: due == null ? null : DateUtils.dateOnly(due),
+      createdAt: widget.task?.createdAt ?? DateTime.now(),
+      updatedAt: DateTime.now(),
+    );
+
+    Navigator.of(context).pop(task);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    // 제목과 액션은 고정하고 **가운데 내용만** 스크롤한다.
+    //
+    // 예전에는 셋 전부가 SingleChildScrollView 안에 있었다. 창이 낮으면
+    // 내용이 넘치면서 Save/Cancel이 같이 아래로 밀려나, 다이얼로그는
+    // 화면 안에 멀쩡히 있는데 저장할 방법이 없어 보였다(macOS 800x632에서
+    // 발견). 스크롤하면 닿기는 하지만 그걸 알 방법이 없다.
+    //
+    // Material의 AlertDialog가 원래 이 모양이다 — 제목/액션은 고정,
+    // 내용만 스크롤. 여기서 AlertDialog를 쓰지 않는 이유는 폭 800을
+    // 직접 잡아야 해서다(아래 주석 참고).
+    return Dialog(
+      child: ConstrainedBox(
+        // maxHeight는 들어온 제약에 대해 enforce되므로, 화면이 더 낮으면
+        // 그쪽이 이긴다. 넓고 긴 화면에서 다이얼로그가 끝없이 길어지는
+        // 것만 막는 값이다.
+        constraints: const BoxConstraints(maxHeight: 600),
+        // width는 부모 제약으로 클램프된다 — 넓은 화면에서 800, 좁은 화면에서
+        // 화면 폭. maxWidth 제약으로 바꾸면 넓은 화면에서 내용 크기로 줄어든다.
+        child: SizedBox(
+          width: 800,
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.task == null ? 'Add Task' : 'Edit Task',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                // Flexible이라 내용이 짧으면 제 크기대로, 넘치면 남는
+                // 높이만큼만 차지하고 그 안에서 스크롤한다.
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        TextField(
+                          controller: _titleController,
+                          decoration: const InputDecoration(
+                            labelText: 'Title',
+                            hintText: 'Enter task title',
+                          ),
+                          autofocus: true,
+                          textInputAction: TextInputAction.next,
+                        ),
+                        const SizedBox(height: 16),
+                        TextField(
+                          controller: _descriptionController,
+                          decoration: const InputDecoration(
+                            labelText: 'Description',
+                            hintText: 'Enter task description',
+                          ),
+                          maxLines: 10,
+                          textInputAction: TextInputAction.newline,
+                        ),
+                        const SizedBox(height: 16),
+                        DropdownButtonFormField<TaskStatus>(
+                          initialValue: _selectedStatus,
+                          // 없으면 선택된 항목 텍스트가 고유 너비를 요구해 320px 폭에서
+                          // 42px 넘친다. true면 남은 폭에 맞춰 줄어든다.
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Status',
+                          ),
+                          items: TaskStatus.values
+                              .map(
+                                (status) => DropdownMenuItem(
+                                  value: status,
+                                  child: Text(status.label),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (value) {
+                            if (value != null) {
+                              setState(() {
+                                _selectedStatus = value;
+                              });
+                            }
+                          },
+                        ),
+                        if (widget.boardOptions.isNotEmpty) ...[
+                          const SizedBox(height: 16),
+                          DropdownButtonFormField<String>(
+                            initialValue: _selectedBoardId,
+                            // 상태 드롭다운과 같은 320px 오버플로 보정(위 주석 참고).
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Board',
+                            ),
+                            items: widget.boardOptions
+                                .map(
+                                  (option) => DropdownMenuItem(
+                                    value: option.id,
+                                    child: Text(option.name),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (value) {
+                              if (value != null) {
+                                setState(() {
+                                  _selectedBoardId = value;
+                                });
+                              }
+                            },
+                          ),
+                        ],
+                        const SizedBox(height: 16),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final startField = _DateField(
+                              label: 'Start date',
+                              value: _startDate,
+                              onTap: () => _pickDate(isStart: true),
+                              onClear: () => setState(() {
+                                _startDate = null;
+                                _dateError = null;
+                              }),
+                            );
+                            final dueField = _DateField(
+                              label: 'Due date',
+                              value: _dueDate,
+                              onTap: () => _pickDate(isStart: false),
+                              onClear: () => setState(() {
+                                _dueDate = null;
+                                _dateError = null;
+                              }),
+                              errorText: _dateError,
+                            );
+
+                            // 좁은 폭에서 Row로 두면 오버플로가 난다.
+                            if (constraints.maxWidth < kMobileBreakpoint) {
+                              return Column(
+                                children: [
+                                  startField,
+                                  const SizedBox(height: 16),
+                                  dueField,
+                                ],
+                              );
+                            }
+
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: startField),
+                                const SizedBox(width: 16),
+                                Expanded(child: dueField),
+                              ],
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                // Row로 두면 320px 폭에서 15px 넘친다. OverflowBar는 가로로
+                // 배치하다 폭이 모자라면 세로로 떨어뜨린다 — 다이얼로그 액션에
+                // 쓰라고 있는 위젯이다.
+                OverflowBar(
+                  alignment: MainAxisAlignment.end,
+                  overflowAlignment: OverflowBarAlignment.end,
+                  spacing: 8,
+                  overflowSpacing: 8,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Cancel'),
+                    ),
+                    FilledButton(
+                      onPressed: _save,
+                      child: Text(widget.task == null ? 'Add' : 'Save'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DateField extends StatelessWidget {
+  final String label;
+  final DateTime? value;
+  final VoidCallback onTap;
+  final VoidCallback onClear;
+  final String? errorText;
+
+  const _DateField({
+    required this.label,
+    required this.value,
+    required this.onTap,
+    required this.onClear,
+    this.errorText,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final date = value;
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(4),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: label,
+          errorText: errorText,
+          // IconButton은 기본 48x48이라 모바일 터치 타깃을 만족한다.
+          suffixIcon: date == null
+              ? Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Icon(
+                    Icons.calendar_today,
+                    size: 18,
+                    color: dateAccent(theme.colorScheme),
+                  ),
+                )
+              : IconButton(
+                  icon: const Icon(Icons.clear, size: 18),
+                  tooltip: 'Clear',
+                  onPressed: onClear,
+                ),
+        ),
+        child: Text(
+          date == null
+              ? 'Not set'
+              : '${date.year}-${date.month.toString().padLeft(2, '0')}'
+                  '-${date.day.toString().padLeft(2, '0')}',
+          style: date == null
+              ? theme.textTheme.bodyLarge?.copyWith(
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                )
+              : theme.textTheme.bodyLarge,
+        ),
+      ),
+    );
+  }
+}

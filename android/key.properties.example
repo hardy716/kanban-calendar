@@ -1,0 +1,12 @@
+# 릴리스 서명 키. 이 파일을 복사해 `android/key.properties`로 만들고 채운다.
+# key.properties와 키스토어 파일은 **저장소에 올리지 않는다**(.gitignore 참고).
+#
+# 키스토어 만들기:
+#   keytool -genkey -v -keystore ~/kanban-release.jks \
+#     -keyalg RSA -keysize 2048 -validity 10000 -alias kanban
+#
+# storeFile은 android/ 기준 상대 경로이거나 절대 경로다.
+storeFile=../../kanban-release.jks
+storePassword=
+keyAlias=kanban
+keyPassword=

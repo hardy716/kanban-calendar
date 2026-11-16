@@ -1,0 +1,324 @@
+// 보드 목록 화면의 ViewModel. 공식 아키텍처로 넘어온 **두 번째** 화면이다.
+//
+// 대역은 test/data/repositories/ 의 공개 인메모리 구현을 그대로 가져다 쓴다 —
+// 그 파일들이 Repository 계약을 따로 검증하고 있으므로, 여기서 또 가짜를
+// 만들면 "대역만 통과하는 ViewModel"이 생긴다.
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kanban_board/data/repositories/board/board_repository.dart';
+import 'package:kanban_board/domain/models/board/board.dart';
+import 'package:kanban_board/domain/models/task/task.dart';
+import 'package:kanban_board/domain/models/task/task_status.dart';
+import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
+import 'package:kanban_board/ui/board_list/view_models/board_list_viewmodel.dart';
+import 'package:kanban_board/utils/result.dart';
+
+import '../../data/repositories/board_repository_test.dart'
+    show InMemoryBoardRepository;
+import '../../data/repositories/task_repository_test.dart'
+    show InMemoryTaskRepository;
+
+/// 스트림만 테스트가 직접 쥐는 [InMemoryBoardRepository].
+///
+/// dispose가 구독을 끊었는지 보려면 "구독자가 남아 있는가"를 물어야 한다 —
+/// 리스너 수만 세면 공허하다. `ChangeNotifier.dispose()`가 리스너 목록을
+/// 비우기 때문에, 가드를 떼도 리스너는 어차피 안 불린다.
+class _ControlledBoardRepository extends InMemoryBoardRepository {
+  final StreamController<List<Board>> allBoards =
+      StreamController<List<Board>>.broadcast();
+
+  @override
+  Stream<List<Board>> watchAll({required String ownerId}) => allBoards.stream;
+
+  @override
+  void dispose() {
+    allBoards.close();
+    super.dispose();
+  }
+}
+
+/// 어떤 메서드가 불렸는지 기록하는 [InMemoryBoardRepository].
+///
+/// `deleteBoard`가 UseCase를 거치는지 보는 테스트가 쓴다 — 보드가 남아
+/// 있다는 결과만으로는 "delete를 아예 안 불렀다"와 "불렀는데 실패했다"를
+/// 구분하지 못한다.
+class _RecordingBoardRepository extends InMemoryBoardRepository {
+  final List<String> deleted = <String>[];
+
+  @override
+  Future<Result<void>> delete(String boardId) {
+    deleted.add(boardId);
+    return super.delete(boardId);
+  }
+}
+
+void main() {
+  const ownerId = 'u1';
+
+  Board board({
+    required String id,
+    String name = 'Sprint 1',
+    int? colorValue,
+    DateTime? createdAt,
+  }) =>
+      Board(
+        id: id,
+        name: name,
+        ownerId: ownerId,
+        createdAt: createdAt ?? DateTime(2026, 10, 1),
+        colorValue: colorValue,
+      );
+
+  Task task({required String id, required String boardId}) => Task(
+        id: id,
+        title: id,
+        status: TaskStatus.backlog,
+        boardId: boardId,
+        createdAt: DateTime(2026, 10, 1),
+      );
+
+  late InMemoryBoardRepository boards;
+  late InMemoryTaskRepository tasks;
+
+  BoardListViewModel buildViewModel({BoardRepository? boardRepository}) {
+    final boardRepo = boardRepository ?? boards;
+    return BoardListViewModel(
+      boardRepository: boardRepo,
+      taskRepository: tasks,
+      deleteBoardUseCase: DeleteBoardWithTasksUseCase(
+        boardRepository: boardRepo,
+        taskRepository: tasks,
+      ),
+      ownerId: ownerId,
+    );
+  }
+
+  setUp(() {
+    boards = InMemoryBoardRepository();
+    tasks = InMemoryTaskRepository();
+    boards.boardsByOwner[ownerId] = [board(id: 'b1', name: 'Sprint 1')];
+  });
+
+  tearDown(() {
+    boards.dispose();
+    tasks.dispose();
+  });
+
+  test('load 전에는 목록이 비어 있고 명령도 돌지 않는다', () {
+    final viewModel = buildViewModel();
+    addTearDown(viewModel.dispose);
+
+    expect(viewModel.boards, isEmpty);
+    expect(viewModel.load.running, isFalse);
+    expect(viewModel.load.completed, isFalse);
+    expect(viewModel.load.error, isFalse);
+  });
+
+  test('load가 끝나면 completed이고 목록이 채워진다', () async {
+    final viewModel = buildViewModel();
+    addTearDown(viewModel.dispose);
+
+    await viewModel.load.execute();
+
+    expect(viewModel.load.completed, isTrue);
+    expect(viewModel.load.running, isFalse);
+    expect(viewModel.boards.map((b) => b.name), ['Sprint 1']);
+  });
+
+  test('Repository가 실패하면 execute가 던지지 않고 load가 error로 남는다', () async {
+    boards.failWith = Exception('offline');
+    final viewModel = buildViewModel();
+    addTearDown(viewModel.dispose);
+
+    // execute 자체는 절대 던지지 않는다 — 뷰가 try/catch가 아니라
+    // command.error를 읽게 하는 것이 Command의 계약이다.
+    await expectLater(viewModel.load.execute(), completes);
+
+    expect(viewModel.load.error, isTrue);
+    expect(viewModel.load.completed, isFalse);
+  });
+
+  test('addBoard는 Repository까지 쓴다', () async {
+    final viewModel = buildViewModel();
+    addTearDown(viewModel.dispose);
+    await viewModel.load.execute();
+
+    await viewModel.addBoard.execute('Backlog grooming');
+
+    expect(viewModel.addBoard.completed, isTrue);
+    expect(
+      boards.boardsByOwner[ownerId]!.map((b) => b.name),
+      contains('Backlog grooming'),
+    );
+  });
+
+  test('renameBoard는 이름만 바꾸고 색은 건드리지 않는다', () async {
+    // 색을 미리 심어 둔다 — 이름 변경이 색을 지우면 여기서 걸린다.
+    // Repository가 rename과 changeColor를 쪼개 둔 이유(Firestore update()는
+    // 넘긴 필드만 건드린다)가 ViewModel에서도 지켜져야 한다.
+    final seeded = board(id: 'b1', name: 'before', colorValue: 0xFF0969DA);
+    boards.boardsByOwner[ownerId] = [seeded];
+
+    final viewModel = buildViewModel();
+    addTearDown(viewModel.dispose);
+    await viewModel.load.execute();
+
+    await viewModel.renameBoard
+        .execute(const RenameBoardArgs(boardId: 'b1', name: 'after'));
+
+    expect(viewModel.renameBoard.completed, isTrue);
+    final renamed = boards.boardsByOwner[ownerId]!.single;
+    expect(renamed.name, 'after');
+    // 이름 말고는 아무것도 달라지지 않았다.
+    expect(renamed, seeded.copyWith(name: 'after'));
+  });
+
+  test('없는 보드를 renameBoard하면 error로 남는다', () async {
+    final viewModel = buildViewModel();
+    addTearDown(viewModel.dispose);
+
+    await viewModel.renameBoard
+        .execute(const RenameBoardArgs(boardId: 'ghost', name: 'nope'));
+
+    expect(viewModel.renameBoard.error, isTrue);
+    expect(viewModel.renameBoard.completed, isFalse);
+  });
+
+  test('changeBoardColor는 ARGB 값을 쓰고, null이면 색을 지운다', () async {
+    final viewModel = buildViewModel();
+    addTearDown(viewModel.dispose);
+    await viewModel.load.execute();
+
+    await viewModel.changeBoardColor.execute(
+      const ChangeBoardColorArgs(boardId: 'b1', colorValue: 0xFF8250DF),
+    );
+
+    expect(viewModel.changeBoardColor.completed, isTrue);
+    expect(boards.boardsByOwner[ownerId]!.single.colorValue, 0xFF8250DF);
+
+    await viewModel.changeBoardColor.execute(
+      const ChangeBoardColorArgs(boardId: 'b1', colorValue: null),
+    );
+
+    expect(viewModel.changeBoardColor.completed, isTrue);
+    // null은 "안 넘김"이 아니라 "지움"이다 — 해시 폴백으로 돌아간다.
+    expect(boards.boardsByOwner[ownerId]!.single.colorValue, isNull);
+  });
+
+  test('deleteBoard는 보드와 그 보드의 태스크를 함께 지운다', () async {
+    tasks.tasksByOwner[ownerId] = [
+      task(id: 't1', boardId: 'b1'),
+      task(id: 't2', boardId: 'other'),
+    ];
+
+    final viewModel = buildViewModel();
+    addTearDown(viewModel.dispose);
+    await viewModel.load.execute();
+
+    await viewModel.deleteBoard.execute('b1');
+
+    expect(viewModel.deleteBoard.completed, isTrue);
+    expect(boards.boardsByOwner[ownerId], isEmpty);
+    // 다른 보드의 태스크는 살아 있다.
+    expect(tasks.tasksByOwner[ownerId]!.map((t) => t.id), ['t2']);
+  });
+
+  test('태스크 삭제가 실패하면 보드가 남고 deleteBoard는 error로 끝난다', () async {
+    // UseCase를 거치는지 증명하는 테스트다. ViewModel이
+    // BoardRepository.delete를 직접 불렀다면 태스크 실패와 무관하게 보드가
+    // 지워져 고아 태스크가 영원히 남는다 — 그 경로를 여기서 막는다.
+    final recording = _RecordingBoardRepository();
+    recording.boardsByOwner[ownerId] = [board(id: 'b1')];
+    addTearDown(recording.dispose);
+
+    tasks.tasksByOwner[ownerId] = [task(id: 't1', boardId: 'b1')];
+
+    final viewModel = buildViewModel(boardRepository: recording);
+    addTearDown(viewModel.dispose);
+    await viewModel.load.execute();
+
+    tasks.failWith = Exception('permission-denied');
+
+    await viewModel.deleteBoard.execute('b1');
+
+    expect(viewModel.deleteBoard.error, isTrue);
+    expect(viewModel.deleteBoard.completed, isFalse);
+    // 보드는 살아 있다.
+    expect(
+      recording.boardsByOwner[ownerId]!.map((b) => b.id),
+      ['b1'],
+    );
+    // 그리고 delete를 **아예 부르지 않았다** — "불렀지만 실패했다"와
+    // 구분해야 UseCase를 거친다는 주장이 공허하지 않다.
+    expect(recording.deleted, isEmpty);
+    // 태스크도 그대로다(지워지지 않았다).
+    expect(tasks.tasksByOwner[ownerId]!.map((t) => t.id), ['t1']);
+  });
+
+  test('taskCount는 실제 개수를 돌려준다', () async {
+    tasks.tasksByOwner[ownerId] = [
+      task(id: 't1', boardId: 'b1'),
+      task(id: 't2', boardId: 'b1'),
+      task(id: 't3', boardId: 'other'),
+    ];
+
+    final viewModel = buildViewModel();
+    addTearDown(viewModel.dispose);
+
+    expect(await viewModel.taskCount('b1'), isA<Ok<int>>());
+    expect((await viewModel.taskCount('b1') as Ok<int>).value, 2);
+    expect((await viewModel.taskCount('other') as Ok<int>).value, 1);
+    expect((await viewModel.taskCount('empty') as Ok<int>).value, 0);
+  });
+
+  test('taskCount는 실패를 0으로 위장하지 않고 Error로 드러낸다', () async {
+    tasks.tasksByOwner[ownerId] = [task(id: 't1', boardId: 'b1')];
+
+    final viewModel = buildViewModel();
+    addTearDown(viewModel.dispose);
+
+    tasks.failWith = Exception('permission-denied');
+
+    final result = await viewModel.taskCount('b1');
+
+    // 과거 버그: permission-denied를 삼켜 0을 돌려주는 바람에 삭제
+    // 확인창이 "0개가 함께 삭제됩니다"라고 거짓말했다.
+    expect(result, isA<Error<int>>());
+    expect(result, isNot(isA<Ok<int>>()));
+  });
+
+  test('dispose는 보드 스트림 구독을 끊는다', () async {
+    final controlled = _ControlledBoardRepository();
+    controlled.boardsByOwner[ownerId] = [board(id: 'b1')];
+    addTearDown(controlled.dispose);
+
+    final viewModel = buildViewModel(boardRepository: controlled);
+    await viewModel.load.execute();
+
+    expect(
+      controlled.allBoards.hasListener,
+      isTrue,
+      reason: '구독이 실제로 있어야 이 테스트가 공허하지 않다',
+    );
+
+    viewModel.dispose();
+
+    // Riverpod의 autoDispose(ref.onDispose(subscription.cancel))가 하던 일을
+    // 손으로 해야 한다. 안 끊으면 떠난 화면의 snapshots() 리스너가 계속 돌고,
+    // 로그아웃 뒤 permission-denied로 터진다.
+    expect(controlled.allBoards.hasListener, isFalse);
+  });
+
+  test('load가 진행 중인 채로 dispose해도 터지지 않는다', () async {
+    final viewModel = buildViewModel();
+
+    // 로딩 중에 화면을 떠나는 가장 평범한 순서다. _disposed 가드가 없으면
+    // dispose된 ChangeNotifier의 notifyListeners가 단정을 깨고, 그 예외가
+    // execute() 밖으로 새어 나온다.
+    final pending = viewModel.load.execute();
+    viewModel.dispose();
+
+    await expectLater(pending, completes);
+  });
+}

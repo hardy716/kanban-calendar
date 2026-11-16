@@ -1,0 +1,272 @@
+import '../retry.dart';
+import '../../../utils/app_error.dart';
+import '../firebase_app_error.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:logging/logging.dart';
+
+import '../../../domain/models/task/task.dart';
+import '../../../domain/models/task/task_status.dart';
+import '../../../utils/result.dart';
+import '../../services/firestore_service.dart';
+import '../../services/model/task_api_model.dart';
+import 'task_repository.dart';
+
+/// [TaskRepository]의 Firebase 구현.
+///
+/// 쿼리를 **어떻게** 쓰는지가 이 클래스의 전부다 — 소유자 필터, 정렬,
+/// 배치 크기. 그 세 가지가 Service로 내려가지 않고 여기 남은 이유는
+/// 전부 Firestore의 제약이 아니라 이 앱의 규칙이기 때문이다.
+///
+/// **재시도**: [add]를 뺀 모든 연산을 `withRetry`로 감쌌다. 뺀 이유는
+/// 멱등이 아니어서다 — 시도마다 Firestore가 새 문서 id를 발급하므로,
+/// 쓰기는 성공했는데 응답만 못 받은 경우 재시도가 태스크를 두 개 만든다.
+/// 나머지는 전부 멱등이다: 읽기는 당연하고, `update`·`move`는 같은 값을
+/// 다시 쓰며, `delete`는 이미 지워진 문서에 다시 걸어도 같은 결과고,
+/// `restore`는 id를 지정한 `set`이다. `deleteByBoard`는 쿼리부터 다시
+/// 돌리므로 중간까지 지워진 상태에서 이어서 끝낸다.
+class TaskRepositoryFirebase implements TaskRepository {
+  TaskRepositoryFirebase({required FirestoreService firestoreService})
+      : _firestore = firestoreService;
+
+  static const String _tasksCollection = 'tasks';
+
+  /// WriteBatch 한 번에 담을 수 있는 쓰기 수의 상한. Firestore가 정한 값이다.
+  static const int _batchLimit = 500;
+
+  final FirestoreService _firestore;
+  final Logger _log = Logger('TaskRepositoryFirebase');
+
+  CollectionReference<Map<String, dynamic>> get _tasksRef =>
+      _firestore.collection(_tasksCollection);
+
+  /// 한 보드의 태스크 쿼리. 보드 목록이 최신순으로 읽는다.
+  Query<Map<String, dynamic>> _boardQuery(String ownerId, String boardId) =>
+      _tasksRef
+          .where('ownerId', isEqualTo: ownerId)
+          .where('boardId', isEqualTo: boardId)
+          .orderBy('createdAt', descending: true);
+
+  /// 소유자의 모든 태스크 쿼리. 달력 뷰가 여러 보드를 가로질러 읽으므로
+  /// boardId 필터도, orderBy도 걸지 않는다 — 정렬은 화면이 날짜 기준으로
+  /// 다시 한다.
+  Query<Map<String, dynamic>> _ownerQuery(String ownerId) =>
+      _tasksRef.where('ownerId', isEqualTo: ownerId);
+
+  List<Task> _toTasks(QuerySnapshot<Map<String, dynamic>> snapshot) =>
+      snapshot.docs.map(taskFromFirestore).toList();
+
+  @override
+  Stream<List<Task>> watchByBoard({
+    required String ownerId,
+    required String boardId,
+  }) =>
+      _boardQuery(ownerId, boardId).snapshots().map(_toTasks);
+
+  @override
+  Stream<List<Task>> watchAll({required String ownerId}) =>
+      _ownerQuery(ownerId).snapshots().map(_toTasks);
+
+  @override
+  Future<Result<List<Task>>> loadByBoard({
+    required String ownerId,
+    required String boardId,
+  }) =>
+      withRetry(() async {
+        try {
+          final snapshot = await _boardQuery(ownerId, boardId).get();
+          return Result.ok(_toTasks(snapshot));
+        } on Exception catch (e, s) {
+          _log.warning('loadByBoard failed for board $boardId', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  @override
+  Future<Result<List<Task>>> loadAll({required String ownerId}) =>
+      withRetry(() async {
+        try {
+          final snapshot = await _ownerQuery(ownerId).get();
+          return Result.ok(_toTasks(snapshot));
+        } on Exception catch (e, s) {
+          _log.warning('loadAll failed', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  @override
+  /// 유일하게 재시도하지 않는 연산이다 — 클래스 주석 참고.
+  Future<Result<Task>> add({
+    required String ownerId,
+    required Task task,
+  }) async {
+    try {
+      final data = task.toFirestore();
+      // ownerId는 모델에 없다 — 전송 레이어의 소유권 표시이고, 모든 쿼리의
+      // 필터이자 보안 규칙이 읽는 필드다.
+      data['ownerId'] = ownerId;
+
+      final docRef = await _tasksRef.add(data);
+      // Firestore가 발급한 id를 돌려준다. 호출부가 방금 만든 태스크를
+      // 가리켜야 하므로(예: Undo) 넘긴 임시 id로는 안 된다.
+      return Result.ok(task.copyWith(id: docRef.id));
+    } on Exception catch (e, s) {
+      _log.warning('add failed', e, s);
+      return Result.error(firebaseAppError(e, s));
+    }
+  }
+
+  @override
+  Future<Result<void>> update(Task task) =>
+      withRetry(() async {
+        try {
+          final data = task.toFirestore();
+          // 수정 시각은 기기 시계가 아니라 서버가 적는다.
+          data['updatedAt'] = FieldValue.serverTimestamp();
+
+          await _tasksRef.doc(task.id).update(data);
+          return const Result.ok(null);
+        } on Exception catch (e, s) {
+          _log.warning('update failed for ${task.id}', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  @override
+  Future<Result<void>> delete(String taskId) =>
+      withRetry(() async {
+        try {
+          await _tasksRef.doc(taskId).delete();
+          return const Result.ok(null);
+        } on Exception catch (e, s) {
+          _log.warning('delete failed for $taskId', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  @override
+  Future<Result<void>> restore({
+    required String ownerId,
+    required Task task,
+  }) =>
+      withRetry(() async {
+        try {
+          final data = task.toFirestore();
+          data['ownerId'] = ownerId;
+
+          // `add()`가 아니라 `doc(task.id).set()`인 것이 이 메서드의 전부다 —
+          // add는 새 id를 발급하므로 되돌리기가 아니라 다른 태스크가 하나
+          // 생긴다. `toFirestore()`가 createdAt을 명시적으로 쓰고 보드 목록이
+          // orderBy('createdAt')로 읽으므로, 원래 자리로 돌아온다.
+          await _tasksRef.doc(task.id).set(data);
+          return const Result.ok(null);
+        } on Exception catch (e, s) {
+          _log.warning('restore failed for ${task.id}', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  @override
+  Future<Result<void>> move({
+    required String taskId,
+    required TaskStatus status,
+  }) =>
+      withRetry(() async {
+        try {
+          // 상태 필드만 쓴다. 태스크 전체를 덮어쓰면 드래그 도중 다른 기기가
+          // 바꾼 제목·마감일이 되돌아간다.
+          //
+          // 없는 id면 `update`가 not-found로 던진다 — 따로 존재 확인을 하지
+          // 않는 이유다(읽기 한 번을 아끼고, 확인과 쓰기 사이의 틈도 없앤다).
+          await _tasksRef.doc(taskId).update({
+            'status': status.name,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+          return const Result.ok(null);
+        } on Exception catch (e, s) {
+          _log.warning('move failed for $taskId', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  @override
+  Future<Result<int>> countByBoard({
+    required String ownerId,
+    required String boardId,
+  }) =>
+      withRetry(() async {
+        try {
+          final snapshot = await _tasksRef
+              .where('ownerId', isEqualTo: ownerId)
+              .where('boardId', isEqualTo: boardId)
+              .count()
+              .get();
+
+          final count = snapshot.count;
+          // 집계가 수를 주지 않았으면 그것은 "0개"가 아니라 "모른다"다.
+          if (count == null) {
+            _log.warning('count aggregate returned no count for board $boardId');
+            return Result.error(
+              Unexpected(
+                Exception('count aggregate returned no count'),
+                StackTrace.current,
+              ),
+            );
+          }
+          return Result.ok(count);
+        } on Exception catch (e, s) {
+          _log.warning('countByBoard failed for board $boardId', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  @override
+  Future<Result<void>> deleteByBoard({
+    required String ownerId,
+    required String boardId,
+  }) =>
+      withRetry(() async {
+        try {
+          // orderBy를 걸지 않는다 — 지우는 순서는 의미가 없고, 정렬을 요구하면
+          // 복합 인덱스가 필요해진다.
+          final snapshot = await _tasksRef
+              .where('ownerId', isEqualTo: ownerId)
+              .where('boardId', isEqualTo: boardId)
+              .get();
+
+          await _deleteInBatches(snapshot.docs);
+          return const Result.ok(null);
+        } on Exception catch (e, s) {
+          _log.warning('deleteByBoard failed for board $boardId', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  @override
+  Future<Result<void>> deleteByOwner({required String ownerId}) =>
+      withRetry(() async {
+        try {
+          // `_ownerQuery`는 orderBy를 걸지 않는다 — 지우는 순서는 의미가
+          // 없고, 정렬을 요구하면 복합 인덱스가 필요해진다.
+          final snapshot = await _ownerQuery(ownerId).get();
+          await _deleteInBatches(snapshot.docs);
+          return const Result.ok(null);
+        } on Exception catch (e, s) {
+          _log.warning('deleteByOwner failed for owner $ownerId', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  /// WriteBatch는 쓰기 500개까지만 받는다. 상한을 넘겨 담으면 커밋 자체가
+  /// 거부당해 **아무것도** 지워지지 않으므로 끊어서 커밋한다.
+  Future<void> _deleteInBatches(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+  ) async {
+    for (var i = 0; i < docs.length; i += _batchLimit) {
+      final batch = _firestore.batch();
+      for (final doc in docs.skip(i).take(_batchLimit)) {
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
+    }
+  }
+}

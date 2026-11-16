@@ -1,0 +1,95 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+
+import '../../../routing/routes.dart';
+import '../../core/themes/theme_viewmodel.dart';
+import '../../core/view_models/delete_account_viewmodel.dart';
+import '../../core/view_models/logout_viewmodel.dart';
+import '../../core/ui/account_menu_button.dart';
+import '../../core/ui/logout_button.dart';
+import '../../core/ui/theme_toggle_button.dart';
+import '../view_models/board_list_viewmodel.dart';
+import 'board_add_button.dart';
+import 'board_list_section.dart';
+
+/// 보드 목록 라우트의 화면. Scaffold 조립만 한다.
+///
+/// StatefulWidget인 이유는 [BoardListViewModel]의 생명주기 때문이다. 라우터가
+/// 라우트를 그릴 때마다 ViewModel을 새로 만들어 넘기므로, 그것을 끊어줄
+/// 자리는 이 화면뿐이다 — ViewModel이 Firestore 스트림을 구독하고 있어서
+/// 흘려두면 떠난 화면의 리스너가 계속 돈다. Riverpod의 autoDispose가
+/// 해주던 일을 여기서 손으로 한다. [KanbanScreen]과 같은 모양이다.
+///
+/// AppBar의 [LogoutButton]과 [ThemeToggleButton]은 둘 다 ViewModel을 받는다.
+/// [LogoutViewModel]도 라우터가 만들어 넘기므로 [BoardListViewModel]과
+/// 같은 자리에서 끊어준다 — 라우터가 refresh하면 둘 다 새로 들어온다.
+class BoardListScreen extends StatefulWidget {
+  const BoardListScreen({
+    super.key,
+    required this.viewModel,
+    required this.logoutViewModel,
+    required this.deleteAccountViewModel,
+  });
+
+  final BoardListViewModel viewModel;
+  final LogoutViewModel logoutViewModel;
+  final DeleteAccountViewModel deleteAccountViewModel;
+
+  @override
+  State<BoardListScreen> createState() => _BoardListScreenState();
+}
+
+class _BoardListScreenState extends State<BoardListScreen> {
+  @override
+  void initState() {
+    super.initState();
+    widget.viewModel.load.execute();
+  }
+
+  @override
+  void didUpdateWidget(covariant BoardListScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 라우터가 refresh하면 builder가 다시 돌아 새 ViewModel이 들어온다.
+    // 옛 것을 여기서 끊지 않으면 그 구독이 그대로 남고, 새 것은 load를
+    // 한 번도 실행하지 않아 목록이 영영 비어 보인다.
+    if (oldWidget.viewModel != widget.viewModel) {
+      oldWidget.viewModel.dispose();
+      widget.viewModel.load.execute();
+    }
+    if (oldWidget.logoutViewModel != widget.logoutViewModel) {
+      oldWidget.logoutViewModel.dispose();
+    }
+    if (oldWidget.deleteAccountViewModel != widget.deleteAccountViewModel) {
+      oldWidget.deleteAccountViewModel.dispose();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.viewModel.dispose();
+    widget.logoutViewModel.dispose();
+    widget.deleteAccountViewModel.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(
+          title: const Text('My Boards'),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.calendar_month),
+              tooltip: 'Calendar',
+              onPressed: () => context.goNamed(Routes.calendarName),
+            ),
+            ThemeToggleButton(viewModel: context.read<ThemeViewModel>()),
+            LogoutButton(viewModel: widget.logoutViewModel),
+            AccountMenuButton(viewModel: widget.deleteAccountViewModel),
+            const SizedBox(width: 4),
+          ],
+        ),
+        body: BoardListSection(viewModel: widget.viewModel),
+        floatingActionButton: BoardAddButton(viewModel: widget.viewModel),
+      );
+}

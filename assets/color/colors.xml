@@ -47,4 +47,23 @@
     <!-- White / Black -->
     <color name="white">#FFFFFF</color>
     <color name="black">#000000</color>
+
+    <!-- Dark Mode Colors -->
+    <color name="dark0">#0D1117</color>
+    <color name="dark1">#161B22</color>
+    <color name="dark2">#21262D</color>
+    <color name="dark3">#30363D</color>
+    <color name="dark4">#484F58</color>
+    <color name="dark5">#6E7681</color>
+    <color name="dark6">#8B949E</color>
+    <color name="dark7">#C9D1D9</color>
+    <color name="dark8">#E6EDF3</color>
+
+    <!-- Accent Colors -->
+    <color name="accent">#238636</color>
+    <color name="accentEmphasis">#2EA043</color>
+    <color name="attention">#9A6700</color>
+    <color name="attentionEmphasis">#BB8009</color>
+    <color name="border">#30363D</color>
+    <color name="borderMuted">#21262D</color>
 </resources>

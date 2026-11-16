@@ -1,0 +1,37 @@
+import 'package:flutter/material.dart';
+
+import '../view_models/login_viewmodel.dart';
+import 'login_form.dart';
+
+/// 로그인 라우트의 화면. Scaffold 조립만 한다.
+///
+/// 공식 아키텍처로 넘어온 **마지막** 화면이다. 칸반·보드 목록·달력과 달리
+/// StatefulWidget이 아니고 [LoginViewModel]을 dispose하지도 않는다. 이유는
+/// 둘이다.
+///
+/// 하나, 끊어줄 것이 없다 — 저 세 ViewModel이 dispose에서 끊던 Firestore
+/// 스트림 구독이 이 모델엔 없다(인증 상태는 `AuthRepository`가 들고 라우터가
+/// 듣는다). 둘, 로그인이 성공하면 라우터가 이 화면을 곧바로 걷어내는데 그
+/// 시점에 dispose하면 아직 돌아오지 않은 `signIn`의 본문이 dispose된
+/// `ChangeNotifier`에 알리려다 단정 위반으로 터진다.
+///
+/// 또 [initState]에서 실행할 load가 없다 — 로그인 화면은 처음부터 보여줄
+/// 데이터가 없고, 모든 명령은 사용자가 누를 때 시작한다.
+class LoginScreen extends StatelessWidget {
+  const LoginScreen({super.key, required this.viewModel});
+
+  final LoginViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 400),
+          padding: const EdgeInsets.all(32),
+          child: LoginForm(viewModel: viewModel),
+        ),
+      ),
+    );
+  }
+}

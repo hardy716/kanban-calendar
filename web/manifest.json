@@ -1,11 +1,11 @@
 {
-    "name": "template",
-    "short_name": "template",
+    "name": "Kanban Board",
+    "short_name": "Kanban",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "Support for Android, iOS, Web",
+    "background_color": "#0D1117",
+    "theme_color": "#0D1117",
+    "description": "Kanban Board App - Support for Android, iOS, Web, macOS",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

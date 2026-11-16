@@ -1,122 +1,105 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
-void main() {
-  runApp(const MyApp());
+import 'config/dependencies.dart';
+import 'data/repositories/auth/auth_repository.dart';
+import 'data/services/firebase_init.dart';
+import 'data/services/shared_preferences_service.dart';
+import 'routing/router.dart';
+import 'ui/core/themes/theme.dart';
+import 'ui/core/themes/theme_viewmodel.dart';
+import 'utils/logging.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // 릴리스에서는 경고 이상만 남긴다 — `configureLogging`의 dartdoc 참고.
+  configureLogging(verbose: !kReleaseMode);
+
+  await initializeFirebase();
+
+  // 테마를 첫 프레임부터 올바르게 그리려면 설정이 runApp 전에 손에 있어야
+  // 한다. 여기서 기다리지 않고 ViewModel이 비동기로 읽으면, 기본 테마로
+  // 한 프레임 그린 뒤 저장된 테마로 바뀌는 깜빡임이 보인다.
+  //
+  // `load`는 던지지 않는다. runApp 앞에서 던지면 화면이 아예 뜨지 않아
+  // 사용자가 까만 창을 보는데, 테마 하나 때문에 앱 전체를 잃는 것은 맞바꿀
+  // 가치가 없다 — 저장소를 열지 못하면 기본값으로 뜨고 로그만 남는다.
+  final preferences = await SharedPreferencesService.load();
+
+  // DI 컨테이너는 이제 하나다. `ProviderScope`를 겹쳐 두고 Riverpod과
+  // 공존했던 기간이 여기서 끝난다.
+  //
+  // 그 `ProviderScope`가 들고 있던 `retry: appRetryPolicy`는 한동안 함께
+  // 사라져 있었다 — provider에 대응물이 없어서다. 지금은
+  // `data/repositories/retry.dart`로 되살아났고, 자리가 Repository 안으로
+  // 내려간 덕에 옛 정책보다 낫다: 거기서는 실패가 이미 `AppError`로
+  // 분류돼 있어 영구적 실패(permission-denied)를 재시도 대상에서 빼고,
+  // 멱등이 아닌 `add`도 제외할 수 있다.
+  runApp(
+    MultiProvider(
+      // 배선은 전부 `lib/config/dependencies.dart`에 있다 — 공식 구조의
+      // 유일한 DI 지점이다.
+      providers: providersFirebase(sharedPreferencesService: preferences),
+      child: const MyApp(),
+    ),
+  );
 }
 
-class MyApp extends StatelessWidget {
+/// 앱 루트.
+///
+/// compass_app처럼 `main.dart`가 직접 들고 있다 — 라우터가 `lib/routing/`으로
+/// 옮겨가고 Riverpod 리스너가 사라진 뒤 `app/app.dart`에는 남을 일이 없었다.
+///
+/// 인증 변화를 라우터에 잇는 코드가 더 이상 여기 없다. 옛 `MyApp`은 그 일을
+/// 하려고 [AuthRepository]에 손으로 리스너를 달고 `router.refresh()`를
+/// 불렀는데, 이제 `router(authRepository)`가 그것을 `refreshListenable`로
+/// 받는다.
+///
+/// 그래도 `StatefulWidget`인 이유는 라우터를 **한 번만** 만들기 위해서다.
+/// 테마 토글이 [ThemeViewModel]을 통해 이 위젯을 다시 그리는데, build에서
+/// `router(...)`를 부르면 그때마다 새 `GoRouter`가 생겨 보고 있던 화면이
+/// `initialLocation`으로 되돌아간다.
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
 
-  // This widget is the root of your application.
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-      ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
-    );
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  late final GoRouter _router;
+
+  @override
+  void initState() {
+    super.initState();
+    // provider는 initState에서의 read를 허용한다 — 듣지 않고 한 번 꺼내
+    // 쓰는 자리다.
+    _router = router(context.read<AuthRepository>());
   }
-}
-
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
-
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
-
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
+  void dispose() {
+    _router.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
-        ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
-      ), // This trailing comma makes auto-formatting nicer for build methods.
+    // 테마는 provider의 [ThemeViewModel]에서 온다 — `context.watch`로
+    // 듣는다. MaterialApp 전체가 다시 그려져야 하는 변화라 범위를 좁힐
+    // 이유가 없다(토글 버튼만 다시 그려서는 테마가 바뀌지 않는다).
+    final themeMode = context.watch<ThemeViewModel>().themeMode;
+
+    return MaterialApp.router(
+      title: 'Kanban Board',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: themeMode,
+      routerConfig: _router,
     );
   }
 }

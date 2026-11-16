@@ -43,3 +43,16 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+.worktrees/
+
+# Firebase CLI 배포 캐시
+.firebase/
+
+# Gradle 빌드 산출물 — 루트 /build만 제외돼 있어 android/build가 새어 나왔다
+android/build/
+android/.gradle/
+
+# 릴리스 서명 키 — 저장소에 올리지 않는다
+android/key.properties
+*.jks
+*.keystore

@@ -1,0 +1,320 @@
+// firestore.rules의 게이트.
+//
+// 규칙은 이 앱의 유일한 방어선이다 — 클라이언트의 ownerId 필터는 쿼리를
+// 좁힐 뿐이고, 누구든 REST로 직접 요청을 만들 수 있다. 그래서 "읽어보니
+// 맞다"가 아니라 실제 요청을 쏴서 확인한다.
+
+import { readFileSync } from 'node:fs';
+import { test, before, after, beforeEach, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  initializeTestEnvironment,
+  assertSucceeds,
+  assertFails,
+} from '@firebase/rules-unit-testing';
+import {
+  doc, getDoc, setDoc, updateDoc, deleteDoc,
+  collection, query, where, getDocs, writeBatch,
+} from 'firebase/firestore';
+
+const ALICE = 'alice-uid';
+const BOB = 'bob-uid';
+
+let env;
+
+/** 이메일 인증까지 마친 사용자. 앱의 정상 사용자다. */
+const verified = (uid) =>
+  env.authenticatedContext(uid, { email_verified: true }).firestore();
+/** 로그인은 했지만 메일 인증 전. 가입 직후가 이 상태다. */
+const unverified = (uid) =>
+  env.authenticatedContext(uid, { email_verified: false }).firestore();
+
+const task = (ownerId, over = {}) => ({
+  ownerId,
+  title: 'a task',
+  description: '',
+  status: 'backlog',
+  boardId: 'b1',
+  createdAt: new Date(),
+  ...over,
+});
+
+const board = (ownerId, over = {}) => ({
+  ownerId,
+  name: 'a board',
+  createdAt: new Date(),
+  ...over,
+});
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'kanban-rules-test',
+    firestore: { rules: readFileSync('../firestore.rules', 'utf8') },
+  });
+});
+
+after(async () => { await env?.cleanup(); });
+
+beforeEach(async () => { await env.clearFirestore(); });
+
+/** 규칙을 우회해 상태를 심는다. 읽기 경로를 쓰기 경로와 독립시키기 위함이다. */
+async function seed(path, data) {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), path), data);
+  });
+}
+
+describe('tasks — 소유권', () => {
+  test('소유자는 자기 태스크를 읽는다', async () => {
+    await seed('tasks/t1', task(ALICE));
+    await assertSucceeds(getDoc(doc(verified(ALICE), 'tasks/t1')));
+  });
+
+  test('남의 태스크는 읽지 못한다', async () => {
+    await seed('tasks/t1', task(ALICE));
+    await assertFails(getDoc(doc(verified(BOB), 'tasks/t1')));
+  });
+
+  test('남의 태스크는 지우지 못한다', async () => {
+    await seed('tasks/t1', task(ALICE));
+    await assertFails(deleteDoc(doc(verified(BOB), 'tasks/t1')));
+  });
+
+  test('자기 uid로 만드는 것은 된다', async () => {
+    await assertSucceeds(setDoc(doc(verified(ALICE), 'tasks/t1'), task(ALICE)));
+  });
+
+  test('남의 uid로 만드는 것은 안 된다', async () => {
+    await assertFails(setDoc(doc(verified(BOB), 'tasks/t1'), task(ALICE)));
+  });
+});
+
+describe('tasks — ownerId 불변 (이번 수정의 핵심)', () => {
+  test('소유권을 남에게 넘기는 update는 거부된다', async () => {
+    // 고치기 전에는 통과했다. `allow write`가 update를 포함하는데
+    // 쓰기 **전** 문서의 ownerId만 봤기 때문이다. 상대 uid만 알면 임의의
+    // 문서를 남의 보드에 밀어 넣을 수 있었다.
+    await seed('tasks/t1', task(ALICE));
+    await assertFails(
+      updateDoc(doc(verified(ALICE), 'tasks/t1'), { ownerId: BOB }),
+    );
+  });
+
+  test('ownerId를 그대로 둔 update는 된다', async () => {
+    await seed('tasks/t1', task(ALICE));
+    await assertSucceeds(
+      updateDoc(doc(verified(ALICE), 'tasks/t1'), { title: 'renamed' }),
+    );
+  });
+
+  test('일부 필드만 보내는 move()도 통과한다', async () => {
+    // update의 request.resource.data는 병합된 결과라, status만 보내도
+    // title 검사가 기존 값으로 통과해야 한다.
+    await seed('tasks/t1', task(ALICE));
+    await assertSucceeds(
+      updateDoc(doc(verified(ALICE), 'tasks/t1'), {
+        status: 'done',
+        updatedAt: new Date(),
+      }),
+    );
+  });
+});
+
+describe('tasks — 크기 제한', () => {
+  test('제목이 비면 만들 수 없다', async () => {
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'tasks/t1'), task(ALICE, { title: '' })),
+    );
+  });
+
+  test('제목이 200자를 넘으면 만들 수 없다', async () => {
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'tasks/t1'), task(ALICE, { title: 'x'.repeat(201) })),
+    );
+  });
+
+  test('200자는 된다 — 경계가 한 칸 어긋나지 않았다', async () => {
+    await assertSucceeds(
+      setDoc(doc(verified(ALICE), 'tasks/t1'), task(ALICE, { title: 'x'.repeat(200) })),
+    );
+  });
+
+  test('update로 제목을 비울 수도 없다', async () => {
+    await seed('tasks/t1', task(ALICE));
+    await assertFails(updateDoc(doc(verified(ALICE), 'tasks/t1'), { title: '' }));
+  });
+});
+
+describe('이메일 인증 (서버 강제)', () => {
+  test('미인증 사용자는 자기 태스크도 읽지 못한다', async () => {
+    // 앱의 isAuthenticated가 이미 막지만 그건 클라이언트 판단이다.
+    // REST로 토큰을 직접 받아도 막혀야 한다.
+    await seed('tasks/t1', task(ALICE));
+    await assertFails(getDoc(doc(unverified(ALICE), 'tasks/t1')));
+  });
+
+  test('미인증 사용자는 태스크를 만들지 못한다', async () => {
+    await assertFails(setDoc(doc(unverified(ALICE), 'tasks/t1'), task(ALICE)));
+  });
+
+  test('미인증 사용자는 보드를 만들지 못한다', async () => {
+    await assertFails(setDoc(doc(unverified(ALICE), 'boards/b1'), board(ALICE)));
+  });
+});
+
+describe('boards', () => {
+  test('소유자는 읽고 쓴다', async () => {
+    await seed('boards/b1', board(ALICE));
+    await assertSucceeds(getDoc(doc(verified(ALICE), 'boards/b1')));
+    await assertSucceeds(updateDoc(doc(verified(ALICE), 'boards/b1'), { name: 'new' }));
+  });
+
+  test('남의 보드는 못 읽는다', async () => {
+    await seed('boards/b1', board(ALICE));
+    await assertFails(getDoc(doc(verified(BOB), 'boards/b1')));
+  });
+
+  test('소유권을 넘기는 update는 거부된다', async () => {
+    await seed('boards/b1', board(ALICE));
+    await assertFails(updateDoc(doc(verified(ALICE), 'boards/b1'), { ownerId: BOB }));
+  });
+
+  test('이름이 100자를 넘으면 안 된다', async () => {
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'boards/b1'), board(ALICE, { name: 'x'.repeat(101) })),
+    );
+  });
+});
+
+describe('users — 계정 부트스트랩', () => {
+  test('가입 직후(미인증)에도 자기 문서를 만들 수 있다', async () => {
+    // signUp()이 _ensureUserDocument를 부르는 시점은 아직 미인증이다.
+    // 여기에 verified()를 걸면 가입이 깨진다.
+    await assertSucceeds(
+      setDoc(doc(unverified(ALICE), `users/${ALICE}`), { email: 'a@b.co' }),
+    );
+  });
+
+  test('남의 사용자 문서는 읽지 못한다', async () => {
+    await seed(`users/${ALICE}`, { email: 'a@b.co' });
+    await assertFails(getDoc(doc(verified(BOB), `users/${ALICE}`)));
+  });
+
+  test('남의 사용자 문서에 쓰지 못한다', async () => {
+    await assertFails(
+      setDoc(doc(verified(BOB), `users/${ALICE}`), { email: 'hacked@x.co' }),
+    );
+  });
+
+  test('자기 문서를 지울 수 있다 — 계정 탈퇴가 쓴다', async () => {
+    await seed(`users/${ALICE}`, { email: 'a@b.co' });
+    await assertSucceeds(deleteDoc(doc(verified(ALICE), `users/${ALICE}`)));
+  });
+
+  test('남의 사용자 문서는 지우지 못한다', async () => {
+    await seed(`users/${ALICE}`, { email: 'a@b.co' });
+    await assertFails(deleteDoc(doc(verified(BOB), `users/${ALICE}`)));
+  });
+});
+
+// 탈퇴는 계정보다 **데이터를 먼저** 지운다. 그 순서가 규칙 때문에 강제된다는
+// 것을 여기서 못 박는다 — 토큰이 사라지면 아래 삭제들이 전부 막힌다.
+describe('계정 탈퇴가 지우는 것들', () => {
+  test('자기 태스크를 지울 수 있다', async () => {
+    await seed('tasks/t1', task(ALICE));
+    await assertSucceeds(deleteDoc(doc(verified(ALICE), 'tasks/t1')));
+  });
+
+  test('자기 보드를 지울 수 있다', async () => {
+    await seed('boards/b1', board(ALICE));
+    await assertSucceeds(deleteDoc(doc(verified(ALICE), 'boards/b1')));
+  });
+
+  test('비로그인은 남은 데이터를 지우지 못한다 — 계정을 먼저 지우면 안 되는 이유다',
+    async () => {
+      await seed('tasks/t1', task(ALICE));
+      await seed('boards/b1', board(ALICE));
+      const anon = env.unauthenticatedContext().firestore();
+      await assertFails(deleteDoc(doc(anon, 'tasks/t1')));
+      await assertFails(deleteDoc(doc(anon, 'boards/b1')));
+    });
+});
+
+// `deleteByOwner`는 단일 문서가 아니라 **컬렉션 쿼리**로 모아 배치로 지운다.
+// Firestore는 쿼리를 문서가 아니라 **필터**로 검증하므로, ownerId 동등 필터가
+// 빠진 쿼리는 빈 결과가 아니라 permission-denied로 거부된다. 위의 단일 문서
+// 테스트들은 그 차이를 전혀 보지 못한다.
+describe('deleteByOwner의 쿼리 모양', () => {
+  /** 저장소 구현과 같은 모양: ownerId로 쿼리 → 받은 것을 배치로 삭제. */
+  async function deleteByOwner(db, name, ownerId) {
+    const found = await getDocs(
+      query(collection(db, name), where('ownerId', '==', ownerId)),
+    );
+    const batch = writeBatch(db);
+    found.docs.forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+    return found.size;
+  }
+
+  test('자기 태스크는 쿼리해서 배치로 지울 수 있다', async () => {
+    await seed('tasks/t1', task(ALICE));
+    await seed('tasks/t2', task(ALICE));
+    await seed('tasks/t3', task(BOB));
+
+    const deleted = await assertSucceeds(
+      deleteByOwner(verified(ALICE), 'tasks', ALICE),
+    );
+
+    assert.equal(deleted, 2, '남의 태스크까지 쿼리에 걸렸거나 덜 걸렸다');
+    await assertSucceeds(getDoc(doc(verified(BOB), 'tasks/t3')));
+  });
+
+  test('자기 보드도 같은 모양으로 지울 수 있다', async () => {
+    await seed('boards/b1', board(ALICE));
+    await seed('boards/b2', board(BOB));
+
+    const deleted = await assertSucceeds(
+      deleteByOwner(verified(ALICE), 'boards', ALICE),
+    );
+
+    assert.equal(deleted, 1);
+  });
+
+  test('ownerId 필터가 없으면 쿼리 자체가 거부된다', async () => {
+    // 전체 컬렉션을 쓸어 지우려는 구현이 들어오면 여기서 막힌다.
+    await seed('tasks/t1', task(ALICE));
+    await assertFails(getDocs(collection(verified(ALICE), 'tasks')));
+    await assertFails(getDocs(collection(verified(ALICE), 'boards')));
+  });
+
+  test('남의 ownerId로는 쿼리하지 못한다', async () => {
+    await seed('tasks/t1', task(BOB));
+    await assertFails(
+      getDocs(query(collection(verified(ALICE), 'tasks'),
+        where('ownerId', '==', BOB))),
+    );
+  });
+
+  test('미인증 사용자는 자기 것도 쿼리하지 못한다', async () => {
+    await seed('tasks/t1', task(ALICE));
+    await assertFails(
+      getDocs(query(collection(unverified(ALICE), 'tasks'),
+        where('ownerId', '==', ALICE))),
+    );
+  });
+});
+
+describe('규칙에 없는 컬렉션', () => {
+  test('기본 거부다', async () => {
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'anything/x'), { ownerId: ALICE }),
+    );
+  });
+});
+
+test('비로그인은 아무것도 못 한다', async () => {
+  await seed('tasks/t1', task(ALICE));
+  const anon = env.unauthenticatedContext().firestore();
+  await assertFails(getDoc(doc(anon, 'tasks/t1')));
+  await assertFails(setDoc(doc(anon, 'tasks/t2'), task(ALICE)));
+});

@@ -1,0 +1,77 @@
+import 'package:flutter/material.dart';
+
+import '../../core/ui/error_feedback.dart';
+import '../../../utils/result.dart';
+import '../view_models/board_list_viewmodel.dart';
+
+class BoardAddButton extends StatelessWidget {
+  const BoardAddButton({super.key, required this.viewModel});
+
+  final BoardListViewModel viewModel;
+
+  @override
+  Widget build(BuildContext context) {
+    return FloatingActionButton.extended(
+      onPressed: () => _showAddBoardDialog(context),
+      icon: const Icon(Icons.add),
+      label: const Text('New Board'),
+    );
+  }
+
+  void _showAddBoardDialog(BuildContext context) {
+    final controller = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        // 엔터 키와 버튼이 한 경로를 쓴다. 따로 두면 갈라진다 — 실제로
+        // 버튼만 실패를 알리고 엔터는 조용히 삼키고 있었다.
+        Future<void> submit() async {
+          final name = controller.text.trim();
+          if (name.isEmpty) return;
+
+          // 다이얼로그를 먼저 닫는다. await 뒤에 닫으면, 그 사이 사용자가
+          // 뒤로가기나 바깥 탭으로 이미 닫았을 때 pop()이 엉뚱한 라우트를
+          // 닫는다. 메신저는 닫기 전에 잡아 둔다 — State 객체라 await를
+          // 건너 살아남으므로 mounted 검사가 필요 없다.
+          final messenger = ScaffoldMessenger.of(context);
+          Navigator.of(context).pop();
+
+          // 결과는 try가 아니라 command.result로 읽는다 —
+          // [Command.execute]는 던지지 않는 것이 계약이다.
+          await viewModel.addBoard.execute(name);
+
+          if (viewModel.addBoard.result case Error(:final error)) {
+            showAppErrorOn(messenger, error);
+          }
+        }
+
+        return AlertDialog(
+          // 한 줄짜리 내용이지만 아주 낮은 창에서는 이것도 넘친다. 같은
+          // 파일군의 다른 다이얼로그와 동작을 맞춘다.
+          scrollable: true,
+          title: const Text('New Board'),
+          content: TextField(
+            controller: controller,
+            decoration: const InputDecoration(
+              labelText: 'Board Name',
+              hintText: 'Enter board name',
+            ),
+            autofocus: true,
+            onSubmitted: (_) => submit(),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: submit,
+              child: const Text('Create'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}

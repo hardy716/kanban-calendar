@@ -1,0 +1,63 @@
+// [SettingsRepository]의 **계약**을 검증한다.
+//
+// 여기 있는 [InMemorySettingsRepository]는 테스트용 대역이지만, 이 파일은
+// 그 대역이 계약을 지키는지를 본다. 로컬 저장소 구현이 같은 계약을
+// 지키는지는 settings_repository_local_test.dart가 실제
+// `SharedPreferences`(mock initial values)에 물려 따로 확인한다.
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kanban_board/data/repositories/settings/settings_repository.dart';
+import 'package:kanban_board/utils/result.dart';
+
+/// 메모리에 들고 있는 [SettingsRepository]. ViewModel 테스트가 쓴다.
+class InMemorySettingsRepository implements SettingsRepository {
+  InMemorySettingsRepository({bool? darkMode}) : _darkMode = darkMode;
+
+  bool? _darkMode;
+
+  /// 쓰기 실패 경로를 타는 테스트가 쓴다.
+  Exception? failWith;
+
+  /// 쓰기 횟수. "토글마다 정확히 한 번 저장한다"를 보는 데 쓴다.
+  int writes = 0;
+
+  @override
+  bool? get darkMode => _darkMode;
+
+  @override
+  Future<Result<void>> setDarkMode(bool value) async {
+    writes++;
+    final failure = failWith;
+    if (failure != null) return Result.error(failure);
+    _darkMode = value;
+    return const Result.ok(null);
+  }
+}
+
+void main() {
+  test('저장된 적이 없으면 darkMode가 null이다', () {
+    // 기본값을 Repository가 정하지 않는다는 계약이다. null이 아니라 false를
+    // 돌려주면 ThemeViewModel이 "사용자가 라이트를 골랐다"로 읽는다.
+    expect(InMemorySettingsRepository().darkMode, isNull);
+  });
+
+  test('쓴 값을 그대로 돌려준다', () async {
+    final repository = InMemorySettingsRepository();
+
+    await repository.setDarkMode(false);
+    expect(repository.darkMode, isFalse);
+
+    await repository.setDarkMode(true);
+    expect(repository.darkMode, isTrue);
+  });
+
+  test('실패하면 값이 바뀌지 않는다', () async {
+    final repository = InMemorySettingsRepository(darkMode: true)
+      ..failWith = Exception('disk full');
+
+    final result = await repository.setDarkMode(false);
+
+    expect(result, isA<Error<void>>());
+    expect(repository.darkMode, isTrue, reason: '실패했는데 값이 바뀌었다');
+  });
+}
