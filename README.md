@@ -8,6 +8,11 @@
 그대로 적용하고, 그 레이어 규칙을 문서가 아니라 테스트로 강제한 것**이 이
 저장소의 핵심이다.
 
+### ▶ [라이브 데모 — hardy-kanban-board.web.app](https://hardy-kanban-board.web.app)
+
+웹 빌드가 올라가 있다. 데이터가 계정별로 격리되므로 **가입 후 이메일 인증**을
+거쳐야 보드가 보인다.
+
 | | |
 |---|---|
 | 스택 | Flutter 3.41.8 / Dart 3.11.5 · provider(`ChangeNotifier`) · Firebase(Auth + Firestore) · go_router · freezed |
