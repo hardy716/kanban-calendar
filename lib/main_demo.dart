@@ -1,5 +1,5 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:logging/logging.dart';
 import 'package:provider/provider.dart';
 
 import 'config/dependencies.dart';
@@ -23,7 +23,13 @@ import 'utils/logging.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  configureLogging(verbose: !kReleaseMode);
+  // 데모는 릴리스에서도 **전부** 남긴다. `main.dart`가 수위를 낮추는 이유는
+  // 실제 자격·사용자 데이터가 로그에 섞여 기기 시스템 로그로 새는 것인데,
+  // 이 빌드에는 샐 것이 없다 — Firebase에 붙지 않고, 네트워크를 쓰지 않고,
+  // 데이터는 브라우저 메모리에만 있다. 대신 데모를 열어 본 사람이 devtools
+  // 에서 앱이 무엇을 하는지 그대로 읽을 수 있다. 그게 포트폴리오에서는
+  // 더 쓸모 있다.
+  configureLogging(level: Level.ALL);
 
   // initializeFirebase()가 없다. 데모는 네트워크를 전혀 쓰지 않는다.
 

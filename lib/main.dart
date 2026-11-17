@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:logging/logging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
@@ -19,8 +20,11 @@ import 'utils/logging.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // 릴리스에서는 경고 이상만 남긴다 — `configureLogging`의 dartdoc 참고.
-  configureLogging(verbose: !kReleaseMode);
+  // 수위는 **진입점이 정한다** — compass의 `main_development.dart`·
+  // `main_staging.dart`와 같은 자리다. 이쪽은 실제 자격으로 Firebase에
+  // 붙는 빌드라, 릴리스에서는 경고 이상만 남긴다(이유는
+  // `configureLogging`의 dartdoc). 디버그로 돌릴 때는 전부 본다.
+  configureLogging(level: kReleaseMode ? Level.WARNING : Level.ALL);
 
   await initializeFirebase();
 
