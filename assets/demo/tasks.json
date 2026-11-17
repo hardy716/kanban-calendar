@@ -1,0 +1,32 @@
+[
+  { "id": "demo-task-1", "boardId": "demo-board-product", "title": "결제 플로우 재설계",
+    "description": "장바구니에서 결제까지 3단계로 줄인다. 이탈 지점은 2단계.",
+    "status": "inProgress", "startDayOffset": -3, "dueDayOffset": 4, "createdDaysAgo": 12 },
+  { "id": "demo-task-2", "boardId": "demo-board-product", "title": "검색 응답 300ms 아래로",
+    "description": "인덱스가 빠진 쿼리 두 개를 먼저 본다.",
+    "status": "inReview", "startDayOffset": -5, "dueDayOffset": 1, "createdDaysAgo": 15 },
+  { "id": "demo-task-3", "boardId": "demo-board-product", "title": "온보딩 빈 화면 채우기",
+    "status": "ready", "startDayOffset": 2, "dueDayOffset": 6, "createdDaysAgo": 6 },
+  { "id": "demo-task-4", "boardId": "demo-board-product", "title": "릴리스 노트 자동 생성",
+    "status": "backlog", "createdDaysAgo": 4 },
+  { "id": "demo-task-5", "boardId": "demo-board-product", "title": "이미지 업로드 재시도",
+    "status": "done", "startDayOffset": -9, "dueDayOffset": -2, "createdDaysAgo": 18 },
+  { "id": "demo-task-6", "boardId": "demo-board-product", "title": "로그인 리다이렉트 오동작",
+    "description": "만료된 세션으로 딥링크를 열면 빈 화면이 된다.",
+    "status": "fix", "startDayOffset": -1, "dueDayOffset": 2, "createdDaysAgo": 2 },
+
+  { "id": "demo-task-7", "boardId": "demo-board-study", "title": "Flutter 공식 아키텍처 가이드 정독",
+    "status": "done", "startDayOffset": -14, "dueDayOffset": -7, "createdDaysAgo": 20 },
+  { "id": "demo-task-8", "boardId": "demo-board-study", "title": "Firestore 보안 규칙 테스트 작성",
+    "description": "에뮬레이터에 실제 요청을 쏘는 쪽으로.",
+    "status": "inProgress", "startDayOffset": -2, "dueDayOffset": 5, "createdDaysAgo": 9 },
+  { "id": "demo-task-9", "boardId": "demo-board-study", "title": "Dart 3 sealed class 정리",
+    "status": "backlog", "createdDaysAgo": 3 },
+
+  { "id": "demo-task-10", "boardId": "demo-board-life", "title": "러닝 주 3회",
+    "status": "inProgress", "startDayOffset": -6, "dueDayOffset": 8, "createdDaysAgo": 7 },
+  { "id": "demo-task-11", "boardId": "demo-board-life", "title": "치과 예약",
+    "status": "ready", "startDayOffset": 3, "dueDayOffset": 3, "createdDaysAgo": 1 },
+  { "id": "demo-task-12", "boardId": "demo-board-life", "title": "책장 정리",
+    "status": "backlog", "createdDaysAgo": 5 }
+]

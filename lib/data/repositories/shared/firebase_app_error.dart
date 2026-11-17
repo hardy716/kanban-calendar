@@ -1,6 +1,6 @@
 import 'package:firebase_core/firebase_core.dart';
 
-import '../../utils/app_error.dart';
+import '../../../utils/app_error.dart';
 
 /// Firebase 예외를 [AppError]로 분류한다. **Repository의 catch 블록만**
 /// 이 함수를 부른다.

@@ -1,6 +1,6 @@
-import '../retry.dart';
+import '../shared/retry.dart';
 import '../../../utils/app_error.dart';
-import '../firebase_app_error.dart';
+import '../shared/firebase_app_error.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:logging/logging.dart';
 

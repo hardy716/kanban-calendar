@@ -14,12 +14,12 @@ import '../data/repositories/task/task_repository_firebase.dart';
 import '../data/repositories/task/task_repository_memory.dart';
 import '../data/services/firebase_auth_service.dart';
 import '../data/services/firestore_service.dart';
+import '../data/services/local/local_data_service.dart';
 import '../data/services/shared_preferences_service.dart';
 import '../domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import '../domain/use_cases/calendar/calendar_rows_use_case.dart';
 import '../domain/use_cases/task/visible_tasks_use_case.dart';
 import '../ui/core/themes/theme_viewmodel.dart';
-import 'demo_data.dart';
 
 /// Firebase에 연결하는 의존성 목록.
 ///
@@ -48,12 +48,9 @@ List<SingleChildWidget> providersFirebase({
       // Services — SDK 래퍼. 상태 없음.
       Provider(create: (_) => firestoreService ?? FirestoreService()),
       Provider(create: (_) => firebaseAuthService ?? FirebaseAuthService()),
-      Provider.value(value: sharedPreferencesService),
 
       // Repositories — 데이터의 단일 진실. 소비자가 읽는 것은 추상 타입이고,
       // 어느 구현을 끼울지 고르는 자리는 여기 한 곳이다.
-      // ChangeNotifierProvider인 이유는 AuthRepository가 ChangeNotifier라서다
-      // — 로그아웃되면 라우터가 알아야 한다.
       ChangeNotifierProvider<AuthRepository>(
         create: (context) => AuthRepositoryFirebase(
           authService: context.read(),
@@ -68,23 +65,74 @@ List<SingleChildWidget> providersFirebase({
         create: (context) =>
             BoardRepositoryFirebase(firestoreService: context.read()),
       ),
-      // 기기에 남는 설정. Firebase가 아니라 로컬 저장소를 쓴다 — 테마는
-      // 계정이 아니라 기기에 묶인다.
+
+      ..._sharedProviders(sharedPreferencesService),
+    ];
+
+/// Firebase 없이 메모리에만 사는 의존성 목록. **데모 빌드가 쓴다.**
+///
+/// `lib/main_demo.dart`가 이것을 쓰고, `lib/main.dart`는 위의
+/// [providersFirebase]를 쓴다. compass_app의 `providersRemote`/`providersLocal`
+/// 과 같은 모양이다 — 차이는 **구현을 고르는 이 목록 하나뿐**이고, 화면도
+/// ViewModel도 라우터도 UseCase도 그대로다.
+///
+/// 그게 Repository를 추상 타입으로 둔 이유다. 이 함수가 존재할 수 있다는
+/// 사실이 그 추상화가 장식이 아니라는 증거다.
+///
+/// 초기 데이터는 [LocalDataService]가 번들의 JSON에서 읽는다. **영속하지
+/// 않는다** — 새로고침하면 그 JSON으로 돌아가므로, 누가 데모를 어지럽혀도
+/// 다음 방문자는 항상 같은 상태를 본다.
+List<SingleChildWidget> providersLocal({
+  required SharedPreferencesService sharedPreferencesService,
+  LocalDataService? localDataService,
+}) {
+  final local = localDataService ??
+      LocalDataService(ownerId: AuthRepositoryMemory.defaultUserId);
+
+  return [
+    // Service — asset을 읽는 일은 Repository가 아니라 여기의 몫이다.
+    Provider.value(value: local),
+
+    ChangeNotifierProvider<AuthRepository>(
+      create: (_) => AuthRepositoryMemory(),
+    ),
+    Provider<TaskRepository>(
+      create: (context) => TaskRepositoryMemory(localDataService: local),
+    ),
+    Provider<BoardRepository>(
+      create: (context) => BoardRepositoryMemory(localDataService: local),
+    ),
+
+    ..._sharedProviders(sharedPreferencesService),
+  ];
+}
+
+/// 두 배선이 **똑같이** 쓰는 것들.
+///
+/// compass_app의 `_sharedProviders`와 같은 자리다. 목록을 둘로 나누면 공통
+/// 항목을 양쪽에 복사하게 되고, 하나를 고치고 다른 쪽을 잊는 길이 열린다 —
+/// 실제로 데모 배선을 더하면서 다섯 개가 그렇게 복사돼 있었다.
+///
+/// 여기 있는 것들의 공통점은 **데이터가 어디서 오는지 모른다**는 것이다.
+/// UseCase는 추상 Repository만 보고, 테마는 기기 설정이라 백엔드와 무관하다.
+List<SingleChildWidget> _sharedProviders(
+  SharedPreferencesService sharedPreferencesService,
+) =>
+    [
+      Provider.value(value: sharedPreferencesService),
+
+      // 기기에 남는 설정. 계정이 아니라 기기에 묶이므로 두 배선이 같은 것을
+      // 쓴다.
       Provider<SettingsRepository>(
         create: (context) => SettingsRepositoryLocal(
           preferences: context.read(),
         ),
       ),
 
-      // UseCases — 화면 하나에 묶이지 않는 규칙. compass_app처럼 lazy로 둔다:
-      // 그 화면에 들어가지 않으면 만들 이유가 없다.
+      // UseCases — compass_app처럼 lazy다: 그 화면에 들어가지 않으면 만들
+      // 이유가 없다.
       Provider(create: (_) => const VisibleTasksUseCase(), lazy: true),
-      // 달력의 줄 배치. UseCase인 이유는 계산이 지나치게 복잡해서다 —
-      // 그 파일의 dartdoc 참고.
       Provider(create: (_) => const CalendarRowsUseCase(), lazy: true),
-      // Repository 둘을 걸치는 유일한 동작이라 UseCase로 둔다 —
-      // 보드 삭제는 태스크를 먼저 지워야 하고, 그게 실패하면 보드를
-      // 남겨야 한다.
       Provider(
         create: (context) => DeleteBoardWithTasksUseCase(
           boardRepository: context.read(),
@@ -93,74 +141,10 @@ List<SingleChildWidget> providersFirebase({
         lazy: true,
       ),
 
-      // 앱 전역 UI 상태 — 화면에 묶이지 않는 유일한 ViewModel이다. 앱 전체가
-      // 하나를 공유하므로 라우터가 아니라 여기서 만든다. lazy를 끄는 이유는
-      // 생성자가 저장된 테마를 읽기 때문이다 — 첫 프레임에 필요하다.
+      // 앱 전역 UI 상태. lazy를 끄는 이유는 생성자가 저장된 테마를 읽기
+      // 때문이다 — 첫 프레임에 필요하다.
       ChangeNotifierProvider(
         create: (context) => ThemeViewModel(settingsRepository: context.read()),
         lazy: false,
       ),
     ];
-
-/// Firebase 없이 메모리에만 사는 의존성 목록. **데모 빌드가 쓴다.**
-///
-/// `lib/main_demo.dart`가 이것을 쓰고, `lib/main.dart`는 위의
-/// [providersFirebase]를 쓴다. 둘의 차이는 **이 목록 하나뿐이다** — 화면도
-/// ViewModel도 라우터도 그대로다.
-///
-/// 그게 Repository를 추상 타입으로 둔 이유다. 소비자가 보는 것이
-/// `BoardRepository`이지 `BoardRepositoryFirebase`가 아니므로, 구현을
-/// 갈아끼우는 데 바꿀 곳이 여기 한 군데다. 이 함수가 존재할 수 있다는 사실이
-/// 그 추상화가 장식이 아니라는 증거다.
-///
-/// **영속하지 않는다.** 새로고침하면 [DemoData]로 돌아간다 — 누가 데모를
-/// 어지럽혀도 다음 방문자는 항상 같은 상태를 본다. 서버에 데모 계정을 두는
-/// 길도 있었지만, 그러면 공개된 비밀번호와 "누구나 탈퇴시킬 수 있는 계정"이
-/// 따라온다(Auth 계정 삭제는 Firestore 규칙으로 막을 수 없다).
-///
-/// 테마만 예외로 로컬 저장소를 그대로 쓴다. 계정이 아니라 기기에 묶이는
-/// 설정이라 데모에서도 같은 자리가 맞다.
-List<SingleChildWidget> providersLocal({
-  required SharedPreferencesService sharedPreferencesService,
-  DateTime? now,
-}) {
-  final seedTime = now ?? DateTime.now();
-
-  return [
-    Provider.value(value: sharedPreferencesService),
-
-    ChangeNotifierProvider<AuthRepository>(
-      create: (_) => AuthRepositoryMemory(demoUserId: DemoData.ownerId),
-    ),
-    Provider<TaskRepository>(
-      create: (_) => TaskRepositoryMemory(
-        seed: DemoData.tasks(seedTime),
-        seedOwnerId: DemoData.ownerId,
-      ),
-    ),
-    Provider<BoardRepository>(
-      create: (_) => BoardRepositoryMemory(seed: DemoData.boards(seedTime)),
-    ),
-    Provider<SettingsRepository>(
-      create: (context) => SettingsRepositoryLocal(
-        preferences: context.read(),
-      ),
-    ),
-
-    // UseCase와 앱 전역 UI 상태는 운영과 **같은 것**을 쓴다. 데이터가 어디서
-    // 오는지 모르는 층이므로 바꿀 이유가 없다.
-    Provider(create: (_) => const VisibleTasksUseCase(), lazy: true),
-    Provider(create: (_) => const CalendarRowsUseCase(), lazy: true),
-    Provider(
-      create: (context) => DeleteBoardWithTasksUseCase(
-        boardRepository: context.read(),
-        taskRepository: context.read(),
-      ),
-      lazy: true,
-    ),
-    ChangeNotifierProvider(
-      create: (context) => ThemeViewModel(settingsRepository: context.read()),
-      lazy: false,
-    ),
-  ];
-}

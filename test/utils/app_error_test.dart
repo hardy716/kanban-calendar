@@ -1,5 +1,5 @@
 // [toAppError]는 UI가 쓰는 마지막 그물이다. Firebase 코드를 보지 않는다 —
-// 그 표는 data/repositories/firebase_app_error.dart에 있고 거기 테스트가
+// 그 표는 data/repositories/shared/firebase_app_error.dart에 있고 거기 테스트가
 // 따로 있다.
 
 import 'package:flutter_test/flutter_test.dart';

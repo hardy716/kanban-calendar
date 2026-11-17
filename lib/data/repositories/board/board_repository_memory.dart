@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../../../domain/models/board/board.dart';
 import '../../../utils/result.dart';
+import '../../services/local/local_data_service.dart';
 import 'board_repository.dart';
 
 /// 메모리에만 사는 [BoardRepository]. 데모 빌드가 쓴다.
@@ -11,13 +12,28 @@ import 'board_repository.dart';
 /// 화면도 ViewModel도 데이터가 어디서 오는지 모르므로, 배선 한 줄만 바꾸면
 /// 같은 앱이 서버 없이 돈다.
 ///
-/// 영속은 **일부러** 하지 않는다. 새로고침하면 [seed]로 돌아간다. 데모를
-/// 누가 어지럽혀도 다음 방문자는 항상 깨끗한 상태를 본다.
+/// 초기 내용은 [LocalDataService]가 번들의 JSON에서 읽어 온다 —
+/// compass_app의 `*RepositoryLocal`이 `LocalDataService`를 쓰는 것과 같은
+/// 층위다. 여기서 직접 `rootBundle`을 만지지 않는다: asset을 읽는 일은
+/// Service의 몫이고, Repository는 도메인 모델만 다룬다.
+///
+/// 영속은 **일부러** 하지 않는다. 새로고침하면 JSON의 내용으로 돌아간다.
+/// 데모를 누가 어지럽혀도 다음 방문자는 항상 깨끗한 상태를 본다.
 class BoardRepositoryMemory implements BoardRepository {
-  BoardRepositoryMemory({List<Board> seed = const []})
-      : _boards = [...seed];
+  BoardRepositoryMemory({required LocalDataService localDataService})
+      : _local = localDataService;
 
-  final List<Board> _boards;
+  final LocalDataService _local;
+  final List<Board> _boards = [];
+  bool _seeded = false;
+
+  /// 첫 접근에서 한 번만 읽는다. 생성자에서 못 읽는 이유는 asset 읽기가
+  /// 비동기이고 provider의 `create`는 동기이기 때문이다.
+  Future<void> _ensureSeeded() async {
+    if (_seeded) return;
+    _seeded = true;
+    _boards.addAll(await _local.getBoards());
+  }
   int _nextId = 1;
 
   /// 쓰기가 일어날 때마다 흘려 `watchAll`을 다시 내보낸다. Firestore의
@@ -35,19 +51,23 @@ class BoardRepositoryMemory implements BoardRepository {
 
   @override
   Stream<List<Board>> watchAll({required String ownerId}) async* {
+    await _ensureSeeded();
     yield _sorted(ownerId);
     yield* _changes.stream.map((_) => _sorted(ownerId));
   }
 
   @override
-  Future<Result<List<Board>>> loadAll({required String ownerId}) async =>
-      Result.ok(_sorted(ownerId));
+  Future<Result<List<Board>>> loadAll({required String ownerId}) async {
+    await _ensureSeeded();
+    return Result.ok(_sorted(ownerId));
+  }
 
   @override
   Future<Result<Board>> add({
     required String ownerId,
     required String name,
   }) async {
+    await _ensureSeeded();
     // Firestore가 id를 발급하는 것과 같은 자리다.
     final created = Board(
       id: 'mem-board-${_nextId++}',
@@ -65,6 +85,7 @@ class BoardRepositoryMemory implements BoardRepository {
     required String boardId,
     required String name,
   }) async {
+    await _ensureSeeded();
     final at = _indexOf(boardId);
     if (at == -1) return Result.error(Exception('no board $boardId'));
 
@@ -78,6 +99,7 @@ class BoardRepositoryMemory implements BoardRepository {
     required String boardId,
     required int? colorValue,
   }) async {
+    await _ensureSeeded();
     final at = _indexOf(boardId);
     if (at == -1) return Result.error(Exception('no board $boardId'));
 
@@ -90,6 +112,7 @@ class BoardRepositoryMemory implements BoardRepository {
 
   @override
   Future<Result<void>> delete(String boardId) async {
+    await _ensureSeeded();
     final at = _indexOf(boardId);
     if (at == -1) return Result.error(Exception('no board $boardId'));
 
@@ -100,6 +123,7 @@ class BoardRepositoryMemory implements BoardRepository {
 
   @override
   Future<Result<void>> deleteByOwner({required String ownerId}) async {
+    await _ensureSeeded();
     _boards.removeWhere((board) => board.ownerId == ownerId);
     _changes.add(null);
     return const Result.ok(null);

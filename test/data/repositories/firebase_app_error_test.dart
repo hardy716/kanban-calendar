@@ -8,7 +8,7 @@
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kanban_board/data/repositories/firebase_app_error.dart';
+import 'package:kanban_board/data/repositories/shared/firebase_app_error.dart';
 import 'package:kanban_board/utils/app_error.dart';
 
 FirebaseException _store(String code) =>

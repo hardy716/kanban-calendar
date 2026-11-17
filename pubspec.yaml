@@ -80,6 +80,7 @@ flutter:
         - asset: assets/fonts/Pretendard-Thin.otf
           weight: 100
   assets:
+    - assets/demo/
     - assets/images/
     - assets/icons/
     - assets/fonts/

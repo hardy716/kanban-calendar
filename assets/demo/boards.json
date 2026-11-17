@@ -1,0 +1,20 @@
+[
+  {
+    "id": "demo-board-product",
+    "name": "제품 개발",
+    "colorValue": "0xFF4C9A6A",
+    "createdDaysAgo": 40
+  },
+  {
+    "id": "demo-board-study",
+    "name": "학습",
+    "colorValue": "0xFF3F7FD6",
+    "createdDaysAgo": 20
+  },
+  {
+    "id": "demo-board-life",
+    "name": "개인",
+    "colorValue": "0xFFC2803A",
+    "createdDaysAgo": 8
+  }
+]

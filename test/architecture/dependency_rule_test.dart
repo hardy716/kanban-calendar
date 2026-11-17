@@ -32,8 +32,12 @@ const _firebaseAllowedPackages = <String, Set<String>>{
   // 보드 데이터의 단일 진실 — Firestore 쿼리만 쓴다. firebase_auth는 넣지
   // 않는다: 소유자 id는 호출부가 인자로 넘긴다.
   'data/repositories/board': {'cloud_firestore'},
-  // FirebaseException의 .code를 읽어 AppError로 분류하는 파일
-  // (firebase_app_error.dart) 하나가 산다. 타입 매칭만 하므로
+  // Repository 구현들이 함께 쓰는 조각들의 집. FirebaseException의 .code를
+  // 읽어 AppError로 분류하는 firebase_app_error.dart와, 재시도 정책인
+  // retry.dart가 있다. 이 둘은 한동안 `data/repositories/` 바로 아래
+  // 느슨하게 놓여 있었는데, 그 자리는 아래 `_repositoryOf` 분류기가
+  // Repository로 오분류하지 않도록 따로 막아야 하는 자리다 —
+  // compass_app은 `repositories/` 아래에 하위 디렉터리만 둔다. 타입 매칭만 하므로
   // Firestore/Auth 호출은 필요 없다 — firebase_core만 허용한다.
   //
   // 이 예외는 한동안 `utils`에 있었다. 분류기가 `utils/app_error.dart`에
@@ -43,7 +47,7 @@ const _firebaseAllowedPackages = <String, Set<String>>{
   // 부를 이유가 애초에 없었다: Repository의 catch 블록이 분류해서 넘기면
   // 화면은 문구로 바꾸기만 하면 된다. 그렇게 고치고 나니 예외가 제자리로
   // 왔고, 덤으로 열여섯 군데가 버리던 스택트레이스도 살아났다.
-  'data/repositories': {'firebase_core'},
+  'data/repositories/shared': {'firebase_core'},
 };
 
 final _firebasePackagePattern = RegExp(
@@ -151,6 +155,16 @@ String? _uiFeatureOf(String libRelative) {
   return parts[1];
 }
 
+/// Repository가 아니면서 `data/repositories/` 아래에 사는 디렉터리.
+///
+/// 구현들이 함께 쓰는 조각(오류 분류기·재시도 정책)의 집이다. 데이터의
+/// 단일 진실이 아니므로 "Repository들은 서로를 모른다" 규칙의 **대상이 아니다**
+/// — 여기를 Repository로 세면 모든 구현이 서로를 아는 것처럼 보인다.
+///
+/// 이 목록을 늘릴 때는 멈춰서 생각해라. 여기 들어간 디렉터리는 그 규칙의
+/// 감시를 벗어난다.
+const _nonRepositoryDirs = {'shared'};
+
 /// 'data/repositories/task/task_repository.dart' -> 'task'; 아니면 null.
 ///
 /// [_uiFeatureOf]와 같은 이유로 Repository도 반드시 **디렉터리**여야 한다.
@@ -161,6 +175,7 @@ String? _repositoryOf(String libRelative) {
   if (parts.length < 3) return null;
   if (parts[0] != 'data' || parts[1] != 'repositories') return null;
   if (parts[2].endsWith('.dart')) return null;
+  if (_nonRepositoryDirs.contains(parts[2])) return null;
   return parts[2];
 }
 
@@ -352,6 +367,36 @@ void main() {
     cases.forEach((path, expected) {
       expect(_repositoryOf(path), expected, reason: path);
     });
+  });
+
+  /// `shared/`는 Repository가 아니다 — 구현들이 함께 쓰는 조각의 집이다.
+  /// 여기를 Repository로 세면 모든 구현이 서로를 아는 것처럼 보여, 바로 위
+  /// 규칙이 통째로 빨개진다(실제로 파일을 옮기며 그렇게 됐다).
+  test('분류기 자체 — data/repositories/shared/는 Repository가 아니다', () {
+    expect(
+      _repositoryOf(p.join('data', 'repositories', 'shared', 'retry.dart')),
+      isNull,
+    );
+    expect(
+      _repositoryOf(
+          p.join('data', 'repositories', 'shared', 'firebase_app_error.dart')),
+      isNull,
+    );
+    // 진짜 Repository는 여전히 분류된다 — 비공허성 가드다.
+    expect(
+      _repositoryOf(p.join('data', 'repositories', 'task', 'x.dart')),
+      'task',
+    );
+    // 목록에 적힌 이름이 실제로 존재해야 한다. 가리키는 곳 없는 예외는
+    // 다음 사람에게 "여기는 검사 대상이 아니다"라고 거짓으로 말한다.
+    for (final dir in _nonRepositoryDirs) {
+      expect(
+        Directory(p.join(Directory.current.path, 'lib', 'data', 'repositories', dir))
+            .existsSync(),
+        isTrue,
+        reason: '_nonRepositoryDirs의 "$dir"가 실제로 없다',
+      );
+    }
   });
 
   /// ViewModel이 말을 거는 상대는 Repository다 — SDK 래퍼가 아니다.

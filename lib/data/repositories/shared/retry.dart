@@ -1,7 +1,7 @@
 import 'package:logging/logging.dart';
 
-import '../../utils/app_error.dart';
-import '../../utils/result.dart';
+import '../../../utils/app_error.dart';
+import '../../../utils/result.dart';
 
 final _log = Logger('withRetry');
 

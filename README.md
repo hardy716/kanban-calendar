@@ -57,8 +57,8 @@ Firebase에 붙는 실제 앱은 [hardy-kanban-board.web.app](https://hardy-kanb
 |---|---|
 | 스택 | Flutter 3.41.8 / Dart 3.11.5 · provider(`ChangeNotifier`) · Firebase(Auth + Firestore) · go_router · freezed |
 | 플랫폼 | Android · iOS · Web · macOS · Windows · Linux |
-| 규모 | `lib/` **90파일 9,227줄** (생성 코드 제외) |
-| 테스트 | **685개** 통과, skip 0 — 그중 **16개가 아키텍처 규칙 자체**를 검사한다 |
+| 규모 | `lib/` **99파일 10,381줄** (생성 코드 제외) |
+| 테스트 | **693개** 통과, skip 0 — 그중 **17개가 아키텍처 규칙 자체**를 검사한다 |
 | 보안 규칙 | Firestore 규칙 테스트 **34개** (에뮬레이터에 실제 요청을 쏜다) |
 | 정적 분석 | `flutter analyze` 경고 0 |
 
@@ -193,20 +193,26 @@ find lib -name '*.dart' ! -name '*.g.dart' ! -name '*.freezed.dart' ! -name '*.g
 
 ```
 lib/
-├─ main.dart                  runApp(MultiProvider) + MyApp              1파일
-├─ config/
-│   └─ dependencies.dart      단일 DI 지점. 구현체를 아는 유일한 파일    1파일
-├─ data/                                                               17파일
+├─ main.dart                  Firebase 배선으로 띄운다                   1파일
+├─ main_demo.dart             메모리 배선으로 띄운다 (데모)              1파일
+├─ config/                                                              2파일
+│   ├─ dependencies.dart      단일 DI 지점. 구현체를 아는 유일한 파일
+│   └─ assets.dart            번들 자산의 경로 상수
+├─ data/                                                               20파일
 │   ├─ services/              상태 없는 SDK 래퍼 + model/ 매퍼
-│   └─ repositories/{auth,board,task,settings}/   추상 + 구현
-├─ domain/                                                             13파일
+│   │   └─ local/             번들 JSON을 도메인 모델로 읽는 Service
+│   ├─ repositories/{auth,board,task,settings}/   추상 + 구현
+│   └─ repositories/shared/   구현들이 함께 쓰는 조각(오류 분류·재시도)
+├─ domain/                                                             14파일
 │   ├─ models/{auth,board,calendar,filter,task}/   순수 Dart
 │   └─ use_cases/{board,calendar,task}/            셋뿐이다
 ├─ routing/                   router.dart · routes.dart                 2파일
-├─ ui/                                                                 51파일
+├─ ui/                                                                 53파일
 │   ├─ core/{themes,ui,view_models}/   화면들이 공유하는 위젯·테마
 │   └─ {board_list,calendar,kanban,login}/{view_models,widgets}/
 └─ utils/                     result · command · dates · app_error      5파일
+
+assets/demo/{boards,tasks}.json   데모 빌드의 초기 내용
 ```
 
 - **화면은 넷**(`board_list` · `calendar` · `kanban` · `login`)이고 각자 ViewModel
@@ -220,7 +226,12 @@ lib/
   걸친다), `CalendarRowsUseCase`(계산이 지나치게 복잡하다),
   `VisibleTasksUseCase`(화면 둘이 같은 필터링을 쓴다).
 - **배선은 `config/dependencies.dart` 한 파일이다.** 위젯 트리 어디에서도
-  `new`로 Repository를 만들지 않는다.
+  `new`로 Repository를 만들지 않는다. 두 배선(`providersFirebase` ·
+  `providersLocal`)이 공유하는 것은 `_sharedProviders`로 한 번만 적는다 —
+  compass_app과 같은 모양이고, 복사해 두면 하나를 고치고 다른 쪽을 잊는다.
+- **데모의 초기 데이터는 `assets/demo/*.json`에 있고 `LocalDataService`가
+  읽는다.** 날짜는 절대값이 아니라 오프셋(`createdDaysAgo` 등)으로 적는다 —
+  고정 날짜를 박으면 몇 달 뒤 달력이 과거만 가득한 채로 열린다.
 
 ### 데모는 어떻게 서버 없이 도는가
 

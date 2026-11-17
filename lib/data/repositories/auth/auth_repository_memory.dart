@@ -16,9 +16,13 @@ import 'auth_repository.dart';
 /// 남는다. 여기서는 `AuthRepository` 구현 하나를 바꾸는 것으로 끝난다.
 class AuthRepositoryMemory extends AuthRepository {
   AuthRepositoryMemory({
-    this.demoUserId = 'demo-user',
+    this.demoUserId = defaultUserId,
     this.demoEmail = 'hardy@test.com',
   });
+
+  /// 데모 세션의 uid. [LocalDataService]가 읽어 오는 데이터의 소유자와
+  /// **같아야 한다** — 어긋나면 소유자 필터에 걸려 빈 보드가 열린다.
+  static const defaultUserId = 'demo-user';
 
   final String demoUserId;
   final String demoEmail;

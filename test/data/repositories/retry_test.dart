@@ -9,7 +9,7 @@
 // 시간을 **단정**할 수도 없다.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kanban_board/data/repositories/retry.dart';
+import 'package:kanban_board/data/repositories/shared/retry.dart';
 import 'package:kanban_board/utils/app_error.dart';
 import 'package:kanban_board/utils/result.dart';
 
