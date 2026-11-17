@@ -311,6 +311,64 @@ void main() {
   ///
   /// 양방향으로 강제하지는 않는다 — 레이어에 테스트가 아직 없을 수는 있다.
   /// 막는 것은 반대쪽, 즉 `lib/`에 대응이 없는 이름이 생기는 것이다.
+  /// `lib/`의 모든 파일이 진입점에서 **닿을 수 있어야** 한다.
+  ///
+  /// 이 규칙이 없는 동안 죽은 파일 둘이 남아 있었다.
+  /// `ui/core/ui/extensions.dart`는 쓰지 않는 API 타임아웃 헬퍼였고(이 앱엔
+  /// API 레이어가 없다), `ui/core/themes/texts.dart`는 140줄짜리 타이포그래피
+  /// 토큰 묶음이었는데 앱은 `theme.textTheme`을 쓴다.
+  ///
+  /// 쓰이지 않는 파일이 그냥 낭비인 것만은 아니다. `texts.dart`는 **경쟁하는
+  /// 체계**였다 — 다음 사람이 `AppTexts.b5`를 쓰기 시작하면 타이포그래피가
+  /// 두 벌로 갈라지고, 그때는 어느 쪽이 맞는지 아무도 말해주지 않는다.
+  /// 분석기는 이것을 잡지 못한다(공개 선언은 "밖에서 쓸 수도 있다"고 보므로
+  /// unused 경고가 뜨지 않는다).
+  ///
+  /// 진입점 둘에서 `import`·`export`·`part`를 따라간다. 생성 파일도 예외로
+  /// 두지 않는다 — `part`로 매달린 것들은 본체를 타고 자연히 닿고, 닿지
+  /// 않는 생성물이 있다면 그것이야말로 본체가 사라졌다는 신호다.
+  test('lib/의 모든 파일이 진입점에서 닿는다', () {
+    final entryPoints = Directory(libDir)
+        .listSync()
+        .whereType<File>()
+        .map((f) => p.relative(f.path, from: libDir))
+        .where((f) => f.endsWith('.dart'))
+        .toList();
+
+    expect(
+      entryPoints,
+      containsAll(<String>['main.dart', 'main_demo.dart']),
+      reason: '진입점을 찾지 못했다 — 탐색의 출발점이 비면 이 규칙은 모든 '
+          '파일을 도달 불가로 신고하거나(또는 그 반대로) 쓸모가 없다.',
+    );
+
+    final reachable = <String>{...entryPoints};
+    final queue = <String>[...entryPoints];
+
+    while (queue.isNotEmpty) {
+      final current = queue.removeLast();
+      final file = byPath[current];
+      if (file == null) continue; // 생성 파일 등 수집 대상 밖
+
+      for (final target in _localTargets(file)) {
+        // pub 의존성(null)과 lib/ 밖으로 나간 경로('..')는 따라가지 않는다.
+        if (target == null || target.startsWith('..')) continue;
+        if (reachable.add(target)) queue.add(target);
+      }
+    }
+
+    final unreachable = selves.where((f) => !reachable.contains(f)).toList()
+      ..sort();
+
+    expect(
+      unreachable,
+      isEmpty,
+      reason: 'lib/ 안에 진입점에서 닿지 않는 파일이 있다. 지우거나, '
+          '쓰이게 하거나, 왜 남겨두는지 적어라. 분석기는 이것을 잡지 '
+          '못한다:\n${unreachable.join('\n')}',
+    );
+  });
+
   test('test/ 최상위가 lib/ 최상위를 벗어나지 않는다', () {
     // 소스 레이어가 아니면서 허용되는 이름들. 둘 다 `lib/`에 대응을 둘
     // 수 없는 것이고, 그래서 **열거한다** — 목록이 아니라 규칙을 느슨하게

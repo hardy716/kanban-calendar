@@ -61,8 +61,8 @@ Firebase에 붙는 실제 앱은 [hardy-kanban-board.web.app](https://hardy-kanb
 |---|---|
 | 스택 | Flutter 3.41.8 / Dart 3.11.5 · provider(`ChangeNotifier`) · Firebase(Auth + Firestore) · go_router · freezed · `gen_l10n`(ko/en) |
 | 플랫폼 | Android · iOS · Web · macOS · Windows · Linux |
-| 규모 | `lib/` **104파일 10,778줄** (생성 코드 제외) |
-| 테스트 | **715개** 통과, skip 0 — 그중 **17개가 아키텍처 규칙 자체**를 검사한다 |
+| 규모 | `lib/` **102파일 10,649줄** (생성 코드 제외) |
+| 테스트 | **724개** 통과, skip 0 — 그중 **18개가 아키텍처 규칙 자체**를 검사한다 |
 | 보안 규칙 | Firestore 규칙 테스트 **34개** (에뮬레이터에 실제 요청을 쏜다) |
 | 정적 분석 | `flutter analyze` 경고 0 |
 
@@ -227,7 +227,7 @@ lib/
 │   ├─ models/{auth,board,calendar,filter,task}/   순수 Dart
 │   └─ use_cases/{board,calendar,task}/            셋뿐이다
 ├─ routing/                   router.dart · routes.dart                 2파일
-├─ ui/                                                                 58파일
+├─ ui/                                                                 56파일
 │   ├─ core/localization/      ARB 두 벌 + 생성물 + 언어 ViewModel
 │   ├─ core/{themes,ui}/       어느 화면이든 쓰는 공유 위젯·테마
 │   ├─ account/{view_models,widgets}/   로그아웃·비번변경·탈퇴
@@ -315,7 +315,7 @@ Firestore 규칙으로 막을 수 없다.** 메모리로 내리면 그 문제 �
 틀린 주를 그린다. 직접 import만 보는 규칙은 누군가 중간에 한 줄을 넣는 경로를
 못 보므로, import 간선을 따라가며 **닿는 파일 전부**를 본다.
 
-### 메타 규칙 다섯 개 — 공허한 초록을 막는다
+### 메타 규칙 여섯 개 — 공허한 초록을 막는다
 
 위 규칙은 전부 "위반 0개면 통과"다. 그래서 **선택자가 아무것도 못 고르면 통과해
 버린다.** 분류기가 조용히 고장 나거나 코드가 다른 디렉터리로 옮겨가면, 테스트는
@@ -327,6 +327,12 @@ Firestore 규칙으로 막을 수 없다.** 메모리로 내리면 그 문제 �
   추가하게 한다.
 - **`test/` 최상위가 `lib/` 최상위를 벗어나지 않는다.** 테스트 트리가 코드
   트리에서 조용히 떠내려가는 것을 막는다.
+- **`lib/`의 모든 파일이 진입점에서 닿는다.** 분석기는 죽은 파일을 잡지
+  못한다 — 공개 선언은 "밖에서 쓸 수도 있다"고 보기 때문이다. 이 규칙이
+  없는 동안 둘이 남아 있었고, 그중 `themes/texts.dart`는 단순한 낭비가
+  아니라 **경쟁하는 체계**였다: 140줄짜리 타이포그래피 토큰인데 앱은
+  `theme.textTheme`을 쓴다. 다음 사람이 `AppTexts.b5`를 쓰기 시작하면
+  타이포그래피가 두 벌로 갈라진다.
 - **분류기 자체 테스트 둘.** 느슨한 `.dart` 파일을 화면 단위나 Repository로
   오분류하지 않는지 하드코딩된 경로 표로 검사한다. 오분류하면 그 파일의 import
   줄이 **존재하지 않는 간선**으로 둔갑해 격리 검사를 오염시킨다.
