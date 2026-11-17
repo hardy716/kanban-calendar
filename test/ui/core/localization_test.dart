@@ -19,6 +19,7 @@ import 'package:kanban_board/ui/core/localization/generated/app_localizations.da
 import 'package:kanban_board/ui/core/localization/generated/app_localizations_en.dart';
 import 'package:kanban_board/ui/core/localization/generated/app_localizations_ko.dart';
 import 'package:kanban_board/ui/core/localization/locale_viewmodel.dart';
+import 'package:kanban_board/ui/core/localization/timeago_locales.dart';
 import 'package:kanban_board/ui/core/ui/locale_toggle_button.dart';
 
 import '../../data/repositories/settings_repository_test.dart'
@@ -127,6 +128,32 @@ void main() {
       expect(untranslated, isEmpty,
           reason: '한국어 번역이 영문과 같다 — ARB에서 빠진 키들이다:\n'
               '${untranslated.join('\n')}');
+    });
+
+    test('지원 로케일마다 timeago 메시지가 있다', () {
+      // `timeago`는 ARB가 아니라 자기 테이블에서 문구를 꺼낸다. 언어를
+      // 추가하는 사람이 `arb/`에 파일 둘을 넣고 끝내면 상대 시각만 영어로
+      // 남는데, **예외가 없다** — 경고 한 줄을 콘솔에 찍고 폴백할 뿐이라
+      // 릴리스에서는 아무 신호도 없다. 그 조용한 구멍을 여기서 막는다.
+      final supported =
+          AppLocalizations.supportedLocales.map((l) => l.languageCode).toSet();
+
+      expect(
+        timeagoMessagesByLanguageCode.keys.toSet(),
+        containsAll(supported),
+        reason: 'ARB에는 있는데 `timeago_locales.dart`에 없는 언어가 있다. '
+            '그 언어 화면에서는 카드의 상대 시각만 영어로 남고, 예외도 '
+            '빨간 테스트도 뜨지 않는다.',
+      );
+    });
+
+    test('timeago 표에 지원하지 않는 언어가 섞여 있지 않다', () {
+      // 반대 방향. ARB에서 언어를 빼면서 여기를 안 지우면, 표가 "지원한다"고
+      // 주장하는 언어와 실제가 어긋난 채 남는다.
+      final supported =
+          AppLocalizations.supportedLocales.map((l) => l.languageCode).toSet();
+
+      expect(timeagoMessagesByLanguageCode.keys.toSet(), supported);
     });
 
     test('plural이 영어에서 수에 따라 달라진다', () {

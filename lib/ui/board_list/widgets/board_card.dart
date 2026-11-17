@@ -66,8 +66,9 @@ class BoardCard extends StatelessWidget {
               ),
               const Spacer(),
               Text(
-                // timeago도 로케일을 받는다. `ko` 메시지는 `main.dart`가
-                // 한 번 등록한다 — 등록하지 않은 로케일을 넘기면 던진다.
+                // timeago도 로케일을 받는다. 넘기지 않거나 등록되지 않은
+                // 로케일이면 **조용히 영어로 폴백한다**(던지지 않는다) —
+                // `timeago_locales.dart` 머리말 참고.
                 l10n.createdAgo(timeago.format(
                   board.createdAt,
                   locale: Localizations.localeOf(context).languageCode,

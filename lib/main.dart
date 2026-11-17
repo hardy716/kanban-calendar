@@ -79,8 +79,9 @@ class _MyAppState extends State<MyApp> {
   @override
   void initState() {
     super.initState();
-    // 보드 카드의 "3일 전"이 쓴다. 등록 전에 ko로 부르면 던지므로 첫
-    // 프레임보다 앞서야 한다.
+    // 보드 카드와 태스크 카드의 "3일 전"이 쓴다. 등록 전에 부르면 던지지
+    // 않고 **영어로 폴백하므로** 첫 프레임보다 앞서야 한다 — 늦으면 한국어
+    // 화면에 'a day ago'가 한 프레임 남고, 아무 예외도 뜨지 않는다.
     registerTimeagoLocales();
     // provider는 initState에서의 read를 허용한다 — 듣지 않고 한 번 꺼내
     // 쓰는 자리다.
