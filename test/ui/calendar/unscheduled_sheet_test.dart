@@ -12,7 +12,7 @@ import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.da
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/ui/calendar/view_models/calendar_viewmodel.dart';
 import 'package:kanban_board/ui/calendar/widgets/unscheduled_button.dart';
-import 'package:kanban_board/ui/core/ui/task_dialog.dart';
+import 'package:kanban_board/ui/task/widgets/task_dialog.dart';
 import 'package:kanban_board/utils/result.dart';
 
 import '../../helpers/localized.dart';

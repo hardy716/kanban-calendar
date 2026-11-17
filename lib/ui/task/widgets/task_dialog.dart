@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
-import 'dates.dart';
-import 'breakpoints.dart';
-import 'date_accent.dart';
+import '../../core/ui/dates.dart';
+import '../../core/ui/breakpoints.dart';
+import '../../core/ui/date_accent.dart';
 import '../../../domain/models/task/task.dart';
 import '../../../domain/models/task/task_status.dart';
-import '../localization/generated/app_localizations.dart';
-import 'status_label.dart';
+import '../../core/localization/generated/app_localizations.dart';
+import '../../core/ui/status_label.dart';
 
 /// 보드 선택기(다이얼로그, 나중에 다른 선택 UI)가 공통으로 쓰는 읽기 전용
 /// 투영. `BoardOption`(features/board)과 구조적으로 동일하지만 이 피처가

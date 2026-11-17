@@ -146,16 +146,33 @@ bool _isUnder(String libRelative, String dir) => p.isWithin(dir, libRelative);
 
 /// 화면 단위들이 **가져다 써도 되는** 단위.
 ///
-/// `core`는 어느 화면이든 쓰는 공유 위젯·테마의 집이다. `account`는 로그아웃·
-/// 비밀번호 변경·탈퇴처럼 **AppBar에서 공유되지만 자기 ViewModel을 갖는**
-/// 기능이다 — 그것들을 `core`에 밀어 넣으면 한 기능의 위젯과 ViewModel이
-/// `core/ui`와 `core/view_models`로 흩어져, "같이 바뀌는 것이 같이 있다"는
-/// 성질을 잃는다(실제로 그 상태였고 `core`가 ui의 43%까지 불었다).
+/// 라우트가 없는 UI 단위라는 점이 공통이다. compass_app의 `ui/auth/logout/`이
+/// 같은 모양이다 — 라우트가 아니면서 자기 `view_models/`·`widgets/`를 갖고,
+/// `ui/home/widgets/home_title.dart`가 그 버튼을 직접 import한다. 다만
+/// compass는 화면 격리 자체를 강제하지 않는다(피처끼리 자유롭게 import한다).
+/// 우리는 기본을 막고 **여기 적힌 것만** 연다.
+///
+/// - `core` — 어느 화면이든 쓰는 공유 위젯·테마의 집. 성격이 **범용**인
+///   것들이다(compass의 `ui/core/ui/`도 같은 기준이라, 소비자가 하나뿐인
+///   `back_button.dart`·`custom_checkbox.dart`도 거기 둔다).
+/// - `account` — 로그아웃·비밀번호 변경·탈퇴. AppBar에서 공유되지만 **자기
+///   ViewModel을 갖는** 기능이다. `core`에 밀어 넣으면 한 기능의 위젯과
+///   ViewModel이 `core/ui`와 `core/view_models`로 흩어져 "같이 바뀌는 것이
+///   같이 있다"를 잃는다(실제로 그 상태였고 `core`가 ui의 43%까지 불었다).
+/// - `task` — 칸반과 달력이 함께 쓰는 태스크 편집 창. ViewModel은 없고
+///   위젯 하나지만 **범용이 아니다**: 399줄짜리 도메인 폼이라 `core`의
+///   `breakpoints.dart`·`status_banner.dart` 옆에 두면 그 디렉터리가
+///   "범용"이라는 뜻을 잃는다. 반대로 어느 한 화면에 넣으면 다른 화면이
+///   그 화면을 import하게 되어 둘이 한 덩어리가 된다.
+///
+/// `TaskStatus`의 색·아이콘·문구(`status_label.dart` 등)는 `task`로 따라가지
+/// **않는다.** 그것들은 "도메인 값 -> 표현" 매핑이고, compass도 같은 모양의
+/// `date_format_start_end.dart`를 `ui/core/ui/`에 둔다.
 ///
 /// **이 목록을 늘리는 것은 결정이다.** 늘릴 때마다 화면 격리가 그만큼
 /// 느슨해진다. 아래 비공허성 가드가 "적힌 이름이 실제로 존재하는지"까지
 /// 보므로, 쓰지 않는 예외가 조용히 쌓이지는 않는다.
-const _sharedUiUnits = {'core', 'account'};
+const _sharedUiUnits = {'core', 'account', 'task'};
 
 /// 'ui/calendar/widgets/x.dart' -> 'calendar'; ui/ 아래가 아니면 null.
 ///

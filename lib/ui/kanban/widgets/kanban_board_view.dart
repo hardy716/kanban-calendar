@@ -10,7 +10,7 @@ import '../../core/ui/breakpoints.dart';
 import '../../core/ui/error_indicator.dart';
 import '../view_models/kanban_viewmodel.dart';
 import 'kanban_column.dart';
-import '../../core/ui/task_dialog.dart';
+import '../../task/widgets/task_dialog.dart';
 import '../../core/localization/generated/app_localizations.dart';
 
 /// 보드 본문. 드래그 상태, 삭제 존, 에러 보고(_run)를 소유한다.

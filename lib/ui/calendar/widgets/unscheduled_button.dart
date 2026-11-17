@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../domain/models/task/task.dart';
 import '../../core/ui/error_feedback.dart';
 import '../../../utils/result.dart';
-import '../../core/ui/task_dialog.dart';
+import '../../task/widgets/task_dialog.dart';
 import '../view_models/calendar_viewmodel.dart';
 import '../../core/localization/generated/app_localizations.dart';
 

@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/ui/core/themes/theme.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
-import 'package:kanban_board/ui/core/ui/task_dialog.dart';
+import 'package:kanban_board/ui/task/widgets/task_dialog.dart';
 
 import '../../helpers/localized.dart';
 

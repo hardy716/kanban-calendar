@@ -229,8 +229,9 @@ lib/
 ├─ routing/                   router.dart · routes.dart                 2파일
 ├─ ui/                                                                 56파일
 │   ├─ core/localization/      ARB 두 벌 + 생성물 + 언어 ViewModel
-│   ├─ core/{themes,ui}/       어느 화면이든 쓰는 공유 위젯·테마
-│   ├─ account/{view_models,widgets}/   로그아웃·비번변경·탈퇴
+│   ├─ core/{themes,ui}/       어느 화면이든 쓰는 **범용** 위젯·테마
+│   ├─ account/{view_models,widgets}/   로그아웃·비번변경·탈퇴 (라우트 없음)
+│   ├─ task/widgets/           칸반·달력이 함께 여는 태스크 편집 창
 │   └─ {board_list,calendar,kanban,login}/{view_models,widgets}/
 └─ utils/                     result · command · dates · app_error      5파일
 
@@ -239,7 +240,9 @@ l10n.yaml                         ARB → Dart 생성 설정
 ```
 
 - **화면은 넷**(`board_list` · `calendar` · `kanban` · `login`)이고 각자 ViewModel
-  하나를 갖는다. 앱 전체가 공유하는 `ThemeViewModel`·`LocaleViewModel`만
+  하나를 갖는다. 라우트가 아닌 공유 단위가 둘 더 있다(`account` · `task`) —
+  compass_app의 `ui/auth/logout/`과 같은 모양이다. 화면끼리는 서로를 모르고,
+  이 둘과 `core`만 가져다 쓴다(아키텍처 규칙 6). 앱 전체가 공유하는 `ThemeViewModel`·`LocaleViewModel`만
   화면이 아니라 `config/dependencies.dart`에서 만든다 — 둘 다 `lazy: false`다.
   첫 프레임부터 올바른 테마·언어로 그려야 깜빡임이 없다.
 - **Repository는 넷**(`auth` · `board` · `task` · `settings`). 각각 추상 클래스와

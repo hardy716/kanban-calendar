@@ -17,7 +17,7 @@ import 'package:kanban_board/ui/calendar/widgets/day_agenda.dart';
 import 'package:kanban_board/ui/calendar/widgets/month_grid.dart';
 import 'package:kanban_board/ui/calendar/widgets/task_bar.dart';
 import 'package:kanban_board/ui/calendar/widgets/week_strip.dart';
-import 'package:kanban_board/ui/core/ui/task_dialog.dart';
+import 'package:kanban_board/ui/task/widgets/task_dialog.dart';
 
 import '../../helpers/localized.dart';
 

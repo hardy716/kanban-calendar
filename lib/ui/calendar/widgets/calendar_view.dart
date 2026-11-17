@@ -5,7 +5,7 @@ import '../../../domain/models/task/task.dart';
 import '../../core/ui/error_feedback.dart';
 import '../../../utils/result.dart';
 import '../../core/ui/error_indicator.dart';
-import '../../core/ui/task_dialog.dart';
+import '../../task/widgets/task_dialog.dart';
 import '../view_models/calendar_viewmodel.dart';
 import 'day_agenda.dart';
 import 'month_grid.dart';
