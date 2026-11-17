@@ -39,7 +39,7 @@ import 'package:kanban_board/data/services/shared_preferences_service.dart';
 import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
-import 'package:kanban_board/ui/core/themes/theme_viewmodel.dart';
+import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';

@@ -22,7 +22,7 @@ import 'package:kanban_board/ui/board_list/widgets/board_list_screen.dart';
 import 'package:kanban_board/ui/account/view_models/change_password_viewmodel.dart';
 import 'package:kanban_board/ui/account/view_models/delete_account_viewmodel.dart';
 import 'package:kanban_board/ui/account/view_models/logout_viewmodel.dart';
-import 'package:kanban_board/ui/core/themes/theme_viewmodel.dart';
+import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
 
 import '../../helpers/localized.dart';
 

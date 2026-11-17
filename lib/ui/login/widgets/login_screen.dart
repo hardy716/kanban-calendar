@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/localization/locale_viewmodel.dart';
-import '../../core/ui/locale_toggle_button.dart';
+import '../../settings/view_models/locale_viewmodel.dart';
+import '../../settings/widgets/locale_toggle_button.dart';
 import '../view_models/login_viewmodel.dart';
 import 'login_form.dart';
 

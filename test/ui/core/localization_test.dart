@@ -18,9 +18,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/ui/core/localization/generated/app_localizations.dart';
 import 'package:kanban_board/ui/core/localization/generated/app_localizations_en.dart';
 import 'package:kanban_board/ui/core/localization/generated/app_localizations_ko.dart';
-import 'package:kanban_board/ui/core/localization/locale_viewmodel.dart';
+import 'package:kanban_board/ui/settings/view_models/locale_viewmodel.dart';
 import 'package:kanban_board/ui/core/localization/timeago_locales.dart';
-import 'package:kanban_board/ui/core/ui/locale_toggle_button.dart';
+import 'package:kanban_board/ui/settings/widgets/locale_toggle_button.dart';
 
 import '../../data/repositories/settings_repository_test.dart'
     show InMemorySettingsRepository;

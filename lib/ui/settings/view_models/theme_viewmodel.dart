@@ -6,9 +6,16 @@ import '../../../utils/result.dart';
 
 /// 앱 테마 모드를 들고 있는 ViewModel.
 ///
-/// 화면 하나에 묶이지 않는 유일한 ViewModel이다 — 앱 전체가 하나를 공유하므로
-/// 라우터가 만들지 않고 `main.dart`의 `MultiProvider`가 만든다. 그래서
-/// `lib/ui/<화면>/view_models/`가 아니라 `lib/ui/core/themes/`에 있다.
+/// 화면 하나에 묶이지 않는다 — 앱 전체가 하나를 공유하므로 라우터가 만들지
+/// 않고 `config/dependencies.dart`의 `_sharedProviders`가 만든다(`lazy: false`:
+/// 첫 프레임부터 올바른 테마로 그려야 깜빡임이 없다). 읽는 뷰는 `MyApp`과
+/// AppBar의 [AppSettingsMenu]다.
+///
+/// 그래서 어느 화면의 `view_models/`도 아닌 `ui/settings/view_models/`에
+/// 있다. 한때 `ui/core/themes/`에 있었는데, 그 디렉터리의 나머지는 전부
+/// 테마 **데이터**(ThemeData·색·폰트)라서 저장소를 물고 상태를 들고 있는
+/// `ChangeNotifier`가 섞이면 무엇을 담는 곳인지 흐려졌다. [LocaleViewModel]이
+/// `ui/core/localization/`에서 같은 이유로 함께 나왔다.
 ///
 /// 모드를 `AppThemeMode`라는 자체 enum이 아니라 [ThemeMode]로 들고 있는 이유는
 /// 쓰는 곳이 `MaterialApp.themeMode` 하나뿐이어서다 — 중간 enum은 변환 한 겹만

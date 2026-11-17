@@ -8,7 +8,7 @@
 // 기본값을 **다르게** 두고 본다.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kanban_board/ui/core/themes/theme_viewmodel.dart';
+import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
 
 import '../../data/repositories/settings_repository_test.dart'
     show InMemorySettingsRepository;

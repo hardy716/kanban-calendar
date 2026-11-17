@@ -14,7 +14,7 @@ import 'package:kanban_board/domain/models/filter/date_range_filter.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
-import 'package:kanban_board/ui/core/themes/theme_viewmodel.dart';
+import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
 import 'package:kanban_board/ui/kanban/view_models/kanban_viewmodel.dart';
 import 'package:kanban_board/ui/kanban/widgets/filter_bar_slot.dart';
 import 'package:kanban_board/ui/kanban/widgets/kanban_board_view.dart';

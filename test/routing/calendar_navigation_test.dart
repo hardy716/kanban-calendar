@@ -15,7 +15,7 @@ import 'package:kanban_board/ui/account/view_models/delete_account_viewmodel.dar
 import 'package:kanban_board/ui/account/view_models/logout_viewmodel.dart';
 import 'package:kanban_board/ui/calendar/view_models/calendar_viewmodel.dart';
 import 'package:kanban_board/ui/calendar/widgets/calendar_screen.dart';
-import 'package:kanban_board/ui/core/themes/theme_viewmodel.dart';
+import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
 
 import '../helpers/localized.dart';
 

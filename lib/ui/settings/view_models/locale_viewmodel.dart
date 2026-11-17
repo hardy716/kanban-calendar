@@ -5,7 +5,7 @@ import 'package:logging/logging.dart';
 
 import '../../../data/repositories/settings/settings_repository.dart';
 import '../../../utils/result.dart';
-import 'generated/app_localizations.dart';
+import '../../core/localization/generated/app_localizations.dart';
 
 /// 앱 전체가 공유하는 언어 상태.
 ///

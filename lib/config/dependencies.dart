@@ -19,8 +19,8 @@ import '../data/services/shared_preferences_service.dart';
 import '../domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import '../domain/use_cases/calendar/calendar_rows_use_case.dart';
 import '../domain/use_cases/task/visible_tasks_use_case.dart';
-import '../ui/core/localization/locale_viewmodel.dart';
-import '../ui/core/themes/theme_viewmodel.dart';
+import '../ui/settings/view_models/locale_viewmodel.dart';
+import '../ui/settings/view_models/theme_viewmodel.dart';
 
 /// Firebase에 연결하는 의존성 목록.
 ///

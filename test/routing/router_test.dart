@@ -26,7 +26,7 @@ import 'package:kanban_board/routing/router.dart';
 import 'package:kanban_board/routing/routes.dart';
 import 'package:kanban_board/ui/board_list/widgets/board_list_screen.dart';
 import 'package:kanban_board/ui/calendar/widgets/calendar_screen.dart';
-import 'package:kanban_board/ui/core/themes/theme_viewmodel.dart';
+import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
 import 'package:kanban_board/ui/login/widgets/login_screen.dart';
 
 import '../helpers/localized.dart';

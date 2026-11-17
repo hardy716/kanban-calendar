@@ -3,9 +3,9 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../routing/routes.dart';
-import '../../core/themes/theme_viewmodel.dart';
-import '../../core/localization/locale_viewmodel.dart';
-import '../../core/ui/app_settings_menu.dart';
+import '../../settings/view_models/theme_viewmodel.dart';
+import '../../settings/view_models/locale_viewmodel.dart';
+import '../../settings/widgets/app_settings_menu.dart';
 import '../view_models/kanban_viewmodel.dart';
 import 'filter_bar_slot.dart';
 import 'kanban_board_view.dart';

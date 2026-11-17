@@ -9,7 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/settings/settings_repository_local.dart';
 import 'package:kanban_board/data/services/shared_preferences_service.dart';
-import 'package:kanban_board/ui/core/themes/theme_viewmodel.dart';
+import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
 import 'package:kanban_board/utils/result.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

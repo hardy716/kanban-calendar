@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../localization/generated/app_localizations.dart';
-import '../localization/locale_viewmodel.dart';
+import '../../core/localization/generated/app_localizations.dart';
+import '../view_models/locale_viewmodel.dart';
 import 'app_settings_menu.dart';
 
 /// 한국어 ↔ 영어 전환 버튼. **로그인 화면 전용이다.**

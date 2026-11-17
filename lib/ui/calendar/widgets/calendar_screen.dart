@@ -3,10 +3,10 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../routing/routes.dart';
-import '../../core/themes/theme_viewmodel.dart';
-import '../../core/localization/locale_viewmodel.dart';
+import '../../settings/view_models/theme_viewmodel.dart';
+import '../../settings/view_models/locale_viewmodel.dart';
 import '../../core/ui/date_labels.dart';
-import '../../core/ui/app_settings_menu.dart';
+import '../../settings/widgets/app_settings_menu.dart';
 import '../view_models/calendar_viewmodel.dart';
 import 'calendar_add_button.dart';
 import 'calendar_bottom_bar.dart';

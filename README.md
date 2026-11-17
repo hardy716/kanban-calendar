@@ -228,9 +228,10 @@ lib/
 │   └─ use_cases/{board,calendar,task}/            셋뿐이다
 ├─ routing/                   router.dart · routes.dart                 2파일
 ├─ ui/                                                                 56파일
-│   ├─ core/localization/      ARB 두 벌 + 생성물 + 언어 ViewModel
-│   ├─ core/{themes,ui}/       어느 화면이든 쓰는 **범용** 위젯·테마
-│   ├─ account/{view_models,widgets}/   로그아웃·비번변경·탈퇴 (라우트 없음)
+│   ├─ core/localization/      ARB 두 벌 + 생성물 (번역 **데이터**)
+│   ├─ core/{themes,ui}/       테마 데이터 + 어느 화면이든 쓰는 **범용** 위젯
+│   ├─ account/{view_models,widgets}/   로그아웃·비번변경·탈퇴
+│   ├─ settings/{view_models,widgets}/  테마·언어 (상태와 전환 UI)
 │   ├─ task/widgets/           칸반·달력이 함께 여는 태스크 편집 창
 │   └─ {board_list,calendar,kanban,login}/{view_models,widgets}/
 └─ utils/                     result · command · dates · app_error      5파일
@@ -240,14 +241,18 @@ l10n.yaml                         ARB → Dart 생성 설정
 ```
 
 - **화면은 넷**(`board_list` · `calendar` · `kanban` · `login`)이고 각자 ViewModel
-  하나를 갖는다. 라우트가 아닌 공유 단위가 둘 더 있다(`account` · `task`) —
-  compass_app의 `ui/auth/logout/`과 같은 모양이다. 화면끼리는 서로를 모르고,
-  이 둘과 `core`만 가져다 쓴다(아키텍처 규칙 6). 앱 전체가 공유하는 `ThemeViewModel`·`LocaleViewModel`만
+  하나를 갖는다. 라우트가 아닌 공유 단위가 셋 더 있다
+  (`account` · `settings` · `task`) — compass_app의 `ui/auth/logout/`과 같은
+  모양이다. 화면끼리는 서로를 모르고, 이 셋과 `core`만 가져다 쓴다
+  (아키텍처 규칙 6). **`core`에는 데이터와 범용 위젯만 남긴다** — 저장소를
+  물고 상태를 들고 있는 ViewModel은 `settings`로 나왔다. 한때 테마·언어
+  기능이 네 디렉터리에 흩어져 있었다. 앱 전체가 공유하는 `ThemeViewModel`·`LocaleViewModel`만
   화면이 아니라 `config/dependencies.dart`에서 만든다 — 둘 다 `lazy: false`다.
   첫 프레임부터 올바른 테마·언어로 그려야 깜빡임이 없다.
 - **Repository는 넷**(`auth` · `board` · `task` · `settings`). 각각 추상 클래스와
   구현으로 되어 있고, 소비자가 보는 타입은 추상 쪽뿐이다. 테마·언어 설정만
   Firebase가 아니라 로컬 저장소를 쓴다 — 계정이 아니라 기기에 묶이는 값이다.
+  그 둘을 읽고 쓰는 ViewModel 둘이 `ui/settings/view_models/`에 있다.
 - **UseCase는 셋뿐이다.** "선택"이라 한 레이어를 격식으로 채우지 않았다. 셋
   각각이 제 몫을 적어 두고 있다 — `DeleteBoardWithTasksUseCase`(Repository 둘을
   걸친다), `CalendarRowsUseCase`(계산이 지나치게 복잡하다),

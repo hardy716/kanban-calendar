@@ -25,8 +25,8 @@ import 'package:kanban_board/ui/calendar/widgets/calendar_nav_bar.dart';
 import 'package:kanban_board/ui/calendar/widgets/calendar_screen.dart';
 import 'package:kanban_board/ui/calendar/widgets/calendar_view.dart';
 import 'package:kanban_board/ui/calendar/widgets/unscheduled_button.dart';
-import 'package:kanban_board/ui/core/themes/theme_viewmodel.dart';
-import 'package:kanban_board/ui/core/ui/app_settings_menu.dart';
+import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
+import 'package:kanban_board/ui/settings/widgets/app_settings_menu.dart';
 
 import '../../helpers/localized.dart';
 

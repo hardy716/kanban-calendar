@@ -159,6 +159,14 @@ bool _isUnder(String libRelative, String dir) => p.isWithin(dir, libRelative);
 ///   ViewModel을 갖는** 기능이다. `core`에 밀어 넣으면 한 기능의 위젯과
 ///   ViewModel이 `core/ui`와 `core/view_models`로 흩어져 "같이 바뀌는 것이
 ///   같이 있다"를 잃는다(실제로 그 상태였고 `core`가 ui의 43%까지 불었다).
+/// - `settings` — 테마·언어. 네 화면의 AppBar가 쓰지만 **자기 ViewModel
+///   둘**(`ThemeViewModel`·`LocaleViewModel`)을 갖고, 그 둘은 설정을
+///   `SettingsRepository`로 영속한다. 한때 이 기능이 네 군데에 흩어져
+///   있었다 — ViewModel은 `core/themes`와 `core/localization`에, 위젯은
+///   `core/ui`에. `core/themes/`는 그 외에는 전부 테마 **데이터**(ThemeData·
+///   색·폰트)이고 `core/localization/`은 ARB와 생성물이라, 저장소를 물고
+///   상태를 들고 있는 `ChangeNotifier`가 그 옆에 있으면 디렉터리가 무엇을
+///   담는 곳인지 흐려진다. 번역 데이터와 테마 데이터는 `core`에 남았다.
 /// - `task` — 칸반과 달력이 함께 쓰는 태스크 편집 창. ViewModel은 없고
 ///   위젯 하나지만 **범용이 아니다**: 399줄짜리 도메인 폼이라 `core`의
 ///   `breakpoints.dart`·`status_banner.dart` 옆에 두면 그 디렉터리가
@@ -172,7 +180,7 @@ bool _isUnder(String libRelative, String dir) => p.isWithin(dir, libRelative);
 /// **이 목록을 늘리는 것은 결정이다.** 늘릴 때마다 화면 격리가 그만큼
 /// 느슨해진다. 아래 비공허성 가드가 "적힌 이름이 실제로 존재하는지"까지
 /// 보므로, 쓰지 않는 예외가 조용히 쌓이지는 않는다.
-const _sharedUiUnits = {'core', 'account', 'task'};
+const _sharedUiUnits = {'core', 'account', 'settings', 'task'};
 
 /// 'ui/calendar/widgets/x.dart' -> 'calendar'; ui/ 아래가 아니면 null.
 ///

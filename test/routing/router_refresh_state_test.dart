@@ -24,7 +24,7 @@ import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.da
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/routing/router.dart';
 import 'package:kanban_board/routing/routes.dart';
-import 'package:kanban_board/ui/core/themes/theme_viewmodel.dart';
+import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
 
 import '../helpers/localized.dart';
 

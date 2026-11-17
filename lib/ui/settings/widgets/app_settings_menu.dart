@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../localization/generated/app_localizations.dart';
-import '../localization/locale_viewmodel.dart';
-import '../themes/theme_viewmodel.dart';
+import '../../core/localization/generated/app_localizations.dart';
+import '../view_models/locale_viewmodel.dart';
+import '../view_models/theme_viewmodel.dart';
 
 /// 어떤 설정을 건드리는 메뉴 항목인가.
 enum _Setting { theme, locale }

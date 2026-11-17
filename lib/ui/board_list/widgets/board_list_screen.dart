@@ -3,14 +3,14 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../routing/routes.dart';
-import '../../core/themes/theme_viewmodel.dart';
+import '../../settings/view_models/theme_viewmodel.dart';
 import '../../account/view_models/change_password_viewmodel.dart';
 import '../../account/view_models/delete_account_viewmodel.dart';
 import '../../account/view_models/logout_viewmodel.dart';
 import '../../account/widgets/account_menu_button.dart';
 import '../../account/widgets/logout_button.dart';
-import '../../core/localization/locale_viewmodel.dart';
-import '../../core/ui/app_settings_menu.dart';
+import '../../settings/view_models/locale_viewmodel.dart';
+import '../../settings/widgets/app_settings_menu.dart';
 import '../view_models/board_list_viewmodel.dart';
 import 'board_add_button.dart';
 import 'board_list_section.dart';

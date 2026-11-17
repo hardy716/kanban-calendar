@@ -16,7 +16,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:kanban_board/ui/core/localization/generated/app_localizations.dart';
-import 'package:kanban_board/ui/core/localization/locale_viewmodel.dart';
+import 'package:kanban_board/ui/settings/view_models/locale_viewmodel.dart';
 
 import '../data/repositories/settings_repository_test.dart'
     show InMemorySettingsRepository;

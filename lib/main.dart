@@ -11,10 +11,10 @@ import 'data/services/firebase_init.dart';
 import 'data/services/shared_preferences_service.dart';
 import 'routing/router.dart';
 import 'ui/core/localization/generated/app_localizations.dart';
-import 'ui/core/localization/locale_viewmodel.dart';
+import 'ui/settings/view_models/locale_viewmodel.dart';
 import 'ui/core/localization/timeago_locales.dart';
 import 'ui/core/themes/theme.dart';
-import 'ui/core/themes/theme_viewmodel.dart';
+import 'ui/settings/view_models/theme_viewmodel.dart';
 import 'utils/logging.dart';
 
 void main() async {
