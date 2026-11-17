@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../utils/result.dart';
 import '../view_models/logout_viewmodel.dart';
-import 'error_feedback.dart';
+import '../../core/ui/error_feedback.dart';
 
 /// AppBar의 로그아웃 버튼.
 ///

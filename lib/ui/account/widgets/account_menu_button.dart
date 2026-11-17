@@ -5,8 +5,8 @@ import '../../../utils/result.dart';
 import '../view_models/change_password_viewmodel.dart';
 import '../view_models/delete_account_viewmodel.dart';
 import 'change_password_dialog.dart';
-import 'error_feedback.dart';
-import 'status_banner.dart';
+import '../../core/ui/error_feedback.dart';
+import '../../core/ui/status_banner.dart';
 
 /// AppBar의 더보기 메뉴. 지금은 계정 탈퇴 하나만 들어 있다.
 ///

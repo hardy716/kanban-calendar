@@ -12,7 +12,7 @@ import 'package:kanban_board/domain/models/auth/auth_outcome.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
-import 'package:kanban_board/ui/core/view_models/delete_account_viewmodel.dart';
+import 'package:kanban_board/ui/account/view_models/delete_account_viewmodel.dart';
 import 'package:kanban_board/utils/app_error.dart';
 import 'package:kanban_board/utils/result.dart';
 

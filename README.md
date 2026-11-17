@@ -208,7 +208,8 @@ lib/
 │   └─ use_cases/{board,calendar,task}/            셋뿐이다
 ├─ routing/                   router.dart · routes.dart                 2파일
 ├─ ui/                                                                 53파일
-│   ├─ core/{themes,ui,view_models}/   화면들이 공유하는 위젯·테마
+│   ├─ core/{themes,ui}/       어느 화면이든 쓰는 공유 위젯·테마
+│   ├─ account/{view_models,widgets}/   로그아웃·비번변경·탈퇴
 │   └─ {board_list,calendar,kanban,login}/{view_models,widgets}/
 └─ utils/                     result · command · dates · app_error      5파일
 
@@ -275,7 +276,7 @@ Firestore 규칙으로 막을 수 없다.** 메모리로 내리면 그 문제 �
 | 1 | `ui/`는 `data/services/`를 import하지 않는다 | ViewModel이 SDK의 모양을 직접 보는 것 |
 | 2 | `domain/`은 바깥 레이어를 import하지 않는다 | 도메인이 UI·라우팅·DI를 아는 것 |
 | 3 | Repository들은 서로를 모른다 | 두 Repository가 한 덩어리가 되는 것 |
-| 4 | `ui/`의 화면 단위는 서로를 모른다 (`ui/core/`만 공유) | View ↔ ViewModel 1:1이 깨지는 것 |
+| 4 | `ui/`의 화면 단위는 서로를 모른다 (`core`·`account`만 공유) | View ↔ ViewModel 1:1이 깨지는 것 |
 | 5 | 구현체를 아는 파일은 `config/dependencies.dart` 하나다 | 구현체를 직접 `new` 하는 자리가 생기는 것 |
 | 6 | `data/`와 `domain/`은 `package:provider`를 모른다 | 전송·도메인이 DI 컨테이너에 묶이는 것 |
 | 7 | `utils/`는 어느 레이어도 모른다 | 바닥이 천장을 참조하는 것 |

@@ -137,6 +137,19 @@ List<File> _dartFilesUnder(String dir) {
 /// prefix 비교 대신 경로 경계를 본다.
 bool _isUnder(String libRelative, String dir) => p.isWithin(dir, libRelative);
 
+/// 화면 단위들이 **가져다 써도 되는** 단위.
+///
+/// `core`는 어느 화면이든 쓰는 공유 위젯·테마의 집이다. `account`는 로그아웃·
+/// 비밀번호 변경·탈퇴처럼 **AppBar에서 공유되지만 자기 ViewModel을 갖는**
+/// 기능이다 — 그것들을 `core`에 밀어 넣으면 한 기능의 위젯과 ViewModel이
+/// `core/ui`와 `core/view_models`로 흩어져, "같이 바뀌는 것이 같이 있다"는
+/// 성질을 잃는다(실제로 그 상태였고 `core`가 ui의 43%까지 불었다).
+///
+/// **이 목록을 늘리는 것은 결정이다.** 늘릴 때마다 화면 격리가 그만큼
+/// 느슨해진다. 아래 비공허성 가드가 "적힌 이름이 실제로 존재하는지"까지
+/// 보므로, 쓰지 않는 예외가 조용히 쌓이지는 않는다.
+const _sharedUiUnits = {'core', 'account'};
+
 /// 'ui/calendar/widgets/x.dart' -> 'calendar'; ui/ 아래가 아니면 null.
 ///
 /// 화면 단위는 반드시 **디렉터리**여야 한다. `ui/` 바로 아래 놓인 느슨한
@@ -342,7 +355,8 @@ void main() {
       'ui/kanban/widgets/kanban_screen.dart': 'kanban',
       'ui/kanban/view_models/kanban_viewmodel.dart': 'kanban',
       'ui/calendar/widgets/board_filter_bar.dart': 'calendar',
-      'ui/core/ui/logout_button.dart': 'core', // core도 단위로 본다
+      'ui/core/ui/error_indicator.dart': 'core', // core도 단위로 본다
+      'ui/account/widgets/logout_button.dart': 'account',
       'ui/index.dart': null, // 느슨한 파일 — 화면 단위가 아니다
       'routing/router.dart': null, // ui/ 아래가 아니다
       'utils/result.dart': null,
@@ -595,7 +609,7 @@ void main() {
           }
           continue;
         }
-        if (other == 'core') continue; // 공유 UI는 누구나 쓴다
+        if (_sharedUiUnits.contains(other)) continue;
 
         violations.add('$self -> $target (화면 $owner -> $other)');
       }
@@ -626,6 +640,14 @@ void main() {
       reason: 'widgets/ -> 자기 화면의 view_models/ 간선을 하나도 보지 못했다 '
           '— View ↔ ViewModel 1:1을 검사한다고 말하면서 실제로는 그 간선을 '
           '전혀 보지 않고 있다.',
+    );
+    // 가리키는 곳 없는 예외는 다음 사람에게 "여기는 공유해도 된다"고 거짓으로
+    // 말한다. 규칙 10의 Firebase 허용 목록을 같은 방식으로 지킨다.
+    expect(
+      units,
+      containsAll(_sharedUiUnits),
+      reason: '_sharedUiUnits에 적힌 단위가 ui/에 실제로 없다: '
+          '${_sharedUiUnits.difference(units)}',
     );
   });
 

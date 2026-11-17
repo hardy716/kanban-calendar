@@ -4,8 +4,8 @@ import '../../../domain/models/auth/auth_outcome.dart';
 import '../../../domain/models/auth/credential_policy.dart';
 import '../../../utils/result.dart';
 import '../view_models/change_password_viewmodel.dart';
-import 'error_feedback.dart';
-import 'status_banner.dart';
+import '../../core/ui/error_feedback.dart';
+import '../../core/ui/status_banner.dart';
 
 /// 비밀번호 변경 확인창을 띄운다.
 Future<void> showChangePasswordDialog(

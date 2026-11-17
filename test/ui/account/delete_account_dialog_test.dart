@@ -8,9 +8,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/domain/models/auth/auth_outcome.dart';
-import 'package:kanban_board/ui/core/ui/account_menu_button.dart';
-import 'package:kanban_board/ui/core/view_models/change_password_viewmodel.dart';
-import 'package:kanban_board/ui/core/view_models/delete_account_viewmodel.dart';
+import 'package:kanban_board/ui/account/widgets/account_menu_button.dart';
+import 'package:kanban_board/ui/account/view_models/change_password_viewmodel.dart';
+import 'package:kanban_board/ui/account/view_models/delete_account_viewmodel.dart';
 
 import '../../data/repositories/auth_repository_test.dart'
     show FakeAuthRepository;
