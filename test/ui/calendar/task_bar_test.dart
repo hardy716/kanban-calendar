@@ -6,6 +6,8 @@ import 'package:kanban_board/ui/core/themes/board_color.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 
+import '../../helpers/localized.dart';
+
 Task _task({
   required String id,
   String title = 'title',
@@ -34,6 +36,9 @@ Widget _wrap(
   Color? color,
 }) {
   return MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
     home: Scaffold(
       body: Align(
         alignment: Alignment.topLeft,

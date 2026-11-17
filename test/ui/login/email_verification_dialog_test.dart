@@ -11,6 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/ui/login/view_models/login_viewmodel.dart';
 import 'package:kanban_board/ui/login/widgets/login_form.dart';
 
+import '../../helpers/localized.dart';
+
 import '../../data/repositories/auth_repository_test.dart'
     show FakeAuthRepository;
 
@@ -30,6 +32,9 @@ Future<LoginViewModel> _openVerificationDialog(
 
   await tester.pumpWidget(
     MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
       home: Scaffold(body: LoginForm(viewModel: viewModel)),
     ),
   );

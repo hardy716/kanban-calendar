@@ -24,6 +24,8 @@ import 'package:kanban_board/ui/account/view_models/delete_account_viewmodel.dar
 import 'package:kanban_board/ui/account/view_models/logout_viewmodel.dart';
 import 'package:kanban_board/ui/core/themes/theme_viewmodel.dart';
 
+import '../../helpers/localized.dart';
+
 import '../../data/repositories/auth_repository_test.dart'
     show FakeAuthRepository;
 import '../../data/repositories/board_repository_test.dart'
@@ -84,8 +86,12 @@ Future<void> _mount(
           create: (_) => FakeAuthRepository(),
         ),
         ChangeNotifierProvider(create: (_) => _themeViewModel()),
+        ChangeNotifierProvider(create: (_) => localeViewModelForTest()),
       ],
       child: MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
         home: BoardListScreen(
           viewModel: viewModel,
           logoutViewModel: LogoutViewModel(authRepository: FakeAuthRepository()),

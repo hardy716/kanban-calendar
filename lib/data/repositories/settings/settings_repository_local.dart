@@ -15,6 +15,7 @@ class SettingsRepositoryLocal implements SettingsRepository {
 
   /// 점으로 이름 공간을 나눈다 — 설정이 늘어도 `settings.`만 보면 된다.
   static const String _darkModeKey = 'settings.darkMode';
+  static const String _localeKey = 'settings.localeCode';
 
   final SharedPreferencesService _preferences;
   final Logger _log = Logger('SettingsRepositoryLocal');
@@ -40,6 +41,29 @@ class SettingsRepositoryLocal implements SettingsRepository {
       return const Result.ok(null);
     } on Exception catch (e, s) {
       _log.warning('setDarkMode($value) failed', e, s);
+      return Result.error(e);
+    }
+  }
+
+  @override
+  String? get localeCode => _preferences.getString(_localeKey);
+
+  @override
+  Future<Result<void>> setLocaleCode(String value) async {
+    try {
+      final written = await _preferences.setString(_localeKey, value);
+      if (!written) {
+        _log.warning('setLocaleCode($value) returned false');
+        return Result.error(
+          Unexpected(
+            Exception('failed to persist settings.localeCode'),
+            StackTrace.current,
+          ),
+        );
+      }
+      return const Result.ok(null);
+    } on Exception catch (e, s) {
+      _log.warning('setLocaleCode($value) failed', e, s);
       return Result.error(e);
     }
   }

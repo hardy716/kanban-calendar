@@ -203,8 +203,13 @@ class _TaskCardState extends State<TaskCard> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
+                        // 로케일을 넘긴다 — 넘기지 않으면 한국어 화면에서도
+                        // 'a day ago'가 그대로 남는다(보드 카드와 같은 이유).
+                        // `ko` 메시지는 `MyApp`이 한 번 등록한다.
                         timeago.format(
-                            widget.task.updatedAt ?? widget.task.createdAt),
+                          widget.task.updatedAt ?? widget.task.createdAt,
+                          locale: Localizations.localeOf(context).languageCode,
+                        ),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurface
                               .withValues(alpha: 0.5),

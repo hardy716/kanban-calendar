@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
 import '../../../domain/models/board/board.dart';
+import '../../core/localization/generated/app_localizations.dart';
 
 class BoardCard extends StatelessWidget {
   final Board board;
@@ -22,6 +23,7 @@ class BoardCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -52,19 +54,24 @@ class BoardCard extends StatelessWidget {
                   IconButton(
                     icon: const Icon(Icons.edit_outlined, size: 20),
                     onPressed: onEdit,
-                    tooltip: 'Edit',
+                    tooltip: l10n.edit,
                   ),
                   IconButton(
                     icon: Icon(Icons.delete_outlined,
                         size: 20, color: theme.colorScheme.error),
                     onPressed: onDelete,
-                    tooltip: 'Delete',
+                    tooltip: l10n.delete,
                   ),
                 ],
               ),
               const Spacer(),
               Text(
-                'Created ${timeago.format(board.createdAt)}',
+                // timeago도 로케일을 받는다. `ko` 메시지는 `main.dart`가
+                // 한 번 등록한다 — 등록하지 않은 로케일을 넘기면 던진다.
+                l10n.createdAgo(timeago.format(
+                  board.createdAt,
+                  locale: Localizations.localeOf(context).languageCode,
+                )),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                 ),

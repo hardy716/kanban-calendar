@@ -6,6 +6,7 @@ import '../../core/ui/error_feedback.dart';
 import '../../../utils/result.dart';
 import '../../core/ui/task_dialog.dart';
 import '../view_models/calendar_viewmodel.dart';
+import '../../core/localization/generated/app_localizations.dart';
 
 /// 달력 화면의 태스크 추가 FAB.
 ///
@@ -30,6 +31,8 @@ class CalendarAddButton extends StatelessWidget {
     // 메신저를 await 전에 잡는다 — 다이얼로그가 닫히면서 이 context가 죽을
     // 수 있다. ScaffoldMessengerState는 State라 살아남는다.
     final messenger = ScaffoldMessenger.of(context);
+    // 문구도 함께 미리 뽑는다 — 같은 이유다.
+    final l10n = AppLocalizations.of(context);
 
     final newTask = await showDialog<Task>(
       context: context,
@@ -48,7 +51,7 @@ class CalendarAddButton extends StatelessWidget {
     await viewModel.addTask.execute(newTask);
 
     if (viewModel.addTask.result case Error(:final error)) {
-      showAppErrorOn(messenger, error);
+      showAppErrorOn(messenger, error, l10n);
     }
   }
 
@@ -60,7 +63,7 @@ class CalendarAddButton extends StatelessWidget {
         onPressed:
             viewModel.boardOptions.isEmpty ? null : () => _addTask(context),
         icon: const Icon(Icons.add),
-        label: const Text('Add Task'),
+        label: Text(AppLocalizations.of(context).addTask),
       ),
     );
   }

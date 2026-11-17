@@ -20,6 +20,8 @@ import 'package:kanban_board/ui/kanban/widgets/filter_bar_slot.dart';
 import 'package:kanban_board/ui/kanban/widgets/kanban_board_view.dart';
 import 'package:kanban_board/ui/kanban/widgets/kanban_screen.dart';
 
+import '../../helpers/localized.dart';
+
 import '../../data/repositories/board_repository_test.dart'
     show InMemoryBoardRepository;
 import '../../data/repositories/task_repository_test.dart'
@@ -89,10 +91,17 @@ void main() {
       );
 
   // 화면이 dispose에서 ViewModel을 끊으므로 테스트가 따로 끊지 않는다.
-  Widget buildScreen(KanbanViewModel viewModel) =>
-      ChangeNotifierProvider(
-        create: (_) => _themeViewModel(),
-        child: MaterialApp(home: KanbanScreen(viewModel: viewModel)),
+  Widget buildScreen(KanbanViewModel viewModel) => MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => _themeViewModel()),
+          ChangeNotifierProvider(create: (_) => localeViewModelForTest()),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: appLocalizationsDelegatesForTest,
+          supportedLocales: supportedLocalesForTest,
+          locale: testLocale,
+          home: KanbanScreen(viewModel: viewModel),
+        ),
       );
 
   testWidgets(
@@ -141,7 +150,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('0 task(s)'), findsOneWidget);
+    expect(find.text('0 tasks'), findsOneWidget);
   });
 
   testWidgets(
@@ -172,7 +181,7 @@ void main() {
 
     // 공허하지 않다 — 필터 변경이 실제로 화면에 반영됐다(5개 중 2개만
     // 범위에 든다).
-    expect(find.text('2 task(s)'), findsOneWidget);
+    expect(find.text('2 tasks'), findsOneWidget);
 
     expect(
       identical(slotBefore, slotAfter),

@@ -19,6 +19,7 @@ import '../data/services/shared_preferences_service.dart';
 import '../domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import '../domain/use_cases/calendar/calendar_rows_use_case.dart';
 import '../domain/use_cases/task/visible_tasks_use_case.dart';
+import '../ui/core/localization/locale_viewmodel.dart';
 import '../ui/core/themes/theme_viewmodel.dart';
 
 /// Firebase에 연결하는 의존성 목록.
@@ -145,6 +146,13 @@ List<SingleChildWidget> _sharedProviders(
       // 때문이다 — 첫 프레임에 필요하다.
       ChangeNotifierProvider(
         create: (context) => ThemeViewModel(settingsRepository: context.read()),
+        lazy: false,
+      ),
+      // 테마와 같은 이유로 lazy를 끈다 — 첫 프레임부터 올바른 언어로 그려야
+      // 깜빡임이 없다.
+      ChangeNotifierProvider(
+        create: (context) =>
+            LocaleViewModel(settingsRepository: context.read()),
         lazy: false,
       ),
     ];

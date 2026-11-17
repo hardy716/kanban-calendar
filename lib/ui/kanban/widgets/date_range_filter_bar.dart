@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../domain/models/filter/date_range_filter.dart';
 import '../../core/ui/date_accent.dart';
-import '../../../utils/dates.dart';
+import '../../core/ui/date_labels.dart';
 import '../../core/ui/dates.dart';
+import '../../core/localization/generated/app_localizations.dart';
 
 /// 보드 화면 상단의 날짜 범위 필터 바.
 ///
@@ -83,12 +84,13 @@ class DateRangeFilterBar extends StatelessWidget
                 onPressed: () => _pickRange(context),
                 style: dateAccentButtonStyle(theme.colorScheme),
                 icon: const Icon(Icons.date_range, size: 18),
-                label: const Text('Date range'),
+                label: Text(AppLocalizations.of(context).dateRange),
               )
             else ...[
               InputChip(
                 avatar: const Icon(Icons.date_range, size: 18),
-                label: Text(dateRangeLabel(from, to)),
+                label: Text(
+                    dateRangeLabel(from, to, AppLocalizations.of(context))),
                 onPressed: () => _pickRange(context),
                 onDeleted: () => onChanged(const DateRangeFilter()),
                 // Flutter는 삭제 아이콘의 시맨틱스(스크린 리더용) 크기만
@@ -104,7 +106,7 @@ class DateRangeFilterBar extends StatelessWidget
               ),
               const SizedBox(width: 12),
               Text(
-                '$visibleCount task(s)',
+                AppLocalizations.of(context).taskCount(visibleCount),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                 ),

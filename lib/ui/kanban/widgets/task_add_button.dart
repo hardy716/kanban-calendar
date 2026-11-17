@@ -6,6 +6,7 @@ import '../../core/ui/error_feedback.dart';
 import '../../../utils/result.dart';
 import '../view_models/kanban_viewmodel.dart';
 import '../../core/ui/task_dialog.dart';
+import '../../core/localization/generated/app_localizations.dart';
 
 class TaskAddButton extends StatelessWidget {
   final KanbanViewModel viewModel;
@@ -24,6 +25,7 @@ class TaskAddButton extends StatelessWidget {
         // 메신저를 await 전에 잡는다 — 다이얼로그가 닫히면서 이 context가
         // 죽을 수 있다. ScaffoldMessengerState는 State라 살아남는다.
         final messenger = ScaffoldMessenger.of(context);
+        final l10n = AppLocalizations.of(context);
 
         final newTask = await showDialog<Task>(
           context: context,
@@ -40,11 +42,11 @@ class TaskAddButton extends StatelessWidget {
         await viewModel.addTask.execute(newTask);
 
         if (viewModel.addTask.result case Error(:final error)) {
-          showAppErrorOn(messenger, error);
+          showAppErrorOn(messenger, error, l10n);
         }
       },
       icon: const Icon(Icons.add),
-      label: const Text('Add Task'),
+      label: Text(AppLocalizations.of(context).addTask),
     );
   }
 }

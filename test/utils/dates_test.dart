@@ -82,34 +82,6 @@ void main() {
     });
   });
 
-  group('dateRangeLabel', () {
-    test('양쪽이 있으면 범위와 일수를 함께 보여준다', () {
-      expect(
-        dateRangeLabel(DateTime(2026, 10, 12), DateTime(2026, 10, 15)),
-        '10/12 - 10/15 (4days)',
-      );
-    });
-
-    test('하루짜리 범위는 day 단수로 쓴다', () {
-      expect(
-        dateRangeLabel(DateTime(2026, 10, 12), DateTime(2026, 10, 12)),
-        '10/12 - 10/12 (1day)',
-      );
-    });
-
-    test('마감만 지정된 범위는 여는 표기를 쓴다', () {
-      expect(dateRangeLabel(null, DateTime(2026, 10, 15)), '~ 10/15');
-    });
-
-    test('시작만 지정된 범위는 닫는 표기를 쓴다', () {
-      expect(dateRangeLabel(DateTime(2026, 10, 12), null), '10/12 ~');
-    });
-
-    test('양쪽 모두 없으면 빈 문자열이다', () {
-      expect(dateRangeLabel(null, null), '');
-    });
-  });
-
   group('taskDateLabel', () {
     test('양쪽이 같은 날이면 한 번만 쓴다', () {
       expect(
@@ -151,61 +123,6 @@ void main() {
 
     test('둘 다 없으면 null (배지를 그리지 않는다)', () {
       expect(taskDateLabel(null, null), isNull);
-    });
-  });
-
-  group('monthYearLabel', () {
-    test('10월', () {
-      expect(monthYearLabel(DateTime(2026, 10, 9)), 'October 2026');
-    });
-
-    test('1월 (연 경계 근처)', () {
-      expect(monthYearLabel(DateTime(2027, 1, 3)), 'January 2027');
-    });
-  });
-
-  group('weekdayAbbrev', () {
-    test('DateTime.weekday 7개 값 전체를 매핑한다', () {
-      expect(weekdayAbbrev(DateTime.monday), 'Mon');
-      expect(weekdayAbbrev(DateTime.tuesday), 'Tue');
-      expect(weekdayAbbrev(DateTime.wednesday), 'Wed');
-      expect(weekdayAbbrev(DateTime.thursday), 'Thu');
-      expect(weekdayAbbrev(DateTime.friday), 'Fri');
-      expect(weekdayAbbrev(DateTime.saturday), 'Sat');
-      expect(weekdayAbbrev(DateTime.sunday), 'Sun');
-    });
-  });
-
-  group('fullDateLabel', () {
-    test('평범한 날짜 (금요일)', () {
-      expect(fullDateLabel(DateTime(2026, 10, 23)), 'Friday, October 23, 2026');
-    });
-
-    test('연 경계 근처 (1월 1일, 목요일)', () {
-      expect(fullDateLabel(DateTime(2026, 1, 1)), 'Thursday, January 1, 2026');
-    });
-
-    test('연 경계 근처 (12월 31일, 목요일)', () {
-      expect(fullDateLabel(DateTime(2026, 12, 31)), 'Thursday, December 31, 2026');
-    });
-
-    test('미국 봄철 일광절약시각 시작일(2026-03-08, 일요일)', () {
-      // weekday % 7 인덱싱이 깨지면 DST 경계일에서만 드러나는 종류의 버그다
-      // (README 참고: startOfWeek/addDays/monthWeekRows가 같은 방식으로
-      // 깨진 적이 있다). 이 날짜는 순수 캘린더 계산(요일 이름 룩업)이라
-      // DST 자체와는 무관하지만, 경계일을 테스트에 박아 둔다.
-      expect(fullDateLabel(DateTime(2026, 3, 8)), 'Sunday, March 8, 2026');
-    });
-
-    test('미국 가을철 일광절약시각 종료일(2026-11-01, 일요일)', () {
-      expect(fullDateLabel(DateTime(2026, 11, 1)), 'Sunday, November 1, 2026');
-    });
-
-    test('시각 성분이 있어도 날짜 필드만 본다', () {
-      expect(
-        fullDateLabel(DateTime(2026, 10, 23, 15, 30)),
-        'Friday, October 23, 2026',
-      );
     });
   });
 

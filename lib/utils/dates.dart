@@ -16,6 +16,12 @@
 /// Flutter 선택기의 계약을 다루는 `PickerDateWindow`만 `ui/core/ui/dates.dart`
 /// 에 남았다 — 코드 수준에서는 그것도 순수하지만, `showDatePicker`가 없는
 /// 레이어에서 쓸 일이 없다.
+///
+/// 같은 이유로 **로케일에 따라 달라지는 표기는 여기 없다.** 월·요일 이름과
+/// 일수 문구('4 days'/'4일')는 `ui/core/ui/date_labels.dart`가 `intl`과
+/// ARB로 만든다 — 번역은 산술이 아니고, 이 파일이 `intl`을 import하면 그
+/// 의존이 곧 `domain/`의 의존이 된다. 여기 남은 표기는 숫자만 쓰는
+/// [shortDate]·[taskDateLabel]뿐이다.
 library;
 
 /// [DateTime]에서 시각 성분을 버린다. `DateUtils.dateOnly`와 같은 식이다.
@@ -49,21 +55,6 @@ int inclusiveDayCount(DateTime from, DateTime to) {
   return b.difference(a).inDays + 1;
 }
 
-/// 날짜 범위 필터 바에 표시하는 라벨. 예: `10/12 - 10/15 (4days)`
-///
-/// 한쪽만 지정된 범위는 현재 UI로 만들 수 없지만(showDateRangePicker가 항상
-/// 양 끝을 돌려준다) 모델이 허용하므로 표기를 정의해 둔다.
-String dateRangeLabel(DateTime? from, DateTime? to) {
-  if (from != null && to != null) {
-    final days = inclusiveDayCount(from, to);
-    return '${shortDate(from)} - ${shortDate(to)} '
-        '($days${days == 1 ? 'day' : 'days'})';
-  }
-  if (to != null) return '~ ${shortDate(to)}';
-  if (from != null) return '${shortDate(from)} ~';
-  return '';
-}
-
 /// 태스크 카드 배지에 쓰는 날짜 표기.
 ///
 /// - 양쪽이 같은 날: `10/11` — `10/11 – 10/11`은 같은 말을 두 번 한다
@@ -84,69 +75,6 @@ String? taskDateLabel(DateTime? start, DateTime? due) {
   }
   if (due != null) return '~ ${shortDate(due)}';
   return '${shortDate(start!)} ~';
-}
-
-/// 월 이름 전체 영문 표기. `intl`은 `pubspec.yaml`에 선언되지 않은 전이
-/// 의존성이라(`pubspec.lock`에만 있음) import하면 `depend_on_referenced_packages`
-/// 린트에 걸린다. 달력 헤더 하나 때문에 패키지 의존성을 늘리기보다 상수
-/// 배열로 손수 적는다.
-const _monthNames = <String>[
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-/// 주차 이름(영문 3글자) 약어. 인덱스는 `DateTime.weekday % 7`과 맞춘다 —
-/// Dart의 weekday는 월요일=1..일요일=7이라 7 % 7 == 0이 일요일 자리다.
-const _weekdayAbbrevsBySundayIndex = <String>[
-  'Sun',
-  'Mon',
-  'Tue',
-  'Wed',
-  'Thu',
-  'Fri',
-  'Sat',
-];
-
-/// 달력 헤더에 쓰는 '월 연도' 표기. 예: `October 2026`
-String monthYearLabel(DateTime d) => '${_monthNames[d.month - 1]} ${d.year}';
-
-/// [weekday]는 `DateTime.weekday`(월요일=1..일요일=7) 값을 받아 영문 3글자
-/// 약어를 돌려준다. 요일 헤더 한 줄을 그릴 때 `DateTime` 인스턴스 없이도
-/// 쓸 수 있도록 int를 그대로 받는다.
-String weekdayAbbrev(int weekday) =>
-    _weekdayAbbrevsBySundayIndex[weekday % 7];
-
-/// 요일 이름(영문) 전체. 인덱스는 [_weekdayAbbrevsBySundayIndex]와 같은
-/// `DateTime.weekday % 7` 규칙을 맞춘다 — 일요일 자리가 0이다.
-const _weekdayNamesBySundayIndex = <String>[
-  'Sunday',
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-];
-
-/// day 모드 헤더에 쓰는 전체 날짜 표기. 예: `Friday, October 23, 2026`
-///
-/// [_monthNames] 위 dartdoc과 같은 이유로 `intl`을 쓰지 않는다 — 요일 전체
-/// 이름도 상수 배열([_weekdayNamesBySundayIndex])로 손수 적는다. 인덱싱은
-/// [weekdayAbbrev]와 같은 `DateTime.weekday % 7` 규칙을 그대로 따른다.
-String fullDateLabel(DateTime d) {
-  final weekdayName = _weekdayNamesBySundayIndex[d.weekday % 7];
-  final monthName = _monthNames[d.month - 1];
-  return '$weekdayName, $monthName ${d.day}, ${d.year}';
 }
 
 /// [date]가 속한 주의 일요일(그 주의 첫날)을 돌려준다. 시각 성분은 버린다 —

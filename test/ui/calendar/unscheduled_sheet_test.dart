@@ -15,6 +15,8 @@ import 'package:kanban_board/ui/calendar/widgets/unscheduled_button.dart';
 import 'package:kanban_board/ui/core/ui/task_dialog.dart';
 import 'package:kanban_board/utils/result.dart';
 
+import '../../helpers/localized.dart';
+
 import '../../data/repositories/board_repository_test.dart'
     show InMemoryBoardRepository;
 import '../../data/repositories/task_repository_test.dart'
@@ -95,6 +97,9 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
         home: Scaffold(
           body: inColumn
               ? Column(

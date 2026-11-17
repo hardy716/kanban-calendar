@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../../core/localization/locale_viewmodel.dart';
+import '../../core/ui/locale_toggle_button.dart';
 import '../view_models/login_viewmodel.dart';
 import 'login_form.dart';
 
@@ -17,6 +20,13 @@ import 'login_form.dart';
 ///
 /// 또 [initState]에서 실행할 load가 없다 — 로그인 화면은 처음부터 보여줄
 /// 데이터가 없고, 모든 명령은 사용자가 누를 때 시작한다.
+///
+/// **언어 전환 버튼이 여기 있는 이유.** 다른 화면은 AppBar에 그것을 두는데
+/// 이 화면에는 AppBar가 없다. 그래서 한국어 사용자가 앱을 처음 열면 영문
+/// 로그인 화면을 보고도 바꿀 길이 없다 — 로그인해야 버튼이 있는 화면에
+/// 닿기 때문이다. 앱에서 처음 만나는 화면이 전환을 제공하지 못하면 그
+/// 기능은 필요한 순간에 없는 것과 같다. 테마 토글은 여기 두지 않는다:
+/// 기본 테마로도 화면을 읽을 수 있지만, 읽을 수 없는 언어는 막힌 문이다.
 class LoginScreen extends StatelessWidget {
   const LoginScreen({super.key, required this.viewModel});
 
@@ -25,11 +35,26 @@ class LoginScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Center(
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 400),
-          padding: const EdgeInsets.all(32),
-          child: LoginForm(viewModel: viewModel),
+      body: SafeArea(
+        child: Stack(
+          children: [
+            Center(
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 400),
+                padding: const EdgeInsets.all(32),
+                child: LoginForm(viewModel: viewModel),
+              ),
+            ),
+            // 폼 위에 겹쳐 둔다 — Column에 넣으면 폼이 세로 중앙에서
+            // 밀려나 낮은 창에서 입력란이 키보드에 가린다.
+            Positioned(
+              top: 8,
+              right: 8,
+              child: LocaleToggleButton(
+                viewModel: context.read<LocaleViewModel>(),
+              ),
+            ),
+          ],
         ),
       ),
     );

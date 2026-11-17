@@ -9,10 +9,12 @@ import '../../account/view_models/delete_account_viewmodel.dart';
 import '../../account/view_models/logout_viewmodel.dart';
 import '../../account/widgets/account_menu_button.dart';
 import '../../account/widgets/logout_button.dart';
-import '../../core/ui/theme_toggle_button.dart';
+import '../../core/localization/locale_viewmodel.dart';
+import '../../core/ui/app_settings_menu.dart';
 import '../view_models/board_list_viewmodel.dart';
 import 'board_add_button.dart';
 import 'board_list_section.dart';
+import '../../core/localization/generated/app_localizations.dart';
 
 /// 보드 목록 라우트의 화면. Scaffold 조립만 한다.
 ///
@@ -83,14 +85,17 @@ class _BoardListScreenState extends State<BoardListScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
-          title: const Text('My Boards'),
+          title: Text(AppLocalizations.of(context).myBoards),
           actions: [
             IconButton(
               icon: const Icon(Icons.calendar_month),
-              tooltip: 'Calendar',
+              tooltip: AppLocalizations.of(context).calendar,
               onPressed: () => context.goNamed(Routes.calendarName),
             ),
-            ThemeToggleButton(viewModel: context.read<ThemeViewModel>()),
+            AppSettingsMenu(
+              themeViewModel: context.read<ThemeViewModel>(),
+              localeViewModel: context.read<LocaleViewModel>(),
+            ),
             LogoutButton(viewModel: widget.logoutViewModel),
             AccountMenuButton(
               viewModel: widget.deleteAccountViewModel,

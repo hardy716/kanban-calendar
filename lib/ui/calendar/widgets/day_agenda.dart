@@ -4,10 +4,12 @@ import '../../../domain/models/calendar/agenda_order.dart';
 import '../../../domain/models/calendar/bar_layout.dart';
 import '../../../domain/use_cases/calendar/calendar_rows_use_case.dart';
 import '../../../domain/models/task/task.dart';
-import '../../../utils/dates.dart';
 import '../../core/themes/board_color.dart';
 import '../../core/ui/task_status_color.dart';
 import '../../core/ui/task_status_icon.dart';
+import '../../core/localization/generated/app_localizations.dart';
+import '../../core/ui/date_labels.dart';
+import '../../core/ui/status_label.dart';
 
 /// day 모드의 세로 목록. 한 날짜에 걸린 모든 태스크를 보여준다.
 ///
@@ -40,6 +42,7 @@ class DayAgenda extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
 
     // row.spans는 placeSpans(bar_layout.dart)가 내놓은 순서다 — day 모드
     // 창에서는 시작/끝 타이브레이크가 전부 같아져 사실상 task.id로만 정렬된
@@ -56,7 +59,10 @@ class DayAgenda extends StatelessWidget {
           child: Align(
             alignment: Alignment.centerLeft,
             child: Text(
-              fullDateLabel(row.start),
+              fullDateLabel(
+                row.start,
+                Localizations.localeOf(context).toLanguageTag(),
+              ),
               style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
             ),
           ),
@@ -65,7 +71,7 @@ class DayAgenda extends StatelessWidget {
           child: sortedSpans.isEmpty
               ? Center(
                   child: Text(
-                    'No tasks',
+                    l10n.noTasks,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                     ),
@@ -156,7 +162,7 @@ class _DayAgendaTile extends StatelessWidget {
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    task.status.label,
+                    statusLabel(task.status, AppLocalizations.of(context)),
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: taskStatusColor(task.status, theme.brightness),
                       fontWeight: FontWeight.w600,

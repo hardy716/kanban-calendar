@@ -6,6 +6,7 @@ import '../../core/ui/error_feedback.dart';
 import '../../core/ui/status_banner.dart';
 import '../../../utils/result.dart';
 import '../view_models/login_viewmodel.dart';
+import '../../core/localization/generated/app_localizations.dart';
 
 /// 로그인·가입 폼.
 ///
@@ -73,9 +74,10 @@ class _LoginFormState extends State<LoginForm> {
     // 인프라 실패와 도메인 결과를 **따로** 읽는다. 자격 오류는 error가 아니라
     // `signInOutcome`으로 오고(ViewModel 머리말 참고), 그래야 비밀번호 오타와
     // 네트워크 장애가 서로 다른 문구를 받는다.
+    final l10n = AppLocalizations.of(context);
+
     if (_viewModel.signIn.result case Error(:final error)) {
-      setState(() =>
-          _errorMessage = errorMessageOf(error));
+      setState(() => _errorMessage = errorMessageOf(error, l10n));
       return;
     }
 
@@ -85,7 +87,7 @@ class _LoginFormState extends State<LoginForm> {
       case NeedsEmailVerification():
         _showVerificationDialog();
       case InvalidCredentials():
-        setState(() => _errorMessage = 'Invalid email or password');
+        setState(() => _errorMessage = l10n.invalidEmailOrPassword);
       case null:
         break; // 실행되지 않은 명령 — 재진입이 막힌 경우다
     }
@@ -96,9 +98,10 @@ class _LoginFormState extends State<LoginForm> {
 
     if (!mounted) return;
 
+    final l10n = AppLocalizations.of(context);
+
     if (_viewModel.signUp.result case Error(:final error)) {
-      setState(() =>
-          _errorMessage = errorMessageOf(error));
+      setState(() => _errorMessage = errorMessageOf(error, l10n));
       return;
     }
 
@@ -106,11 +109,11 @@ class _LoginFormState extends State<LoginForm> {
       case SignedUp():
         _showVerificationDialog();
       case EmailAlreadyInUse():
-        setState(() => _errorMessage = 'This email is already registered');
+        setState(() => _errorMessage = l10n.emailAlreadyRegistered);
       case InvalidEmail():
-        setState(() => _errorMessage = 'Invalid email format');
+        setState(() => _errorMessage = l10n.invalidEmailFormat);
       case WeakPassword():
-        setState(() => _errorMessage = 'Password is too weak');
+        setState(() => _errorMessage = l10n.passwordTooWeak);
       case null:
         break;
     }
@@ -120,42 +123,20 @@ class _LoginFormState extends State<LoginForm> {
     // 메신저를 미리 잡는다 — State 객체라 await를 건너 살아남으므로 뒤에
     // mounted 검사가 필요 없다.
     final messenger = ScaffoldMessenger.of(context);
+    // 문구도 함께 미리 뽑는다 — 같은 이유다.
+    final l10n = AppLocalizations.of(context);
 
     await _viewModel.sendPasswordReset.execute(_emailController.text);
 
     messenger.showSnackBar(
       SnackBar(
         content: Text(switch (_viewModel.sendPasswordReset.result) {
-          Error(:final error) =>
-            errorMessageOf(error),
-          _ => 'Password reset email sent.',
+          Error(:final error) => errorMessageOf(error, l10n),
+          _ => l10n.passwordResetSent,
         }),
       ),
     );
   }
-
-  /// 도메인이 돌려준 원인을 사용자 문구로 바꾼다.
-  ///
-  /// 이 매핑이 UI에 있는 이유는 `ui/core/ui/error_feedback.dart`가
-  /// `AppError`에 대해 하는 일과 같다 — 도메인은 원인만 말하고, 무엇을 어떻게
-  /// 보여줄지는 화면이 정한다.
-  String? _emailMessage(EmailProblem? problem) => switch (problem) {
-        null => null,
-        EmailProblem.empty => 'Please enter your email',
-        EmailProblem.malformed => 'Please enter a valid email',
-      };
-
-  String? _passwordMessage(PasswordProblem? problem) => switch (problem) {
-        null => null,
-        PasswordProblem.empty => 'Please enter your password',
-        PasswordProblem.tooShort =>
-          'Use at least $minPasswordLength characters',
-        PasswordProblem.missingLowercase =>
-          'Include at least one lowercase letter',
-        PasswordProblem.missingDigit => 'Include at least one number',
-        PasswordProblem.missingSymbol =>
-          'Include at least one symbol (e.g. ! @ #)',
-      };
 
   void _showVerificationDialog() {
     showDialog(
@@ -173,6 +154,7 @@ class _LoginFormState extends State<LoginForm> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
 
     // 두 명령을 함께 듣는다 — 로그인이든 가입이든 폼 전체가 같은 모양으로
     // 잠긴다. 옛 `_isLoading`이 하던 일이다.
@@ -192,7 +174,7 @@ class _LoginFormState extends State<LoginForm> {
                   size: 80, color: theme.colorScheme.primary),
               const SizedBox(height: 24),
               Text(
-                'Kanban Board',
+                l10n.appTitle,
                 style: theme.textTheme.headlineMedium
                     ?.copyWith(fontWeight: FontWeight.bold),
                 textAlign: TextAlign.center,
@@ -201,8 +183,8 @@ class _LoginFormState extends State<LoginForm> {
               TextFormField(
                 controller: _emailController,
                 decoration: InputDecoration(
-                  labelText: 'Email',
-                  hintText: 'Enter your email',
+                  labelText: l10n.email,
+                  hintText: l10n.enterYourEmail,
                   prefixIcon: const Icon(Icons.email_outlined),
                   border:
                       OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
@@ -211,15 +193,18 @@ class _LoginFormState extends State<LoginForm> {
                 textInputAction: TextInputAction.next,
                 // 형식 검사는 로그인에도 건다 — 오타는 가입에서만 나는 것이
                 // 아니고, 틀린 주소를 서버까지 보낼 이유가 없다.
-                validator: (value) => _emailMessage(validateEmail(value)),
+                // 문구 매핑은 `error_feedback.dart`의 한 벌을 쓴다 —
+                // 비밀번호 변경창과 같은 말을 해야 한다.
+                validator: (value) =>
+                    emailProblemMessage(validateEmail(value), l10n),
                 enabled: !isLoading,
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _passwordController,
                 decoration: InputDecoration(
-                  labelText: 'Password',
-                  hintText: 'Enter your password',
+                  labelText: l10n.password,
+                  hintText: l10n.enterYourPassword,
                   prefixIcon: const Icon(Icons.lock_outlined),
                   suffixIcon: IconButton(
                     icon: Icon(_obscurePassword
@@ -244,7 +229,7 @@ class _LoginFormState extends State<LoginForm> {
                 // **Reset Password를 항상 띄운다**(아래) — 그것이 유일한
                 // 탈출구다.
                 validator: (value) =>
-                    _passwordMessage(validateNewPassword(value)),
+                    passwordProblemMessage(validateNewPassword(value), l10n),
                 onFieldSubmitted: (_) => _submit(),
                 enabled: !isLoading,
               ),
@@ -287,7 +272,7 @@ class _LoginFormState extends State<LoginForm> {
                     style: TextButton.styleFrom(
                       textStyle: theme.textTheme.bodyMedium,
                     ),
-                    child: const Text('Reset Password?'),
+                    child: Text(l10n.resetPassword),
                   ),
                 ),
               const SizedBox(height: 24),
@@ -300,7 +285,7 @@ class _LoginFormState extends State<LoginForm> {
                         height: 20,
                         width: 20,
                         child: CircularProgressIndicator(strokeWidth: 2))
-                    : Text(_isRegisterMode ? 'Create Account' : 'Login'),
+                    : Text(_isRegisterMode ? l10n.createAccount : l10n.login),
               ),
               const SizedBox(height: 16),
               TextButton(
@@ -313,8 +298,8 @@ class _LoginFormState extends State<LoginForm> {
                         });
                       },
                 child: Text(_isRegisterMode
-                    ? 'Already have an account? Login'
-                    : "Don't have an account? Create one"),
+                    ? l10n.alreadyHaveAccount
+                    : l10n.dontHaveAccount),
               ),
             ],
           ),
@@ -364,7 +349,8 @@ class _EmailVerificationDialogState extends State<_EmailVerificationDialog> {
     if (!mounted) return;
 
     if (_viewModel.checkEmailVerified.result case Error(:final error)) {
-      _say(errorMessageOf(error), isError: true);
+      _say(errorMessageOf(error, AppLocalizations.of(context)),
+          isError: true);
       return;
     }
 
@@ -376,7 +362,7 @@ class _EmailVerificationDialogState extends State<_EmailVerificationDialog> {
       return;
     }
 
-    _say('Email not verified yet. Please check your inbox.', isError: true);
+    _say(AppLocalizations.of(context).emailNotVerifiedYet, isError: true);
   }
 
   Future<void> _resendEmail() async {
@@ -387,11 +373,12 @@ class _EmailVerificationDialogState extends State<_EmailVerificationDialog> {
     if (!mounted) return;
 
     if (_viewModel.sendVerificationEmail.result case Error(:final error)) {
-      _say(errorMessageOf(error), isError: true);
+      _say(errorMessageOf(error, AppLocalizations.of(context)),
+          isError: true);
       return;
     }
 
-    _say('Verification email sent!', isError: false);
+    _say(AppLocalizations.of(context).verificationEmailSent, isError: false);
   }
 
   void _say(String text, {required bool isError}) =>
@@ -400,6 +387,7 @@ class _EmailVerificationDialogState extends State<_EmailVerificationDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
 
     return AlertDialog(
       // 본문이 문단 여럿이라 낮은 창에서 넘친다. 켜 두면 제목·본문만
@@ -410,18 +398,18 @@ class _EmailVerificationDialogState extends State<_EmailVerificationDialog> {
           Icon(Icons.mark_email_unread_outlined,
               color: theme.colorScheme.primary),
           const SizedBox(width: 12),
-          const Text('Verify Your Email'),
+          Text(l10n.verifyYourEmail),
         ],
       ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('We sent a verification email to your inbox.',
+          Text(l10n.verificationSentBody,
               style: theme.textTheme.bodyLarge),
           const SizedBox(height: 16),
           Text(
-            'Please click the verification link in the email, then tap the button below to continue.',
+            l10n.clickLinkThenTap,
             style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.7)),
           ),
@@ -446,7 +434,7 @@ class _EmailVerificationDialogState extends State<_EmailVerificationDialog> {
                       height: 16,
                       width: 16,
                       child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Text('Resend Email'),
+                  : Text(l10n.resendEmail),
             );
           },
         ),
@@ -461,7 +449,7 @@ class _EmailVerificationDialogState extends State<_EmailVerificationDialog> {
                       height: 16,
                       width: 16,
                       child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Text("I've Verified"),
+                  : Text(l10n.iveVerified),
             );
           },
         ),

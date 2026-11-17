@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../domain/models/calendar/calendar_view_mode.dart';
 import '../view_models/calendar_viewmodel.dart';
+import '../../core/localization/generated/app_localizations.dart';
 
 /// 달력 뷰 모드(day/week/month) 전환 버튼.
 ///
@@ -22,11 +23,14 @@ class CalendarModeMenu extends StatelessWidget {
 
   final CalendarViewModel viewModel;
 
-  static const _labels = {
-    CalendarViewMode.day: 'Day',
-    CalendarViewMode.week: 'Week',
-    CalendarViewMode.month: 'Month',
-  };
+  /// 모드 이름. `switch`라서 모드가 추가되면 컴파일이 깨진다 — Map으로
+  /// 두면 `_labels[value]!`가 런타임에 터진다(실제로 `!`가 거기 있었다).
+  static String _label(CalendarViewMode mode, AppLocalizations l10n) =>
+      switch (mode) {
+        CalendarViewMode.day => l10n.viewModeDay,
+        CalendarViewMode.week => l10n.viewModeWeek,
+        CalendarViewMode.month => l10n.viewModeMonth,
+      };
 
   static const _icons = {
     CalendarViewMode.day: Icons.view_day,
@@ -40,10 +44,11 @@ class CalendarModeMenu extends StatelessWidget {
       listenable: viewModel,
       builder: (context, _) {
         final mode = viewModel.mode;
+        final l10n = AppLocalizations.of(context);
 
         return PopupMenuButton<CalendarViewMode>(
           icon: Icon(_icons[mode]),
-          tooltip: 'View mode',
+          tooltip: l10n.viewMode,
           onSelected: viewModel.setViewMode,
           itemBuilder: (context) => CalendarViewMode.values
               .map((value) => PopupMenuItem(
@@ -57,7 +62,7 @@ class CalendarModeMenu extends StatelessWidget {
                               : null,
                         ),
                         const SizedBox(width: 8),
-                        Text(_labels[value]!),
+                        Text(_label(value, l10n)),
                       ],
                     ),
                   ))

@@ -13,6 +13,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/ui/core/ui/pointer_aware_draggable.dart';
 
+import '../../helpers/localized.dart';
+
 const _delay = Duration(milliseconds: 300);
 
 /// 드래그 가능한 카드 하나와, 그것을 받는 영역 하나.
@@ -26,6 +28,9 @@ class _Harness extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
       home: Scaffold(
         body: Column(
           children: [

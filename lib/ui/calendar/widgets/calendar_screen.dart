@@ -3,15 +3,17 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../routing/routes.dart';
-import '../../../utils/dates.dart';
 import '../../core/themes/theme_viewmodel.dart';
-import '../../core/ui/theme_toggle_button.dart';
+import '../../core/localization/locale_viewmodel.dart';
+import '../../core/ui/date_labels.dart';
+import '../../core/ui/app_settings_menu.dart';
 import '../view_models/calendar_viewmodel.dart';
 import 'calendar_add_button.dart';
 import 'calendar_bottom_bar.dart';
 import 'calendar_mode_menu.dart';
 import 'calendar_view.dart';
 import 'unscheduled_button.dart';
+import '../../core/localization/generated/app_localizations.dart';
 
 /// 달력 라우트의 화면. Scaffold 조립만 한다 — 모든 데이터 접근은 이 파일이
 /// 끌어들이는 위젯들로 넘긴다.
@@ -78,18 +80,24 @@ class _CalendarScreenState extends State<CalendarScreen> {
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          tooltip: 'Boards',
+          tooltip: AppLocalizations.of(context).boards,
           onPressed: () => context.goNamed(Routes.boardListName),
         ),
         // 제목만 다시 그린다 — 기준 날짜가 바뀔 때마다 AppBar 전체를 세울
         // 필요는 없다.
         title: ListenableBuilder(
           listenable: viewModel,
-          builder: (context, _) => Text(monthYearLabel(viewModel.anchor)),
+          builder: (context, _) => Text(monthYearLabel(
+            viewModel.anchor,
+            Localizations.localeOf(context).toLanguageTag(),
+          )),
         ),
         actions: [
           CalendarModeMenu(viewModel: viewModel),
-          ThemeToggleButton(viewModel: context.read<ThemeViewModel>()),
+          AppSettingsMenu(
+            themeViewModel: context.read<ThemeViewModel>(),
+            localeViewModel: context.read<LocaleViewModel>(),
+          ),
           const SizedBox(width: 8),
         ],
         bottom: CalendarBottomBar(viewModel: viewModel),

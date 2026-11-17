@@ -5,6 +5,8 @@ import 'breakpoints.dart';
 import 'date_accent.dart';
 import '../../../domain/models/task/task.dart';
 import '../../../domain/models/task/task_status.dart';
+import '../localization/generated/app_localizations.dart';
+import 'status_label.dart';
 
 /// 보드 선택기(다이얼로그, 나중에 다른 선택 UI)가 공통으로 쓰는 읽기 전용
 /// 투영. `BoardOption`(features/board)과 구조적으로 동일하지만 이 피처가
@@ -118,7 +120,7 @@ class _TaskDialogState extends State<TaskDialog> {
     final due = _dueDate;
     if (start != null && due != null && due.isBefore(start)) {
       setState(() {
-        _dateError = 'Due date must not be before the start date';
+        _dateError = AppLocalizations.of(context).dueBeforeStart;
       });
       return;
     }
@@ -146,6 +148,7 @@ class _TaskDialogState extends State<TaskDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
 
     // 제목과 액션은 고정하고 **가운데 내용만** 스크롤한다.
     //
@@ -174,7 +177,7 @@ class _TaskDialogState extends State<TaskDialog> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  widget.task == null ? 'Add Task' : 'Edit Task',
+                  widget.task == null ? l10n.addTask : l10n.editTask,
                   style: theme.textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
@@ -190,9 +193,9 @@ class _TaskDialogState extends State<TaskDialog> {
                       children: [
                         TextField(
                           controller: _titleController,
-                          decoration: const InputDecoration(
-                            labelText: 'Title',
-                            hintText: 'Enter task title',
+                          decoration: InputDecoration(
+                            labelText: l10n.taskTitle,
+                            hintText: l10n.enterTaskTitle,
                           ),
                           autofocus: true,
                           textInputAction: TextInputAction.next,
@@ -200,9 +203,9 @@ class _TaskDialogState extends State<TaskDialog> {
                         const SizedBox(height: 16),
                         TextField(
                           controller: _descriptionController,
-                          decoration: const InputDecoration(
-                            labelText: 'Description',
-                            hintText: 'Enter task description',
+                          decoration: InputDecoration(
+                            labelText: l10n.description,
+                            hintText: l10n.enterTaskDescription,
                           ),
                           maxLines: 10,
                           textInputAction: TextInputAction.newline,
@@ -213,14 +216,14 @@ class _TaskDialogState extends State<TaskDialog> {
                           // 없으면 선택된 항목 텍스트가 고유 너비를 요구해 320px 폭에서
                           // 42px 넘친다. true면 남은 폭에 맞춰 줄어든다.
                           isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Status',
+                          decoration: InputDecoration(
+                            labelText: l10n.status,
                           ),
                           items: TaskStatus.values
                               .map(
                                 (status) => DropdownMenuItem(
                                   value: status,
-                                  child: Text(status.label),
+                                  child: Text(statusLabel(status, l10n)),
                                 ),
                               )
                               .toList(),
@@ -238,8 +241,8 @@ class _TaskDialogState extends State<TaskDialog> {
                             initialValue: _selectedBoardId,
                             // 상태 드롭다운과 같은 320px 오버플로 보정(위 주석 참고).
                             isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Board',
+                            decoration: InputDecoration(
+                              labelText: l10n.board,
                             ),
                             items: widget.boardOptions
                                 .map(
@@ -262,7 +265,7 @@ class _TaskDialogState extends State<TaskDialog> {
                         LayoutBuilder(
                           builder: (context, constraints) {
                             final startField = _DateField(
-                              label: 'Start date',
+                              label: l10n.startDate,
                               value: _startDate,
                               onTap: () => _pickDate(isStart: true),
                               onClear: () => setState(() {
@@ -271,7 +274,7 @@ class _TaskDialogState extends State<TaskDialog> {
                               }),
                             );
                             final dueField = _DateField(
-                              label: 'Due date',
+                              label: l10n.dueDate,
                               value: _dueDate,
                               onTap: () => _pickDate(isStart: false),
                               onClear: () => setState(() {
@@ -318,11 +321,11 @@ class _TaskDialogState extends State<TaskDialog> {
                   children: [
                     TextButton(
                       onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Cancel'),
+                      child: Text(l10n.cancel),
                     ),
                     FilledButton(
                       onPressed: _save,
-                      child: Text(widget.task == null ? 'Add' : 'Save'),
+                      child: Text(widget.task == null ? l10n.add : l10n.save),
                     ),
                   ],
                 ),
@@ -353,6 +356,7 @@ class _DateField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     final date = value;
 
     return InkWell(
@@ -374,13 +378,13 @@ class _DateField extends StatelessWidget {
                 )
               : IconButton(
                   icon: const Icon(Icons.clear, size: 18),
-                  tooltip: 'Clear',
+                  tooltip: l10n.clear,
                   onPressed: onClear,
                 ),
         ),
         child: Text(
           date == null
-              ? 'Not set'
+              ? l10n.notSet
               : '${date.year}-${date.month.toString().padLeft(2, '0')}'
                   '-${date.day.toString().padLeft(2, '0')}',
           style: date == null

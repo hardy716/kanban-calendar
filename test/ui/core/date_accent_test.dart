@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/ui/core/themes/theme.dart';
 import 'package:kanban_board/ui/core/ui/date_accent.dart';
 
+import '../../helpers/localized.dart';
+
 /// 날짜 선택기(범위/단일)가 초록이 아니라 노란 계열 강조색을 쓰는지 실제로
 /// 피커를 열어서 검증한다.
 ///
@@ -33,6 +35,9 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
         theme: theme,
         home: Scaffold(
           body: Builder(

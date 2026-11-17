@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/models/filter/board_filter.dart';
+import '../../core/localization/generated/app_localizations.dart';
 
 /// 달력 상단의 보드 필터 칩 바.
 ///
@@ -71,7 +72,7 @@ class BoardFilterBar extends StatelessWidget {
             ],
             const SizedBox(width: 4),
             Text(
-              '$visibleCount task(s) in view',
+              AppLocalizations.of(context).tasksInView(visibleCount),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
               ),

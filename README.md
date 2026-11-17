@@ -22,7 +22,8 @@
 | 3 | 카드를 누르면 편집 창. 마감일을 넣고 상단 **Date range**로 기간을 좁혀 본다 |
 | 4 | 뒤로 나와 상단 **달력 아이콘** — 월/주/일 전환, 보드 칩으로 필터, 날짜 없는 태스크는 "Unscheduled" |
 | 5 | **창 폭을 좁혀 본다.** 가로 칸반이 접을 수 있는 세로 스택으로 바뀐다 |
-| 6 | **⋮ → Delete account**까지 눌러봐도 된다. 정말 지워지고, 정말 되돌아온다 |
+| 6 | 상단 **⚙ → 한국어로 전환**. 화면 전체가 바뀐다 — 칸 이름("Backlog" → "백로그")과 달력 제목("October 2026" → "2026년 10월")까지 |
+| 7 | **⋮ → Delete account**까지 눌러봐도 된다. 정말 지워지고, 정말 되돌아온다 |
 
 #### 로그인 화면이 나왔다면
 
@@ -42,6 +43,9 @@
 ⋮ 메뉴의 **Change password**도 눌러볼 수 있다. 현재 비밀번호는 아무 값이나
 받지만(데모에 저장된 비밀번호가 없다) 새 비밀번호에는 정책이 걸린다.
 
+로그인 화면에는 AppBar가 없어 언어 버튼이 **오른쪽 위에 따로** 있다(`한`/`EN`).
+설정 메뉴에 넣으면 로그인하기 전에는 닿을 수 없기 때문이다.
+
 #### 무엇을 해도 괜찮다
 
 전부 지워도, 전부 바꿔도 **새로고침하면 처음 상태로 돌아간다.** 데이터가
@@ -55,18 +59,21 @@ Firebase에 붙는 실제 앱은 [hardy-kanban-board.web.app](https://hardy-kanb
 
 | | |
 |---|---|
-| 스택 | Flutter 3.41.8 / Dart 3.11.5 · provider(`ChangeNotifier`) · Firebase(Auth + Firestore) · go_router · freezed |
+| 스택 | Flutter 3.41.8 / Dart 3.11.5 · provider(`ChangeNotifier`) · Firebase(Auth + Firestore) · go_router · freezed · `gen_l10n`(ko/en) |
 | 플랫폼 | Android · iOS · Web · macOS · Windows · Linux |
-| 규모 | `lib/` **99파일 10,381줄** (생성 코드 제외) |
-| 테스트 | **693개** 통과, skip 0 — 그중 **17개가 아키텍처 규칙 자체**를 검사한다 |
+| 규모 | `lib/` **104파일 10,778줄** (생성 코드 제외) |
+| 테스트 | **715개** 통과, skip 0 — 그중 **17개가 아키텍처 규칙 자체**를 검사한다 |
 | 보안 규칙 | Firestore 규칙 테스트 **34개** (에뮬레이터에 실제 요청을 쏜다) |
 | 정적 분석 | `flutter analyze` 경고 0 |
 
 규모 수치 재현:
 
 ```bash
-find lib -name '*.dart' ! -name '*.g.dart' ! -name '*.freezed.dart' ! -name '*.gen.dart' | wc -l
-find lib -name '*.dart' ! -name '*.g.dart' ! -name '*.freezed.dart' ! -name '*.gen.dart' -exec cat {} + | wc -l
+# `gen_l10n`의 산출물도 생성 코드다 — 이름으로는 걸러지지 않아 경로로 뺀다.
+excl=(! -name '*.g.dart' ! -name '*.freezed.dart' ! -name '*.gen.dart'
+      ! -path 'lib/ui/core/localization/generated/*')
+find lib -name '*.dart' "${excl[@]}" | wc -l
+find lib -name '*.dart' "${excl[@]}" -exec cat {} + | wc -l
 ```
 
 ---
@@ -119,6 +126,19 @@ find lib -name '*.dart' ! -name '*.g.dart' ! -name '*.freezed.dart' ! -name '*.g
 
 - **날짜 범위 필터** — 지금 보이는 태스크 수를 함께 표시한다
 - **다크 모드** — 기기별로 영속한다(계정이 아니라 기기에 묶이는 설정이다)
+- **한국어 / 영어** — 앱 안에서 전환하고 기기에 영속한다. 고른 적이 없으면
+  기기 언어를 따른다. 화면에 나가는 문구는 **전부** ARB 두 벌에 있고
+  (`lib/ui/core/localization/arb/`, 각 129키), 코드에 하드코딩된 문구는 0이다.
+  날짜·요일·월 이름과 복수형은 `intl`의 `DateFormat`과 ARB plural이 맡는다 —
+  어순까지 다르기 때문이다(`Friday, October 23, 2026` vs `2026년 10월 23일
+  금요일`). 테스트가 **두 언어 모두에서** 같은 기대를 돌린다: 한쪽만 재면
+  번역 누락이 초록으로 남고 그 언어 사용자만 깨진 화면을 본다
+- **테마와 언어는 AppBar의 설정 메뉴 하나에 함께 있다.** 아이콘을 둘로
+  나누면 달력 AppBar의 제목 슬롯이 168 → 128px로 줄어 월 라벨이 잘린다
+  (`month_label_width_test.dart`가 2020~2060년 × 12개월 × 2언어 = 984개
+  라벨을 실제 폰트로 재서 막는다). 로그인 화면만 예외로 언어 버튼을 따로
+  두는데, 거기엔 AppBar가 없고 — 읽을 수 없는 언어로 뜬 첫 화면에 전환이
+  없으면 그 기능은 필요한 순간에 없는 것이다
 - **이메일 인증 가입 · 비밀번호 재설정 · 비밀번호 변경 · 계정 탈퇴**
 - **자격 정책** — 이메일은 정규식, 비밀번호는 **소문자·숫자·기호 혼합 6자
   이상**. 가입·로그인·비밀번호 변경 **모두**에 건다
@@ -198,7 +218,7 @@ lib/
 ├─ config/                                                              2파일
 │   ├─ dependencies.dart      단일 DI 지점. 구현체를 아는 유일한 파일
 │   └─ assets.dart            번들 자산의 경로 상수
-├─ data/                                                               20파일
+├─ data/                                                               21파일
 │   ├─ services/              상태 없는 SDK 래퍼 + model/ 매퍼
 │   │   └─ local/             번들 JSON을 도메인 모델로 읽는 Service
 │   ├─ repositories/{auth,board,task,settings}/   추상 + 구현
@@ -207,21 +227,24 @@ lib/
 │   ├─ models/{auth,board,calendar,filter,task}/   순수 Dart
 │   └─ use_cases/{board,calendar,task}/            셋뿐이다
 ├─ routing/                   router.dart · routes.dart                 2파일
-├─ ui/                                                                 53파일
+├─ ui/                                                                 58파일
+│   ├─ core/localization/      ARB 두 벌 + 생성물 + 언어 ViewModel
 │   ├─ core/{themes,ui}/       어느 화면이든 쓰는 공유 위젯·테마
 │   ├─ account/{view_models,widgets}/   로그아웃·비번변경·탈퇴
 │   └─ {board_list,calendar,kanban,login}/{view_models,widgets}/
 └─ utils/                     result · command · dates · app_error      5파일
 
 assets/demo/{boards,tasks}.json   데모 빌드의 초기 내용
+l10n.yaml                         ARB → Dart 생성 설정
 ```
 
 - **화면은 넷**(`board_list` · `calendar` · `kanban` · `login`)이고 각자 ViewModel
-  하나를 갖는다. 앱 전체가 공유하는 `ThemeViewModel`만 화면이 아니라
-  `config/dependencies.dart`에서 만든다.
+  하나를 갖는다. 앱 전체가 공유하는 `ThemeViewModel`·`LocaleViewModel`만
+  화면이 아니라 `config/dependencies.dart`에서 만든다 — 둘 다 `lazy: false`다.
+  첫 프레임부터 올바른 테마·언어로 그려야 깜빡임이 없다.
 - **Repository는 넷**(`auth` · `board` · `task` · `settings`). 각각 추상 클래스와
-  구현으로 되어 있고, 소비자가 보는 타입은 추상 쪽뿐이다. 테마 설정만 Firebase가
-  아니라 로컬 저장소를 쓴다 — 계정이 아니라 기기에 묶이는 값이기 때문이다.
+  구현으로 되어 있고, 소비자가 보는 타입은 추상 쪽뿐이다. 테마·언어 설정만
+  Firebase가 아니라 로컬 저장소를 쓴다 — 계정이 아니라 기기에 묶이는 값이다.
 - **UseCase는 셋뿐이다.** "선택"이라 한 레이어를 격식으로 채우지 않았다. 셋
   각각이 제 몫을 적어 두고 있다 — `DeleteBoardWithTasksUseCase`(Repository 둘을
   걸친다), `CalendarRowsUseCase`(계산이 지나치게 복잡하다),

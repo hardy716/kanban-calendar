@@ -11,9 +11,12 @@ import 'package:kanban_board/utils/result.dart';
 
 /// 메모리에 들고 있는 [SettingsRepository]. ViewModel 테스트가 쓴다.
 class InMemorySettingsRepository implements SettingsRepository {
-  InMemorySettingsRepository({bool? darkMode}) : _darkMode = darkMode;
+  InMemorySettingsRepository({bool? darkMode, String? localeCode})
+      : _darkMode = darkMode,
+        _localeCode = localeCode;
 
   bool? _darkMode;
+  String? _localeCode;
 
   /// 쓰기 실패 경로를 타는 테스트가 쓴다.
   Exception? failWith;
@@ -32,9 +35,34 @@ class InMemorySettingsRepository implements SettingsRepository {
     _darkMode = value;
     return const Result.ok(null);
   }
+
+  @override
+  String? get localeCode => _localeCode;
+
+  @override
+  Future<Result<void>> setLocaleCode(String value) async {
+    writes++;
+    final failure = failWith;
+    if (failure != null) return Result.error(failure);
+    _localeCode = value;
+    return const Result.ok(null);
+  }
 }
 
 void main() {
+  test('저장된 적이 없으면 localeCode가 null이다', () {
+    // darkMode와 같은 계약이다 — null은 "고른 적 없음"이고, 그때
+    // LocaleViewModel은 기기 언어를 따른다. 여기서 'en'을 돌려주면
+    // 한국어 기기에서 영어로 뜬다.
+    expect(InMemorySettingsRepository().localeCode, isNull);
+  });
+
+  test('쓴 언어 코드를 그대로 돌려준다', () async {
+    final repository = InMemorySettingsRepository();
+    await repository.setLocaleCode('ko');
+    expect(repository.localeCode, 'ko');
+  });
+
   test('저장된 적이 없으면 darkMode가 null이다', () {
     // 기본값을 Repository가 정하지 않는다는 계약이다. null이 아니라 false를
     // 돌려주면 ThemeViewModel이 "사용자가 라이트를 골랐다"로 읽는다.

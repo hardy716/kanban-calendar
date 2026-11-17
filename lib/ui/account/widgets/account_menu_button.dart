@@ -7,6 +7,7 @@ import '../view_models/delete_account_viewmodel.dart';
 import 'change_password_dialog.dart';
 import '../../core/ui/error_feedback.dart';
 import '../../core/ui/status_banner.dart';
+import '../../core/localization/generated/app_localizations.dart';
 
 /// AppBar의 더보기 메뉴. 지금은 계정 탈퇴 하나만 들어 있다.
 ///
@@ -15,7 +16,7 @@ import '../../core/ui/status_banner.dart';
 /// 더보기 메뉴에 넣으면 최소 두 번의 조작이 필요하고, 그 뒤에 비밀번호
 /// 확인까지 있다.
 ///
-/// `ui/core/ui/`에 사는 이유는 [LogoutButton]과 같다 — 로그인한 뒤의 화면이
+/// `ui/account/`에 사는 이유는 `LogoutButton`과 같다 — 로그인한 뒤의 화면이
 /// 쓰는 위젯이지 어느 한 화면의 것이 아니다.
 class AccountMenuButton extends StatelessWidget {
   const AccountMenuButton({
@@ -29,9 +30,11 @@ class AccountMenuButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+
     return PopupMenuButton<void>(
       icon: const Icon(Icons.more_vert),
-      tooltip: 'More',
+      tooltip: l10n.more,
       itemBuilder: (context) => [
         PopupMenuItem<void>(
           // 메뉴를 닫은 뒤에 연다 — 닫히는 애니메이션과 겹치면 다이얼로그가
@@ -39,10 +42,10 @@ class AccountMenuButton extends StatelessWidget {
           onTap: () => WidgetsBinding.instance.addPostFrameCallback(
             (_) => showChangePasswordDialog(context, changePasswordViewModel),
           ),
-          child: const ListTile(
+          child: ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.password),
-            title: Text('Change password'),
+            leading: const Icon(Icons.password),
+            title: Text(l10n.changePassword),
           ),
         ),
         const PopupMenuDivider(),
@@ -59,7 +62,7 @@ class AccountMenuButton extends StatelessWidget {
               color: Theme.of(context).colorScheme.error,
             ),
             title: Text(
-              'Delete account',
+              l10n.deleteAccount,
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ),
@@ -113,10 +116,11 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
   }
 
   Future<void> _submit() async {
+    final l10n = AppLocalizations.of(context);
     final password = _passwordController.text;
     if (password.isEmpty) {
       setState(() =>
-          _status = (text: 'Please enter your password.', isError: true));
+          _status = (text: l10n.pleaseEnterPasswordDot, isError: true));
       return;
     }
 
@@ -128,7 +132,8 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
     if (!mounted) return;
 
     if (_viewModel.deleteAccount.result case Error(:final error)) {
-      setState(() => _status = (text: errorMessageOf(error), isError: true));
+      setState(
+          () => _status = (text: errorMessageOf(error, l10n), isError: true));
       return;
     }
 
@@ -140,7 +145,7 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
         Navigator.of(context).pop();
       case WrongPassword():
         setState(() =>
-            _status = (text: 'Incorrect password.', isError: true));
+            _status = (text: l10n.incorrectPasswordDot, isError: true));
       case null:
         break; // 실행되지 않은 명령 — 재진입이 막힌 경우다
     }
@@ -149,6 +154,7 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
 
     return AlertDialog(
       // 본문이 문단 여럿에 입력까지 있어 낮은 창에서 넘친다. 켜 두면
@@ -158,7 +164,7 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
         children: [
           Icon(Icons.warning_amber_rounded, color: theme.colorScheme.error),
           const SizedBox(width: 12),
-          const Text('Delete Account'),
+          Text(l10n.deleteAccountTitle),
         ],
       ),
       content: ConstrainedBox(
@@ -168,13 +174,12 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'This permanently deletes your account, all your boards, and '
-              'all your tasks. This cannot be undone.',
+              l10n.deleteAccountWarning,
               style: theme.textTheme.bodyLarge,
             ),
             const SizedBox(height: 16),
             Text(
-              'Enter your password to confirm.',
+              l10n.enterPasswordToConfirm,
               style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.7)),
             ),
@@ -187,7 +192,7 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
                 obscureText: _obscurePassword,
                 enabled: !_viewModel.deleteAccount.running,
                 decoration: InputDecoration(
-                  labelText: 'Password',
+                  labelText: l10n.password,
                   prefixIcon: const Icon(Icons.lock_outlined),
                   suffixIcon: IconButton(
                     icon: Icon(_obscurePassword
@@ -219,7 +224,7 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
               // 있고, 중간에 창을 걷으면 사용자는 어디까지 지워졌는지 알 길이
               // 없다.
               onPressed: isDeleting ? null : () => Navigator.of(context).pop(),
-              child: const Text('Cancel'),
+              child: Text(l10n.cancel),
             );
           },
         ),
@@ -238,7 +243,7 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
                       height: 16,
                       width: 16,
                       child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Text('Delete'),
+                  : Text(l10n.delete),
             );
           },
         ),

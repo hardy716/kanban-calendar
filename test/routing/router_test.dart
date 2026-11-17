@@ -29,6 +29,8 @@ import 'package:kanban_board/ui/calendar/widgets/calendar_screen.dart';
 import 'package:kanban_board/ui/core/themes/theme_viewmodel.dart';
 import 'package:kanban_board/ui/login/widgets/login_screen.dart';
 
+import '../helpers/localized.dart';
+
 import '../data/repositories/auth_repository_test.dart' show FakeAuthRepository;
 import '../data/repositories/board_repository_test.dart'
     show InMemoryBoardRepository;
@@ -86,8 +88,13 @@ Future<GoRouter> _mount(WidgetTester tester, AuthRepository auth) async {
         Provider.value(value: const VisibleTasksUseCase()),
         Provider.value(value: const CalendarRowsUseCase()),
         ChangeNotifierProvider(create: (_) => _themeViewModel()),
+        ChangeNotifierProvider(create: (_) => localeViewModelForTest()),
       ],
-      child: MaterialApp.router(routerConfig: goRouter),
+      child: MaterialApp.router(
+        localizationsDelegates: appLocalizationsDelegatesForTest,
+        supportedLocales: supportedLocalesForTest,
+        locale: testLocale,
+        routerConfig: goRouter),
     ),
   );
   await tester.pumpAndSettle();

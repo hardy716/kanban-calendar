@@ -4,7 +4,8 @@ import 'package:provider/provider.dart';
 
 import '../../../routing/routes.dart';
 import '../../core/themes/theme_viewmodel.dart';
-import '../../core/ui/theme_toggle_button.dart';
+import '../../core/localization/locale_viewmodel.dart';
+import '../../core/ui/app_settings_menu.dart';
 import '../view_models/kanban_viewmodel.dart';
 import 'filter_bar_slot.dart';
 import 'kanban_board_view.dart';
@@ -64,7 +65,10 @@ class _KanbanScreenState extends State<KanbanScreen> {
             builder: (context, _) => Text(widget.viewModel.boardName),
           ),
           actions: [
-            ThemeToggleButton(viewModel: context.read<ThemeViewModel>()),
+            AppSettingsMenu(
+              themeViewModel: context.read<ThemeViewModel>(),
+              localeViewModel: context.read<LocaleViewModel>(),
+            ),
             const SizedBox(width: 8),
           ],
           bottom: FilterBarSlot(viewModel: widget.viewModel),

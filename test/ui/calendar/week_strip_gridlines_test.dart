@@ -6,6 +6,8 @@ import 'package:kanban_board/ui/calendar/widgets/month_grid.dart';
 import 'package:kanban_board/ui/calendar/widgets/week_strip.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 
+import '../../helpers/localized.dart';
+
 /// T2: 칸 경계 그리드 선. [WeekStripGridPainter]가 각 [WeekStrip] 인스턴스마다
 /// 정확히 하나씩 깔리는지(month는 6개, week는 1개), 그리고 그 색이
 /// `Theme.of(context).dividerColor`에서 오는지(밝기별로 달라지는지)를 검증한다.
@@ -32,6 +34,9 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
           home: Scaffold(
             body: SizedBox(
               width: 390,
@@ -57,6 +62,9 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
           home: Scaffold(
             body: SizedBox(
               width: 390,
@@ -98,6 +106,9 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
           theme: ThemeData(brightness: brightness),
           home: Scaffold(
             body: SizedBox(

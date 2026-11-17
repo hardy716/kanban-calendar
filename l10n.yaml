@@ -1,0 +1,8 @@
+# 생성물을 lib/ 안에 둔다. 합성 패키지(flutter_gen)는 Flutter가 걷어내는
+# 중이고, 생성 파일이 저장소에 보이면 리뷰에서 무엇이 바뀌었는지 읽힌다.
+arb-dir: lib/ui/core/localization/arb
+template-arb-file: app_en.arb
+output-dir: lib/ui/core/localization/generated
+output-localization-file: app_localizations.dart
+output-class: AppLocalizations
+nullable-getter: false

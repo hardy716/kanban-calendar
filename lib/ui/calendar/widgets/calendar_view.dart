@@ -10,6 +10,7 @@ import '../view_models/calendar_viewmodel.dart';
 import 'day_agenda.dart';
 import 'month_grid.dart';
 import 'week_strip.dart';
+import '../../core/localization/generated/app_localizations.dart';
 
 /// 달력 본문. 로딩/오류/데이터 분기를 스스로 끝내고 세 모드(월/주/일) 중
 /// 하나를 그린다 — 호출부(화면)가 상태를 다시 풀어낼 필요가 없게 한다.
@@ -31,6 +32,8 @@ class CalendarView extends StatelessWidget {
     // 메신저를 await 전에 잡는다 — 다이얼로그가 닫히면서 이 context가 죽을
     // 수 있다. ScaffoldMessengerState는 State라 살아남는다.
     final messenger = ScaffoldMessenger.of(context);
+    // 문구도 함께 미리 뽑는다 — 같은 이유다.
+    final l10n = AppLocalizations.of(context);
 
     final updated = await showDialog<Task>(
       context: context,
@@ -48,7 +51,7 @@ class CalendarView extends StatelessWidget {
     await viewModel.updateTask.execute(updated);
 
     if (viewModel.updateTask.result case Error(:final error)) {
-      showAppErrorOn(messenger, error);
+      showAppErrorOn(messenger, error, l10n);
     }
   }
 
@@ -65,8 +68,8 @@ class CalendarView extends StatelessWidget {
 
         if (viewModel.load.error) {
           return ErrorIndicator(
-            title: 'Error loading calendar',
-            label: 'Retry',
+            title: AppLocalizations.of(context).errorLoadingCalendar,
+            label: AppLocalizations.of(context).retry,
             onPressed: viewModel.load.execute,
           );
         }

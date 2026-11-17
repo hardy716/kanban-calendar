@@ -2,11 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/ui/core/ui/error_indicator.dart';
 
+import '../../helpers/localized.dart';
+
 void main() {
   group('ErrorIndicator', () {
     testWidgets('무엇이 실패했는지와 재시도 문구를 보여준다', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
           home: Scaffold(
             body: ErrorIndicator(
               title: 'Failed to load tasks',
@@ -27,6 +32,9 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
           home: Scaffold(
             body: ErrorIndicator(
               title: 'Failed to load tasks',
@@ -55,7 +63,10 @@ void main() {
       await tester.pumpWidget(
         MediaQuery(
           data: const MediaQueryData(size: Size(360, 640)),
-          child: const MaterialApp(
+          child: MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
             home: Scaffold(
               body: ErrorIndicator(
                 title: 'Something went wrong while loading your board',

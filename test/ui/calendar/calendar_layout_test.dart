@@ -6,6 +6,8 @@ import 'package:kanban_board/ui/calendar/widgets/month_grid.dart';
 import 'package:kanban_board/ui/calendar/widgets/week_strip.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 
+import '../../helpers/localized.dart';
+
 /// T1(F1)에서 지운, 두 호출부 모두에서 실측상 아무 효과가 없던 높이 지정용
 /// 매개변수·상수는 [Expanded] 안이라 레이아웃이 높이를 결정하고 그 값은
 /// 무시됐다. 이 테스트는 그 삭제가 안전했다는 증거가 아니라(증거는 이미
@@ -31,6 +33,9 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
           home: Scaffold(
             body: SizedBox(
               width: 390,
@@ -69,6 +74,9 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
           home: Scaffold(
             body: SizedBox(
               width: 390,

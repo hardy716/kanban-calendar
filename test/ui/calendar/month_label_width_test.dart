@@ -13,11 +13,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/ui/core/themes/theme.dart';
-import 'package:kanban_board/utils/dates.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:kanban_board/ui/core/localization/generated/app_localizations.dart';
+import 'package:kanban_board/ui/core/ui/date_labels.dart';
 
 void main() {
   // AppBar title 슬롯 = NavigationToolbar가 title에 내주는 가로 폭.
-  // 192 = leading(56) + CalendarModeMenu(48) + ThemeToggleButton(48) +
+  // 192 = leading(56) + CalendarModeMenu(48) + AppSettingsMenu(48) +
   // trailing SizedBox(8) + NavigationToolbar 기본 middleSpacing(2*16) —
   // test/app/calendar_navigation_test.dart:146-152에서 같은 상수를 고정해
   // 두었다. 360.0을 미리 계산해서 168로 적지 않고 식으로 남긴다 — 어느 쪽
@@ -73,23 +75,46 @@ void main() {
     expect(real, closeTo(129.931640625, 0.01));
   });
 
-  test('360 슬롯에 2020~2060년 x 12개월 라벨이 전부 들어간다', () {
-    final overflows = <String>[];
+  // **두 언어 모두** 본다. 이 보증은 한때 영문 라벨만 다뤘다 — 월 이름이
+  // 영문 상수 배열이었고 다른 언어가 없었다. 이제 라벨은 로케일마다
+  // 다르고(`2026년 10월`), 한쪽만 재면 다른 쪽에서 조용히 잘린다.
+  //
+  // `testWidgets`인 이유는 로케일별 날짜 심볼이 `GlobalMaterialLocalizations`
+  // 의 delegate가 올려 주는 것이기 때문이다 — 등록 없이 `DateFormat('ko')`를
+  // 부르면 던진다. 측정 자체는 여전히 `TextPainter`로 한다(위젯을 세워
+  // 재면 AppBar의 다른 제약이 섞인다).
+  for (final locale in ['en', 'ko']) {
+    testWidgets('$locale: 360 슬롯에 2020~2060년 x 12개월 라벨이 전부 들어간다',
+        (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        locale: Locale(locale),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: const SizedBox(),
+      ));
 
-    for (var year = 2020; year <= 2060; year++) {
-      for (var month = 1; month <= 12; month++) {
-        final label = monthYearLabel(DateTime(year, month, 1));
-        final width = measure(label);
-        if (width > maxLabelWidth) {
-          overflows.add('$label: $width');
+      final overflows = <String>[];
+
+      for (var year = 2020; year <= 2060; year++) {
+        for (var month = 1; month <= 12; month++) {
+          final label = monthYearLabel(DateTime(year, month, 1), locale);
+          final width = measure(label);
+          if (width > maxLabelWidth) {
+            overflows.add('$label: $width');
+          }
         }
       }
-    }
 
-    expect(
-      overflows,
-      isEmpty,
-      reason: '360 슬롯($maxLabelWidth)을 넘는 라벨: $overflows',
-    );
-  });
+      expect(
+        overflows,
+        isEmpty,
+        reason: '$locale에서 360 슬롯($maxLabelWidth)을 넘는 라벨: $overflows',
+      );
+    });
+  }
 }

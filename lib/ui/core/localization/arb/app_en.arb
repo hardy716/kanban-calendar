@@ -1,0 +1,205 @@
+{
+  "@@locale": "en",
+  "appTitle": "Kanban Board",
+  "cancel": "Cancel",
+  "save": "Save",
+  "create": "Create",
+  "delete": "Delete",
+  "edit": "Edit",
+  "add": "Add",
+  "change": "Change",
+  "clear": "Clear",
+  "retry": "Retry",
+  "undo": "Undo",
+  "today": "Today",
+  "notSet": "Not set",
+  "noTasks": "No tasks",
+  "myBoards": "My Boards",
+  "calendar": "Calendar",
+  "boards": "Boards",
+  "newBoard": "New Board",
+  "boardName": "Board Name",
+  "enterBoardName": "Enter board name",
+  "editBoard": "Edit Board",
+  "color": "Color",
+  "deleteBoard": "Delete Board",
+  "deleteBoardConfirm": "Are you sure you want to delete \"{name}\"?",
+  "@deleteBoardConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteBoardTaskLine": "{count, plural, =0{} =1{1 task will also be deleted.} other{{count} tasks will also be deleted.}}",
+  "@deleteBoardTaskLine": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "allTasksAlsoDeleted": "All tasks in this board will also be deleted.",
+  "errorLoadingBoards": "Error loading boards",
+  "noBoardsYet": "No boards yet",
+  "createFirstBoard": "Create your first board to get started",
+  "createdAgo": "Created {time}",
+  "@createdAgo": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "addTask": "Add Task",
+  "editTask": "Edit Task",
+  "errorLoadingTasks": "Error loading tasks",
+  "dropHere": "Drop here",
+  "dropHereToDelete": "Drop here to delete",
+  "noTasksInRange": "No tasks in the selected date range",
+  "clearFilter": "Clear filter",
+  "taskDeleted": "Task deleted",
+  "dateRange": "Date range",
+  "taskCount": "{count, plural, =1{1 task} other{{count} tasks}}",
+  "@taskCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "errorLoadingCalendar": "Error loading calendar",
+  "tasksInView": "{count, plural, =1{1 task in view} other{{count} tasks in view}}",
+  "@tasksInView": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "viewModeDay": "Day",
+  "viewModeWeek": "Week",
+  "viewModeMonth": "Month",
+  "viewMode": "View mode",
+  "unscheduledCount": "Unscheduled ({count})",
+  "@unscheduledCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "moreCount": "+{count} more",
+  "@moreCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "taskTitle": "Title",
+  "enterTaskTitle": "Enter task title",
+  "description": "Description",
+  "enterTaskDescription": "Enter task description",
+  "status": "Status",
+  "board": "Board",
+  "startDate": "Start date",
+  "dueDate": "Due date",
+  "dueBeforeStart": "Due date must not be before the start date",
+  "more": "More",
+  "logout": "Logout",
+  "changePassword": "Change password",
+  "changePasswordTitle": "Change Password",
+  "deleteAccount": "Delete account",
+  "deleteAccountTitle": "Delete Account",
+  "deleteAccountWarning": "This permanently deletes your account, all your boards, and all your tasks. This cannot be undone.",
+  "enterPasswordToConfirm": "Enter your password to confirm.",
+  "password": "Password",
+  "pleaseEnterPasswordDot": "Please enter your password.",
+  "incorrectPasswordDot": "Incorrect password.",
+  "currentPassword": "Current password",
+  "newPassword": "New password",
+  "confirmNewPassword": "Confirm new password",
+  "pleaseEnterCurrentPassword": "Please enter your current password",
+  "passwordsDoNotMatch": "Passwords do not match",
+  "passwordChanged": "Password changed.",
+  "currentPasswordIncorrect": "Current password is incorrect.",
+  "serverRejectedPassword": "The server rejected that password. Try a different one.",
+  "pleaseEnterNewPassword": "Please enter a new password",
+  "useAtLeastChars": "Use at least {count} characters",
+  "@useAtLeastChars": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "includeLowercase": "Include at least one lowercase letter",
+  "includeNumber": "Include at least one number",
+  "includeSymbol": "Include at least one symbol (e.g. ! @ #)",
+  "email": "Email",
+  "enterYourEmail": "Enter your email",
+  "enterYourPassword": "Enter your password",
+  "pleaseEnterEmail": "Please enter your email",
+  "pleaseEnterValidEmail": "Please enter a valid email",
+  "pleaseEnterPassword": "Please enter your password",
+  "invalidEmailOrPassword": "Invalid email or password",
+  "emailAlreadyRegistered": "This email is already registered",
+  "invalidEmailFormat": "Invalid email format",
+  "passwordTooWeak": "Password is too weak",
+  "passwordResetSent": "Password reset email sent.",
+  "resetPassword": "Reset Password?",
+  "login": "Login",
+  "createAccount": "Create Account",
+  "alreadyHaveAccount": "Already have an account? Login",
+  "dontHaveAccount": "Don't have an account? Create one",
+  "verifyYourEmail": "Verify Your Email",
+  "verificationSentBody": "We sent a verification email to your inbox.",
+  "clickLinkThenTap": "Please click the verification link in the email, then tap the button below to continue.",
+  "resendEmail": "Resend Email",
+  "iveVerified": "I've Verified",
+  "emailNotVerifiedYet": "Email not verified yet. Please check your inbox.",
+  "verificationEmailSent": "Verification email sent!",
+  "errorPermissionDenied": "You do not have permission to do that.",
+  "errorUnauthenticated": "Your session has expired. Please sign in again.",
+  "errorEmailNotVerified": "Please verify your email first. Check your inbox.",
+  "errorNetworkUnavailable": "Cannot reach the network. Check your connection.",
+  "errorNotFound": "That item no longer exists.",
+  "errorTooManyRequests": "Too many attempts. Please wait a moment and try again.",
+  "errorUnexpected": "Something went wrong.",
+  "lightMode": "Light mode",
+  "darkMode": "Dark mode",
+  "switchToKorean": "한국어로 전환",
+  "switchToEnglish": "Switch to English",
+  "statusBacklog": "Backlog",
+  "@statusBacklog": {
+    "description": "TaskStatus.backlog의 칸 제목"
+  },
+  "statusReady": "Ready",
+  "statusInProgress": "In Progress",
+  "statusInReview": "In Review",
+  "statusDone": "Done",
+  "statusFix": "Fix",
+  "dayCount": "{count, plural, =1{1 day} other{{count} days}}",
+  "@dayCount": {
+    "description": "날짜 범위 라벨의 일수. 양 끝을 포함한다",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "previousDay": "Previous day",
+  "previousWeek": "Previous week",
+  "previousMonth": "Previous month",
+  "nextDay": "Next day",
+  "nextWeek": "Next week",
+  "nextMonth": "Next month",
+  "@previousDay": {
+    "description": "달력 이전 버튼의 툴팁. 단위를 치환하지 않고 모드별로 따로 적는다 — 한국어는 '이전 일'이 아니라 '이전 날'이고, 어순·조사가 자리표시자로는 표현되지 않는다"
+  },
+  "settings": "Settings",
+  "@settings": {
+    "description": "AppBar 설정 메뉴 버튼의 툴팁"
+  }
+}

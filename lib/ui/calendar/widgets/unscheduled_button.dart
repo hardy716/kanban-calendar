@@ -5,6 +5,7 @@ import '../../core/ui/error_feedback.dart';
 import '../../../utils/result.dart';
 import '../../core/ui/task_dialog.dart';
 import '../view_models/calendar_viewmodel.dart';
+import '../../core/localization/generated/app_localizations.dart';
 
 /// 날짜가 하나도 없어 그리드/주/일 어디에도 그릴 수 없는 태스크를 모아
 /// 보여주는 버튼. 0개면 그리지 않는다 — 평소 화면에서 빈 칩을 늘 보여줄
@@ -35,7 +36,7 @@ class UnscheduledButton extends StatelessWidget {
             child: OutlinedButton.icon(
               onPressed: () => _showUnscheduledSheet(context),
               icon: const Icon(Icons.inbox_outlined, size: 18),
-              label: Text('Unscheduled ($count)'),
+              label: Text(AppLocalizations.of(context).unscheduledCount(count)),
             ),
           ),
         );
@@ -64,6 +65,7 @@ class _UnscheduledSheet extends StatelessWidget {
     // 메신저를 await 전에 잡는다 — 다이얼로그가 닫히면서 이 context가 죽을
     // 수 있다. ScaffoldMessengerState는 State라 살아남는다.
     final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context);
 
     final updated = await showDialog<Task>(
       context: context,
@@ -79,7 +81,7 @@ class _UnscheduledSheet extends StatelessWidget {
     await viewModel.updateTask.execute(updated);
 
     if (viewModel.updateTask.result case Error(:final error)) {
-      showAppErrorOn(messenger, error);
+      showAppErrorOn(messenger, error, l10n);
     }
   }
 

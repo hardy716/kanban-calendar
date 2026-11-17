@@ -1,20 +1,22 @@
 import 'package:flutter/material.dart';
 
+import '../../../domain/models/auth/credential_policy.dart';
 import '../../../utils/app_error.dart';
+import '../localization/generated/app_localizations.dart';
 
 /// 원인별 사용자 문구. 특정된 원인은 구체적으로, 미상은 일반 문구로.
 ///
-/// 앱의 다른 UI 문구가 모두 영어라 여기도 영어로 맞춘다.
-String errorMessage(AppError error) => switch (error) {
-      PermissionDenied() => 'You do not have permission to do that.',
-      Unauthenticated() => 'Your session has expired. Please sign in again.',
-      EmailNotVerified() =>
-        'Please verify your email first. Check your inbox.',
-      NetworkUnavailable() => 'Cannot reach the network. Check your connection.',
-      NotFound() => 'That item no longer exists.',
-      TooManyRequests() =>
-        'Too many attempts. Please wait a moment and try again.',
-      Unexpected() => 'Something went wrong.',
+/// 문구가 [AppLocalizations]에서 오므로 **로케일을 받아야 한다.** 원인은
+/// 도메인이 정하고 말은 UI가 고른다는 규칙은 그대로다 — 바뀐 것은 그 말이
+/// 이제 ARB에 있다는 것뿐이다.
+String errorMessage(AppError error, AppLocalizations l10n) => switch (error) {
+      PermissionDenied() => l10n.errorPermissionDenied,
+      Unauthenticated() => l10n.errorUnauthenticated,
+      EmailNotVerified() => l10n.errorEmailNotVerified,
+      NetworkUnavailable() => l10n.errorNetworkUnavailable,
+      NotFound() => l10n.errorNotFound,
+      TooManyRequests() => l10n.errorTooManyRequests,
+      Unexpected() => l10n.errorUnexpected,
     };
 
 /// `Result`의 오류를 문구로 바꾼다. 화면이 직접 쓰는 입구다.
@@ -22,28 +24,50 @@ String errorMessage(AppError error) => switch (error) {
 /// `Exception`을 받는 이유는 `Result.error`의 채널 타입이 그것이기 때문이다.
 /// 분류는 이미 Repository가 끝냈고 여기 오는 값은 [AppError]지만, 타입이
 /// 그것을 강제하지는 못하므로 [toAppError]를 한 번 통과시킨다.
+String errorMessageOf(Exception error, AppLocalizations l10n) =>
+    errorMessage(toAppError(error, StackTrace.current), l10n);
+
+/// 새 비밀번호가 어긴 정책을 문구로 바꾼다.
 ///
-/// 예전에는 이 변환을 **화면마다** 했다 — `errorMessage(toAppError(e,
-/// StackTrace.empty))`가 열여섯 군데 흩어져 있었고, 전부 스택을 버리고
-/// 있었다. 지금은 화면이 분류를 모른다.
-String errorMessageOf(Exception error) =>
-    errorMessage(toAppError(error, StackTrace.current));
+/// **한 벌만 둔다.** 로그인 폼과 비밀번호 변경창이 각자 같은 매핑을 들고
+/// 있었고, `missingLetter`를 `missingLowercase`로 바꿀 때 두 곳을 따로
+/// 고쳐야 했다 — 한쪽을 잊으면 같은 정책이 화면마다 다르게 말한다.
+String? passwordProblemMessage(PasswordProblem? problem, AppLocalizations l10n) =>
+    switch (problem) {
+      null => null,
+      PasswordProblem.empty => l10n.pleaseEnterPassword,
+      PasswordProblem.tooShort => l10n.useAtLeastChars(minPasswordLength),
+      PasswordProblem.missingLowercase => l10n.includeLowercase,
+      PasswordProblem.missingDigit => l10n.includeNumber,
+      PasswordProblem.missingSymbol => l10n.includeSymbol,
+    };
+
+/// 이메일 형식 문제를 문구로 바꾼다.
+String? emailProblemMessage(EmailProblem? problem, AppLocalizations l10n) =>
+    switch (problem) {
+      null => null,
+      EmailProblem.empty => l10n.pleaseEnterEmail,
+      EmailProblem.malformed => l10n.pleaseEnterValidEmail,
+    };
 
 /// 실패를 사용자에게 알린다.
 ///
 /// 여기서는 로그를 남기지 않는다. 원본 예외와 연산 이름은 Repository의 catch
-/// 블록이 이미 남겼다 — 여기서 또 남기면 같은 실패가 두 번 찍히고, 연산
-/// 이름이라는 더 쓸모 있는 맥락도 없다.
-void showAppError(BuildContext context, Exception error) =>
-    showAppErrorOn(ScaffoldMessenger.of(context), error);
+/// 블록이 이미 남겼다.
+void showAppError(BuildContext context, Exception error) => showAppErrorOn(
+      ScaffoldMessenger.of(context),
+      error,
+      AppLocalizations.of(context),
+    );
 
 /// `BuildContext`가 await를 건너 살아남지 못하는 자리에서 쓴다.
 ///
-/// 다이얼로그를 먼저 닫고 비동기 작업을 하는 경우가 그렇다 — 작업이 끝났을 때
-/// 그 context는 이미 죽어 있다. `ScaffoldMessengerState`는 State 객체라
-/// await를 건너 살아남으므로, 닫기 전에 잡아 두면 mounted 검사가 필요 없다.
-void showAppErrorOn(ScaffoldMessengerState messenger, Exception error) {
-  messenger.showSnackBar(
-    SnackBar(content: Text(errorMessageOf(error))),
-  );
+/// 다이얼로그를 먼저 닫고 비동기 작업을 하는 경우가 그렇다. 문구도 미리
+/// 뽑아 두어야 한다 — `AppLocalizations.of(context)`는 context를 필요로 한다.
+void showAppErrorOn(
+  ScaffoldMessengerState messenger,
+  Exception error,
+  AppLocalizations l10n,
+) {
+  messenger.showSnackBar(SnackBar(content: Text(errorMessageOf(error, l10n))));
 }

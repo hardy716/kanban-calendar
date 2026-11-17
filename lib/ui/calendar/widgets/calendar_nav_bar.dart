@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../domain/models/calendar/calendar_view_mode.dart';
 import '../view_models/calendar_viewmodel.dart';
+import '../../core/localization/generated/app_localizations.dart';
 
 /// 달력의 기준 날짜를 옮기는 세 버튼(이전/다음/오늘).
 ///
@@ -26,10 +27,14 @@ class CalendarNavBar extends StatelessWidget {
     return ListenableBuilder(
       listenable: viewModel,
       builder: (context, _) {
-        final unit = switch (viewModel.mode) {
-          CalendarViewMode.day => 'day',
-          CalendarViewMode.week => 'week',
-          CalendarViewMode.month => 'month',
+        final l10n = AppLocalizations.of(context);
+
+        // 단위를 자리표시자로 끼워 넣지 않고 모드별 문구를 통째로 고른다 —
+        // `previousDay`의 ARB 설명 참고('이전 일'이 아니라 '이전 날'이다).
+        final (previous, next) = switch (viewModel.mode) {
+          CalendarViewMode.day => (l10n.previousDay, l10n.nextDay),
+          CalendarViewMode.week => (l10n.previousWeek, l10n.nextWeek),
+          CalendarViewMode.month => (l10n.previousMonth, l10n.nextMonth),
         };
 
         return Row(
@@ -37,17 +42,17 @@ class CalendarNavBar extends StatelessWidget {
           children: [
             IconButton(
               icon: const Icon(Icons.chevron_left),
-              tooltip: 'Previous $unit',
+              tooltip: previous,
               onPressed: viewModel.previous,
             ),
             IconButton(
               icon: const Icon(Icons.chevron_right),
-              tooltip: 'Next $unit',
+              tooltip: next,
               onPressed: viewModel.next,
             ),
             IconButton(
               icon: const Icon(Icons.today),
-              tooltip: 'Today',
+              tooltip: l10n.today,
               onPressed: viewModel.goToToday,
             ),
           ],

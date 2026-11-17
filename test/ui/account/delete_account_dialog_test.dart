@@ -12,6 +12,8 @@ import 'package:kanban_board/ui/account/widgets/account_menu_button.dart';
 import 'package:kanban_board/ui/account/view_models/change_password_viewmodel.dart';
 import 'package:kanban_board/ui/account/view_models/delete_account_viewmodel.dart';
 
+import '../../helpers/localized.dart';
+
 import '../../data/repositories/auth_repository_test.dart'
     show FakeAuthRepository;
 import '../../data/repositories/board_repository_test.dart'
@@ -54,6 +56,9 @@ Future<_Harness> _openViaMenu(WidgetTester tester) async {
 
   await tester.pumpWidget(
     MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
       home: Scaffold(
         appBar: AppBar(
           actions: [

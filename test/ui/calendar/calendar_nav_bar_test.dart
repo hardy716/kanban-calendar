@@ -6,6 +6,8 @@ import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/ui/calendar/view_models/calendar_viewmodel.dart';
 import 'package:kanban_board/ui/calendar/widgets/calendar_nav_bar.dart';
 
+import '../../helpers/localized.dart';
+
 import '../../data/repositories/board_repository_test.dart'
     show InMemoryBoardRepository;
 import '../../data/repositories/task_repository_test.dart'
@@ -39,6 +41,9 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
         home: Scaffold(body: CalendarNavBar(viewModel: viewModel)),
       ),
     );

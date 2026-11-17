@@ -59,4 +59,11 @@ class SharedPreferencesService {
   /// 예외가 아니라 반환값으로 온다.
   Future<bool> setBool(String key, bool value) async =>
       await _prefs?.setBool(key, value) ?? false;
+
+  String? getString(String key) => _prefs?.getString(key);
+
+  /// 쓰지 못하면 **false**를 돌려준다 — 던지지 않는다. 저장소를 열지 못한
+  /// 상태([unavailable])에서도 같은 값이 나오므로 호출부가 분기하지 않는다.
+  Future<bool> setString(String key, String value) async =>
+      await _prefs?.setString(key, value) ?? false;
 }

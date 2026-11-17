@@ -18,6 +18,8 @@ import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/ui/kanban/view_models/kanban_viewmodel.dart';
 import 'package:kanban_board/ui/kanban/widgets/kanban_board_view.dart';
 
+import '../../helpers/localized.dart';
+
 import '../../data/repositories/board_repository_test.dart'
     show InMemoryBoardRepository;
 import '../../data/repositories/task_repository_test.dart'
@@ -75,7 +77,10 @@ void main() {
     await viewModel.load.execute();
 
     await tester.pumpWidget(
-      MaterialApp(home: Scaffold(body: KanbanBoardView(viewModel: viewModel))),
+      MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,home: Scaffold(body: KanbanBoardView(viewModel: viewModel))),
     );
     await tester.pumpAndSettle();
   }

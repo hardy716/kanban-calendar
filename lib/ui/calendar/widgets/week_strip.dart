@@ -4,8 +4,10 @@ import '../../../domain/models/calendar/bar_layout.dart';
 import '../../../domain/use_cases/calendar/calendar_rows_use_case.dart';
 import '../../../domain/models/task/task.dart';
 import '../../../utils/dates.dart';
+import '../../core/ui/date_labels.dart';
 import '../../core/themes/board_color.dart';
 import 'task_bar.dart';
+import '../../core/localization/generated/app_localizations.dart';
 
 /// 달력의 한 줄(7일)을 그리는 유일한 렌더러.
 ///
@@ -106,7 +108,10 @@ class WeekStrip extends StatelessWidget {
                       Expanded(
                         child: Center(
                           child: Text(
-                            weekdayAbbrev(d.weekday),
+                            weekdayAbbrev(
+                              d.weekday,
+                              Localizations.localeOf(context).toLanguageTag(),
+                            ),
                             style: theme.textTheme.labelSmall,
                           ),
                         ),
@@ -209,7 +214,7 @@ class WeekStrip extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onMoreTap == null ? null : () => onMoreTap!(day),
         child: Text(
-          '+$hiddenCount more',
+          AppLocalizations.of(context).moreCount(hiddenCount),
           style: theme.textTheme.bodySmall?.copyWith(
             fontSize: 10,
             color: theme.colorScheme.primary,

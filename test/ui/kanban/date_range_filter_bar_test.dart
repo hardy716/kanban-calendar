@@ -5,6 +5,8 @@ import 'package:kanban_board/ui/core/themes/theme.dart';
 import 'package:kanban_board/ui/core/ui/breakpoints.dart';
 import 'package:kanban_board/ui/kanban/widgets/date_range_filter_bar.dart';
 
+import '../../helpers/localized.dart';
+
 /// 매뉴얼 QA 체크리스트(docs/superpowers/plans/2026-10-09-task-date-filter.md
 /// Task 9)의 "360px~1440px로 창을 드래그하며 RenderFlex overflow를 확인한다"
 /// 단계를 자동화한다. 오버플로는 레이아웃 중 FlutterError로 보고되므로,
@@ -29,6 +31,9 @@ void main() {
     ValueChanged<DateRangeFilter>? onChanged,
   }) {
     return MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
       theme: theme,
       home: Scaffold(
         appBar: AppBar(
@@ -79,8 +84,8 @@ void main() {
             await tester.pump();
 
             expect(tester.takeException(), isNull);
-            expect(find.text('10/12 - 10/15 (4days)'), findsOneWidget);
-            expect(find.text('3 task(s)'), findsOneWidget);
+            expect(find.text('10/12 - 10/15 (4 days)'), findsOneWidget);
+            expect(find.text('3 tasks'), findsOneWidget);
           },
         );
       }

@@ -19,6 +19,8 @@ import 'package:kanban_board/ui/calendar/widgets/task_bar.dart';
 import 'package:kanban_board/ui/calendar/widgets/week_strip.dart';
 import 'package:kanban_board/ui/core/ui/task_dialog.dart';
 
+import '../../helpers/localized.dart';
+
 import '../../data/repositories/board_repository_test.dart'
     show InMemoryBoardRepository;
 import '../../data/repositories/task_repository_test.dart'
@@ -95,6 +97,9 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
         home: Scaffold(
           body: SizedBox(
             width: 800,
@@ -174,7 +179,7 @@ void main() {
       // 보드 이름은 ViewModel의 boardNameOf에서 온다 — 옛
       // `boardNameProvider`의 자리다.
       expect(find.text('Sprint Board'), findsOneWidget);
-      expect(find.text(TaskStatus.inProgress.label), findsOneWidget);
+      expect(find.text('In Progress'), findsOneWidget);
       expect(find.text('오늘 할 일'), findsOneWidget);
       expect(find.text('설명입니다'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -439,7 +444,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byType(DropdownButtonFormField<TaskStatus>));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(TaskStatus.done.label).last);
+      await tester.tap(find.text('Done').last);
       await tester.pumpAndSettle();
 
       final saveButton = find.widgetWithText(FilledButton, 'Save');

@@ -17,6 +17,8 @@ import 'package:kanban_board/ui/calendar/view_models/calendar_viewmodel.dart';
 import 'package:kanban_board/ui/calendar/widgets/calendar_screen.dart';
 import 'package:kanban_board/ui/core/themes/theme_viewmodel.dart';
 
+import '../helpers/localized.dart';
+
 import '../data/repositories/auth_repository_test.dart'
     show FakeAuthRepository;
 import '../data/repositories/board_repository_test.dart'
@@ -133,10 +135,14 @@ GoRouter _stubRouter() => GoRouter(
     );
 
 Widget _buildApp(GoRouter router) =>
-    _withDeps(MaterialApp.router(routerConfig: router));
+    _withDeps(MaterialApp.router(
+        localizationsDelegates: appLocalizationsDelegatesForTest,
+        supportedLocales: supportedLocalesForTest,
+        locale: testLocale,
+        routerConfig: router));
 
 /// 두 화면의 AppBar 버튼들이 쓸 의존성을 심는다 — [LogoutButton]의
-/// [AuthRepository]와 [ThemeToggleButton]의 [ThemeViewModel]이다.
+/// [AuthRepository]와 [AppSettingsMenu]의 [ThemeViewModel]·[LocaleViewModel]이다.
 ///
 /// Task 14·15에서 그 두 버튼이 공식 아키텍처로 넘어가며 생긴 요구다 —
 /// 로그아웃을 누르지 않고 테마를 건드리지 않는 테스트라도 화면을 세우는
@@ -153,6 +159,7 @@ Widget _withDeps(Widget child) => MultiProvider(
           create: (_) => FakeAuthRepository(),
         ),
         ChangeNotifierProvider(create: (_) => _themeViewModel()),
+        ChangeNotifierProvider(create: (_) => localeViewModelForTest()),
       ],
       child: child,
     );
@@ -189,7 +196,11 @@ void main() {
     );
 
     await tester.pumpWidget(
-      _withDeps(MaterialApp.router(routerConfig: stubRouter)),
+      _withDeps(MaterialApp.router(
+        localizationsDelegates: appLocalizationsDelegatesForTest,
+        supportedLocales: supportedLocalesForTest,
+        locale: testLocale,
+        routerConfig: stubRouter)),
     );
     await tester.pumpAndSettle();
 
@@ -251,9 +262,16 @@ void main() {
   // 넘치지 않아야 한다. NavigationToolbar가 title에 내주는 가로 슬롯
   // (leading/actions를 뺀 나머지)의 maxWidth가 W - 192로 예측 가능하다는
   // 것까지 같이 고정한다 — 192 = leading(56) + CalendarModeMenu(48) +
-  // ThemeToggleButton(48) + trailing SizedBox(8) + NavigationToolbar
+  // AppSettingsMenu(48) + trailing SizedBox(8) + NavigationToolbar
   // 기본 middleSpacing(2 * 16). 이 상수가 깨지면 폭 계산이 어긋났다는
   // 신호다.
+  //
+  // **이 192를 지키는 것이 언어 전환을 메뉴에 넣은 이유다.** 테마와 언어를
+  // 아이콘 버튼 둘로 두면 예산이 232가 되고, 360px에서 제목 슬롯이
+  // 168 -> 128px로 줄어 월 라벨이 말줄임으로 잘린다
+  // (`month_label_width_test.dart`가 그 보증을 진다). 둘을 한 메뉴로
+  // 합치면 버튼 수가 그대로여서 예산도 그대로다 —
+  // `app_settings_menu.dart`의 머리말에 같은 내용이 적혀 있다.
   final widthToSlot = {320.0: 128.0, 360.0: 168.0, 375.0: 183.0, 390.0: 198.0};
 
   for (final entry in widthToSlot.entries) {

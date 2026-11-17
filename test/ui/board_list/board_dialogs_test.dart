@@ -18,6 +18,8 @@ import 'package:kanban_board/ui/board_list/widgets/board_dialogs.dart';
 import 'package:kanban_board/ui/core/themes/board_color.dart';
 import 'package:kanban_board/utils/result.dart';
 
+import '../../helpers/localized.dart';
+
 import '../../data/repositories/board_repository_test.dart'
     show InMemoryBoardRepository;
 import '../../data/repositories/task_repository_test.dart'
@@ -92,6 +94,9 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
         home: Scaffold(
           body: Builder(
             builder: (context) => ElevatedButton(

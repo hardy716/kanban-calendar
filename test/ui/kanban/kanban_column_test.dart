@@ -5,6 +5,8 @@ import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 import 'package:kanban_board/ui/kanban/widgets/kanban_column.dart';
 
+import '../../helpers/localized.dart';
+
 /// 컬럼 헤더가 좁은 폭에서 넘치지 않는지 본다.
 ///
 /// 실제로 372px 창에서 헤더가 1.5px 넘치는 것을 실행 중 로그로 잡았다.
@@ -38,6 +40,9 @@ void main() {
         : SizedBox(height: 600, child: child);
 
     return MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
       theme: theme,
       home: Scaffold(
         body: wrap(

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/ui/error_feedback.dart';
 import '../../../utils/result.dart';
 import '../view_models/board_list_viewmodel.dart';
+import '../../core/localization/generated/app_localizations.dart';
 
 class BoardAddButton extends StatelessWidget {
   const BoardAddButton({super.key, required this.viewModel});
@@ -14,7 +15,7 @@ class BoardAddButton extends StatelessWidget {
     return FloatingActionButton.extended(
       onPressed: () => _showAddBoardDialog(context),
       icon: const Icon(Icons.add),
-      label: const Text('New Board'),
+      label: Text(AppLocalizations.of(context).newBoard),
     );
   }
 
@@ -24,6 +25,8 @@ class BoardAddButton extends StatelessWidget {
     showDialog(
       context: context,
       builder: (context) {
+        final l10n = AppLocalizations.of(context);
+
         // 엔터 키와 버튼이 한 경로를 쓴다. 따로 두면 갈라진다 — 실제로
         // 버튼만 실패를 알리고 엔터는 조용히 삼키고 있었다.
         Future<void> submit() async {
@@ -42,7 +45,7 @@ class BoardAddButton extends StatelessWidget {
           await viewModel.addBoard.execute(name);
 
           if (viewModel.addBoard.result case Error(:final error)) {
-            showAppErrorOn(messenger, error);
+            showAppErrorOn(messenger, error, l10n);
           }
         }
 
@@ -50,12 +53,12 @@ class BoardAddButton extends StatelessWidget {
           // 한 줄짜리 내용이지만 아주 낮은 창에서는 이것도 넘친다. 같은
           // 파일군의 다른 다이얼로그와 동작을 맞춘다.
           scrollable: true,
-          title: const Text('New Board'),
+          title: Text(l10n.newBoard),
           content: TextField(
             controller: controller,
-            decoration: const InputDecoration(
-              labelText: 'Board Name',
-              hintText: 'Enter board name',
+            decoration: InputDecoration(
+              labelText: l10n.boardName,
+              hintText: l10n.enterBoardName,
             ),
             autofocus: true,
             onSubmitted: (_) => submit(),
@@ -63,11 +66,11 @@ class BoardAddButton extends StatelessWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancel'),
+              child: Text(l10n.cancel),
             ),
             FilledButton(
               onPressed: submit,
-              child: const Text('Create'),
+              child: Text(l10n.create),
             ),
           ],
         );

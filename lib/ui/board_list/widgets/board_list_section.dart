@@ -9,6 +9,7 @@ import '../../core/ui/error_indicator.dart';
 import '../view_models/board_list_viewmodel.dart';
 import 'board_card.dart';
 import 'board_dialogs.dart';
+import '../../core/localization/generated/app_localizations.dart';
 
 /// 보드 목록 본문.
 ///
@@ -33,8 +34,8 @@ class BoardListSection extends StatelessWidget {
 
         if (viewModel.load.error) {
           return ErrorIndicator(
-            title: 'Error loading boards',
-            label: 'Retry',
+            title: AppLocalizations.of(context).errorLoadingBoards,
+            label: AppLocalizations.of(context).retry,
             // 옛 `ref.invalidate(boardListProvider)`의 자리다 — provider를
             // 무효화할 필요 없이 같은 명령을 한 번 더 실행하면 된다.
             onPressed: viewModel.load.execute,
@@ -65,7 +66,7 @@ class BoardListSection extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              'No boards yet',
+              AppLocalizations.of(context).noBoardsYet,
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     color: Theme.of(context)
                         .colorScheme
@@ -75,7 +76,7 @@ class BoardListSection extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Create your first board to get started',
+              AppLocalizations.of(context).createFirstBoard,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: Theme.of(context)
                         .colorScheme

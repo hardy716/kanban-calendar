@@ -1,7 +1,7 @@
 // 달력 라우트의 화면. 13b부터 본문과 네 개의 바가 모두 주입한
 // [CalendarViewModel] 하나로 돈다 — 13a 과도기의 두 DI 시스템 공존은
 // 끝났다. ProviderScope도 사라졌다 — 마지막까지 그것을 요구했던 AppBar의
-// [ThemeToggleButton]이 [ThemeViewModel]을 받는 평범한 위젯이 되면서, 13a가
+// [AppSettingsMenu]가 [ThemeViewModel]·[LocaleViewModel]을 받으면서, 13a가
 // 남겨둔 방어용 override들(boardList/allTasks/calendarToday)도 함께
 // 지웠다: 심을 컨테이너가 없으면 방어할 것도 없다. 단정은 한 줄도 바뀌지
 // 않았다 — 심는 방법만 바뀌었다.
@@ -26,7 +26,9 @@ import 'package:kanban_board/ui/calendar/widgets/calendar_screen.dart';
 import 'package:kanban_board/ui/calendar/widgets/calendar_view.dart';
 import 'package:kanban_board/ui/calendar/widgets/unscheduled_button.dart';
 import 'package:kanban_board/ui/core/themes/theme_viewmodel.dart';
-import 'package:kanban_board/ui/core/ui/theme_toggle_button.dart';
+import 'package:kanban_board/ui/core/ui/app_settings_menu.dart';
+
+import '../../helpers/localized.dart';
 
 import '../../data/repositories/board_repository_test.dart'
     show InMemoryBoardRepository;
@@ -79,12 +81,21 @@ void main() {
   /// [CalendarScreen.didUpdateWidget]이 옛 것을 dispose하는데, 그 자체는
   /// 옳지만 테스트가 어느 인스턴스를 보고 있는지 설명하기 어려워진다.
   ///
-  /// [ThemeViewModel]을 심는 이유는 AppBar의 [ThemeToggleButton] 하나다 —
-  /// 테마를 건드리지 않는 테스트라도 화면을 세우는 순간 `context.read`가 돈다.
+  /// [ThemeViewModel]과 [LocaleViewModel]을 심는 이유는 AppBar의 토글
+  /// 버튼 둘이다 — 테마도 언어도 건드리지 않는 테스트라도 화면을 세우는
+  /// 순간 두 `context.read`가 돈다.
   Widget buildScreen() {
-    return ChangeNotifierProvider(
-      create: (_) => _themeViewModel(),
-      child: MaterialApp(home: CalendarScreen(viewModel: viewModel)),
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => _themeViewModel()),
+        ChangeNotifierProvider(create: (_) => localeViewModelForTest()),
+      ],
+      child: MaterialApp(
+        localizationsDelegates: appLocalizationsDelegatesForTest,
+        supportedLocales: supportedLocalesForTest,
+        locale: testLocale,
+        home: CalendarScreen(viewModel: viewModel),
+      ),
     );
   }
 
@@ -104,7 +115,7 @@ void main() {
     expect(find.byType(CalendarAddButton), findsOneWidget);
     expect(find.byType(UnscheduledButton), findsOneWidget);
     expect(find.byType(CalendarNavBar), findsOneWidget);
-    expect(find.byType(ThemeToggleButton), findsOneWidget);
+    expect(find.byType(AppSettingsMenu), findsOneWidget);
   });
 
   testWidgets('화면에서 Next를 누르면 AppBar 제목이 다음 달로 바뀐다', (tester) async {
@@ -141,7 +152,7 @@ void main() {
     expect(viewModel.mode, CalendarViewMode.day);
   });
 
-  testWidgets('바텀 바의 "N task(s) in view"는 지금 창에 걸치는 수다', (tester) async {
+  testWidgets('바텀 바의 "N tasks in view"는 지금 창에 걸치는 수다', (tester) async {
     // 13a/13b 과도기에는 이 숫자가 `calendarFocusProvider`를 거울로 삼는
     // 브리지를 통해 계산됐고, 그 거울이 어긋나면 사용자가 달을 옮겨도
     // 숫자가 오늘이 든 달에 머물렀다. 지금은 같은 ViewModel이 본문과 이
@@ -162,7 +173,7 @@ void main() {
     await tester.pumpWidget(buildScreen());
     await tester.pumpAndSettle();
 
-    expect(find.text('1 task(s) in view'), findsOneWidget);
+    expect(find.text('1 task in view'), findsOneWidget);
 
     // 10월을 벗어나면 그 태스크는 창 밖이다 — 2026-12는 10월 그리드
     // (09-27 ~ 11-07)에 걸치지 않는다.
@@ -171,14 +182,14 @@ void main() {
     await tester.tap(find.byTooltip('Next month'));
     await tester.pumpAndSettle();
 
-    expect(find.text('0 task(s) in view'), findsOneWidget);
+    expect(find.text('0 tasks in view'), findsOneWidget);
   });
 
   for (final width in [320.0, 360.0, 375.0, 390.0]) {
     testWidgets('${width.toInt()}px 폭에서도 상단 바가 넘치지 않는다', (tester) async {
       // 모드 전환 버튼이 글자 라벨(Day/Week/Month)이었을 때 360px에서 22px,
       // 375px에서 6.5px 넘쳤다 — 전체 화면을 좁은 폭에서 그려보는 테스트가
-      // 없어서 놓쳤던 리그레션. 그 뒤로 ThemeToggleButton과 날짜 이동 버튼
+      // 없어서 놓쳤던 리그레션. 그 뒤로 AppSettingsMenu와 날짜 이동 버튼
       // 세 개가 더 들어왔다. 측정값: 세 버튼을 AppBar actions에 함께 두면
       // 360px에서 32px, 375px에서 17px 넘친다(192px짜리 SegmentedButton
       // 때문). 그래서 날짜 이동은 아래 줄로 내렸고, 이 테스트가 그 선택을

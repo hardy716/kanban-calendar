@@ -5,6 +5,8 @@ import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 import 'package:kanban_board/ui/kanban/widgets/task_card.dart';
 
+import '../../helpers/localized.dart';
+
 /// 매뉴얼 QA 체크리스트(docs/superpowers/plans/2026-10-09-task-date-filter.md
 /// Task 9)의 리사이즈/오버플로 확인 단계를 자동화한다. 데스크톱 칸반 컬럼은
 /// 카드를 320px 고정 폭으로, 모바일은 화면 전체 폭으로 렌더링하므로 두 경우를
@@ -46,6 +48,9 @@ void main() {
   }) {
     final card = TaskCard(task: task);
     return MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
       theme: theme,
       home: Scaffold(
         body: cardWidth == null

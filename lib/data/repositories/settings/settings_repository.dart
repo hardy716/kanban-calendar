@@ -2,7 +2,7 @@ import '../../../utils/result.dart';
 
 /// 기기에 남는 사용자 설정의 단일 진실.
 ///
-/// 지금 담긴 것은 테마 하나다. 계정이 아니라 **기기**에 묶인다 — 같은
+/// 지금 담긴 것은 테마와 언어다. 계정이 아니라 **기기**에 묶인다 — 같은
 /// 계정으로 다른 기기에 로그인해도 따라오지 않는다. 그래서 Firestore가
 /// 아니라 로컬 저장소에 있고, ownerId를 받지 않는다.
 ///
@@ -18,4 +18,13 @@ abstract class SettingsRepository {
   bool? get darkMode;
 
   Future<Result<void>> setDarkMode(bool value);
+
+  /// 사용자가 **직접 고른** 언어의 코드(`'ko'`·`'en'`). 고른 적이 없으면 null.
+  ///
+  /// null과 '기기 언어'를 구분하는 것이 중요하다 — null이면 기기 설정을
+  /// 따라가고, 값이 있으면 기기 설정이 바뀌어도 그 선택을 유지한다. 여기서
+  /// 기본값을 정하면 "고른 적 없음"을 표현할 수 없다.
+  String? get localeCode;
+
+  Future<Result<void>> setLocaleCode(String value);
 }

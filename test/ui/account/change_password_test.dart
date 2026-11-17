@@ -18,6 +18,8 @@ import 'package:kanban_board/ui/account/view_models/change_password_viewmodel.da
 import 'package:kanban_board/ui/account/view_models/delete_account_viewmodel.dart';
 import 'package:kanban_board/utils/result.dart';
 
+import '../../helpers/localized.dart';
+
 import '../../data/repositories/auth_repository_test.dart'
     show FakeAuthRepository;
 import '../../data/repositories/board_repository_test.dart'
@@ -56,6 +58,9 @@ Future<_Harness> _openDialog(
 
   await tester.pumpWidget(
     MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
       // **테마를 반드시 준다.** 없으면 기본 Material 테마(Roboto)로 그려지고,
       // 테스트 폰트 폴백 때문에 글자 폭이 실제보다 훨씬 넓게 재어진다.
       // 그러면 제목만으로도 다이얼로그가 충분히 넓어져서, 폭 회귀가

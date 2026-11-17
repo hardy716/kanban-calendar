@@ -11,6 +11,7 @@ import '../../core/ui/error_indicator.dart';
 import '../view_models/kanban_viewmodel.dart';
 import 'kanban_column.dart';
 import '../../core/ui/task_dialog.dart';
+import '../../core/localization/generated/app_localizations.dart';
 
 /// 보드 본문. 드래그 상태, 삭제 존, 에러 보고(_run)를 소유한다.
 ///
@@ -115,8 +116,8 @@ class _KanbanBoardViewState extends State<KanbanBoardView> {
 
         if (_viewModel.load.error) {
           return ErrorIndicator(
-            title: 'Error loading tasks',
-            label: 'Retry',
+            title: AppLocalizations.of(context).errorLoadingTasks,
+            label: AppLocalizations.of(context).retry,
             // 옛 TaskActions.refresh()의 자리다 — provider를 invalidate할
             // 필요 없이 같은 명령을 한 번 더 실행하면 된다.
             onPressed: _viewModel.load.execute,
@@ -253,7 +254,7 @@ class _KanbanBoardViewState extends State<KanbanBoardView> {
                       ),
                       const SizedBox(width: 12),
                       Text(
-                        'Drop here to delete',
+                        AppLocalizations.of(context).dropHereToDelete,
                         style: theme.textTheme.titleMedium?.copyWith(
                           color: isHovering
                               ? Colors.red
@@ -274,6 +275,7 @@ class _KanbanBoardViewState extends State<KanbanBoardView> {
 
   Widget _buildFilterEmptyState(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
 
     return Center(
       child: ConstrainedBox(
@@ -290,7 +292,7 @@ class _KanbanBoardViewState extends State<KanbanBoardView> {
               ),
               const SizedBox(height: 16),
               Text(
-                'No tasks in the selected date range',
+                l10n.noTasksInRange,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
@@ -300,7 +302,7 @@ class _KanbanBoardViewState extends State<KanbanBoardView> {
               TextButton(
                 onPressed: () =>
                     _viewModel.setDateRange(const DateRangeFilter()),
-                child: const Text('Clear filter'),
+                child: Text(l10n.clearFilter),
               ),
             ],
           ),
@@ -325,11 +327,12 @@ class _KanbanBoardViewState extends State<KanbanBoardView> {
     // 메신저를 await 앞에서 잡아 두는 이유는 showAppErrorOn의 dartdoc에
     // 적혀 있다.
     final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context);
 
     await execute();
 
     if (command.result case Error(:final error)) {
-      showAppErrorOn(messenger, error);
+      showAppErrorOn(messenger, error, l10n);
     }
   }
 
@@ -339,12 +342,13 @@ class _KanbanBoardViewState extends State<KanbanBoardView> {
   /// UI가 필요하다. 그래서 같은 보고 규칙을 여기서 한 번 더 쓴다.
   Future<void> _deleteWithUndo(Task task) async {
     final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context);
     final command = _viewModel.deleteTask;
 
     await command.execute(task.id);
 
     if (command.result case Error(:final error)) {
-      showAppErrorOn(messenger, error);
+      showAppErrorOn(messenger, error, l10n);
       return;
     }
 
@@ -361,10 +365,11 @@ class _KanbanBoardViewState extends State<KanbanBoardView> {
 
     final bar = messenger.showSnackBar(
       SnackBar(
-        content: const Text('Task deleted'),
+        content: Text(l10n.taskDeleted),
         // 명시해야 한다. 생략하면 action이 있다는 이유로 영구히 남는다.
         persist: false,
-        action: SnackBarAction(label: 'Undo', onPressed: () => _undo(task)),
+        action: SnackBarAction(
+            label: l10n.undo, onPressed: () => _undo(task)),
       ),
     );
     _undoBar = bar;

@@ -4,6 +4,8 @@ import '../../../domain/models/task/task.dart';
 import '../../../domain/models/task/task_status.dart';
 import '../../core/ui/task_status_color.dart';
 import 'task_card.dart';
+import '../../core/localization/generated/app_localizations.dart';
+import '../../core/ui/status_label.dart';
 
 class KanbanColumn extends StatefulWidget {
   final TaskStatus status;
@@ -88,7 +90,7 @@ class _KanbanColumnState extends State<KanbanColumn> {
                   child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text(
-                      'No tasks',
+                      AppLocalizations.of(context).noTasks,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
                       ),
@@ -100,7 +102,7 @@ class _KanbanColumnState extends State<KanbanColumn> {
                       child: Padding(
                         padding: const EdgeInsets.all(24),
                         child: Text(
-                          'Drop here',
+                          AppLocalizations.of(context).dropHere,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: theme.colorScheme.primary,
                             fontWeight: FontWeight.w600,
@@ -188,7 +190,8 @@ class _KanbanColumnState extends State<KanbanColumn> {
                   // 창에서 1.5px 넘치는 것을 확인했다.
                   Flexible(
                     child: Text(
-                      widget.status.label,
+                      statusLabel(
+                          widget.status, AppLocalizations.of(context)),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall?.copyWith(

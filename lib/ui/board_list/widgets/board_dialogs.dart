@@ -5,6 +5,7 @@ import '../../core/ui/error_feedback.dart';
 import '../../../utils/result.dart';
 import '../../core/themes/board_color.dart';
 import '../view_models/board_list_viewmodel.dart';
+import '../../core/localization/generated/app_localizations.dart';
 
 void showEditBoardDialog(
     BuildContext context, BoardListViewModel viewModel, Board board) {
@@ -18,6 +19,8 @@ void showEditBoardDialog(
   showDialog(
     context: context,
     builder: (context) {
+      final l10n = AppLocalizations.of(context);
+
       return StatefulBuilder(
         builder: (context, setState) {
           // 엔터 키와 버튼이 한 경로를 쓴다 — 생성 다이얼로그와 같은 이유.
@@ -37,7 +40,7 @@ void showEditBoardDialog(
                   .execute(RenameBoardArgs(boardId: board.id, name: name));
 
               if (viewModel.renameBoard.result case Error(:final error)) {
-                showAppErrorOn(messenger, error);
+                showAppErrorOn(messenger, error, l10n);
               }
             }
 
@@ -50,7 +53,7 @@ void showEditBoardDialog(
               );
 
               if (viewModel.changeBoardColor.result case Error(:final error)) {
-                showAppErrorOn(messenger, error);
+                showAppErrorOn(messenger, error, l10n);
               }
             }
           }
@@ -110,22 +113,22 @@ void showEditBoardDialog(
             // content는 기본적으로 스크롤하지 않는다 — 켜 주면 제목과
             // 내용만 스크롤하고 Cancel/Save는 제자리에 남는다.
             scrollable: true,
-            title: const Text('Edit Board'),
+            title: Text(l10n.editBoard),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 TextField(
                   controller: controller,
-                  decoration: const InputDecoration(
-                    labelText: 'Board Name',
-                    hintText: 'Enter board name',
+                  decoration: InputDecoration(
+                    labelText: l10n.boardName,
+                    hintText: l10n.enterBoardName,
                   ),
                   autofocus: true,
                   onSubmitted: (_) => submit(),
                 ),
                 const SizedBox(height: 16),
-                const Text('Color'),
+                Text(l10n.color),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
@@ -140,11 +143,11 @@ void showEditBoardDialog(
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Cancel'),
+                child: Text(l10n.cancel),
               ),
               FilledButton(
                 onPressed: submit,
-                child: const Text('Save'),
+                child: Text(l10n.save),
               ),
             ],
           );
@@ -162,27 +165,33 @@ void showDeleteBoardDialog(
 
   if (!context.mounted) return;
 
+  final l10n = AppLocalizations.of(context);
+
   // 개수를 못 읽었다고 삭제를 막지는 않는다 — 숫자 없이 안내한다.
-  // 실패를 0으로 바꾸면 "0 task(s) will also be deleted"라고 거짓말하게
+  // 실패를 0으로 바꾸면 "0개의 태스크도 함께 삭제됩니다"라고 거짓말하게
   // 된다(실제로 있었던 버그다).
+  //
+  // 개수가 0이면 `deleteBoardTaskLine`이 빈 문자열을 준다 — 지울 태스크가
+  // 없다는 말을 덧붙일 이유가 없다. 그래서 빈 줄은 이어 붙이지 않는다.
   final taskLine = switch (countResult) {
-    Ok(:final value) => '$value task(s) will also be deleted.',
-    Error() => 'All tasks in this board will also be deleted.',
+    Ok(:final value) => l10n.deleteBoardTaskLine(value),
+    Error() => l10n.allTasksAlsoDeleted,
   };
+  final body = [l10n.deleteBoardConfirm(board.name), taskLine]
+      .where((line) => line.isNotEmpty)
+      .join('\n');
 
   showDialog(
     context: context,
     builder: (context) => AlertDialog(
       // 보드 이름이 길면 본문도 여러 줄이 된다. 위와 같은 이유로 켠다.
       scrollable: true,
-      title: const Text('Delete Board'),
-      content: Text(
-        'Are you sure you want to delete "${board.name}"?\n$taskLine',
-      ),
+      title: Text(l10n.deleteBoard),
+      content: Text(body),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(l10n.cancel),
         ),
         FilledButton(
           style: FilledButton.styleFrom(
@@ -199,10 +208,10 @@ void showDeleteBoardDialog(
             await viewModel.deleteBoard.execute(board.id);
 
             if (viewModel.deleteBoard.result case Error(:final error)) {
-              showAppErrorOn(messenger, error);
+              showAppErrorOn(messenger, error, l10n);
             }
           },
-          child: const Text('Delete'),
+          child: Text(l10n.delete),
         ),
       ],
     ),

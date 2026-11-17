@@ -5,8 +5,13 @@ import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.da
 import 'package:kanban_board/ui/calendar/widgets/day_agenda.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 
+import '../../helpers/localized.dart';
+
 // [DayAgenda]는 더 이상 provider를 읽지 않으므로 ProviderScope가 필요 없다.
 Widget _wrap(CalendarRow row) => MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
       home: Scaffold(body: DayAgenda(row: row)),
     );
 

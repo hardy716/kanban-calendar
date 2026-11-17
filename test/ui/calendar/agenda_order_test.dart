@@ -6,6 +6,8 @@ import 'package:kanban_board/ui/calendar/widgets/day_agenda.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 
+import '../../helpers/localized.dart';
+
 Task _task({
   required String id,
   required TaskStatus status,
@@ -34,6 +36,9 @@ PlacedSpan<Task> _span(Task task) => (
 // 읽지 않고, 이름·색·탭을 인자로 받는다(기본값은 "없음"이다). 이 테스트가
 // 보는 것은 순서뿐이라 그 셋을 넘기지 않는다.
 Widget _wrap(CalendarRow row) => MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
       home: Scaffold(body: DayAgenda(row: row)),
     );
 

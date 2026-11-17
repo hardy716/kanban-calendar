@@ -13,6 +13,8 @@ import 'package:kanban_board/ui/calendar/view_models/calendar_viewmodel.dart';
 import 'package:kanban_board/ui/calendar/widgets/board_filter_bar.dart';
 import 'package:kanban_board/ui/core/themes/board_color.dart';
 
+import '../../helpers/localized.dart';
+
 import '../../data/repositories/board_repository_test.dart'
     show InMemoryBoardRepository;
 import '../../data/repositories/task_repository_test.dart'
@@ -64,6 +66,9 @@ void main() {
     // 필요하다. 실제 화면에서 그 자리는 CalendarBottomBar다.
     await tester.pumpWidget(
       MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
         home: Scaffold(
           body: ListenableBuilder(
             listenable: viewModel,
@@ -98,7 +103,7 @@ void main() {
     expect(find.widgetWithText(FilterChip, 'Sprint 1'), findsOneWidget);
     expect(find.widgetWithText(FilterChip, 'Sprint 2'), findsOneWidget);
     expect(find.widgetWithText(FilterChip, 'Sprint 3'), findsOneWidget);
-    expect(find.text('5 task(s) in view'), findsOneWidget);
+    expect(find.text('5 tasks in view'), findsOneWidget);
   });
 
   testWidgets(

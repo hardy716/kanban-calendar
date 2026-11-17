@@ -11,9 +11,12 @@ import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/utils/app_error.dart';
+import 'package:kanban_board/ui/core/localization/generated/app_localizations.dart';
 import 'package:kanban_board/ui/core/ui/error_feedback.dart';
 import 'package:kanban_board/ui/kanban/view_models/kanban_viewmodel.dart';
 import 'package:kanban_board/ui/kanban/widgets/kanban_board_view.dart';
+
+import '../../helpers/localized.dart';
 
 import '../../data/repositories/board_repository_test.dart'
     show InMemoryBoardRepository;
@@ -68,6 +71,9 @@ void main() {
   Widget buildView(KanbanViewModel viewModel,
           {GlobalKey<NavigatorState>? nav}) =>
       MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
         navigatorKey: nav,
         home: Scaffold(body: KanbanBoardView(viewModel: viewModel)),
       );
@@ -81,6 +87,9 @@ void main() {
     GlobalKey<NavigatorState> nav,
   ) =>
       MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
         navigatorKey: nav,
         home: Scaffold(
           body: Builder(
@@ -175,7 +184,13 @@ void main() {
     await tester.tap(deleteButtonOf('backlog0'));
     await tester.pumpAndSettle();
 
-    expect(find.text(errorMessage(const PermissionDenied())), findsOneWidget);
+    // 문구 자체가 아니라 **그 원인의 문구**를 겨냥한다 — 번역이 바뀌어도
+    // 이 테스트가 보려는 것(권한 실패를 사용자에게 알린다)은 그대로다.
+    // 로케일은 `testLocale`(en)로 고정돼 있다.
+    final l10n = AppLocalizations.of(
+        tester.element(find.byType(KanbanBoardView)));
+    expect(find.text(errorMessage(const PermissionDenied(), l10n)),
+        findsOneWidget);
     expect(find.text('Undo'), findsNothing);
     expect(find.text('Task deleted'), findsNothing);
   });

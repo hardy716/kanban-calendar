@@ -11,6 +11,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: any
 
   # State Management — 공식 아키텍처의 DI/상태 컨테이너. 하나뿐이다.
   provider: ^6.1.2
@@ -57,6 +60,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  generate: true
 
   fonts:
     - family: Pretendard

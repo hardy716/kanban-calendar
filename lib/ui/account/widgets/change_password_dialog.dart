@@ -6,6 +6,7 @@ import '../../../utils/result.dart';
 import '../view_models/change_password_viewmodel.dart';
 import '../../core/ui/error_feedback.dart';
 import '../../core/ui/status_banner.dart';
+import '../../core/localization/generated/app_localizations.dart';
 
 /// 비밀번호 변경 확인창을 띄운다.
 Future<void> showChangePasswordDialog(
@@ -57,6 +58,8 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
 
     setState(() => _status = null);
 
+    final l10n = AppLocalizations.of(context);
+
     await _viewModel.changePassword.execute(
       ChangePasswordArgs(
         currentPassword: _currentController.text,
@@ -67,7 +70,8 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
     if (!mounted) return;
 
     if (_viewModel.changePassword.result case Error(:final error)) {
-      setState(() => _status = (text: errorMessageOf(error), isError: true));
+      setState(
+          () => _status = (text: errorMessageOf(error, l10n), isError: true));
       return;
     }
 
@@ -77,31 +81,18 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
       case PasswordChanged():
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Password changed.')),
+          SnackBar(content: Text(l10n.passwordChanged)),
         );
       case WrongCurrentPassword():
-        setState(() =>
-            _status = (text: 'Current password is incorrect.', isError: true));
-      case NewPasswordTooWeak():
         setState(() => _status =
-            (text: 'The server rejected that password. Try a different one.',
-             isError: true));
+            (text: l10n.currentPasswordIncorrect, isError: true));
+      case NewPasswordTooWeak():
+        setState(() =>
+            _status = (text: l10n.serverRejectedPassword, isError: true));
       case null:
         break; // 실행되지 않은 명령 — 재진입이 막힌 경우다
     }
   }
-
-  String? _newPasswordMessage(String? value) => switch (
-      validateNewPassword(value)) {
-        null => null,
-        PasswordProblem.empty => 'Please enter a new password',
-        PasswordProblem.tooShort => 'Use at least $minPasswordLength characters',
-        PasswordProblem.missingLowercase =>
-          'Include at least one lowercase letter',
-        PasswordProblem.missingDigit => 'Include at least one number',
-        PasswordProblem.missingSymbol =>
-          'Include at least one symbol (e.g. ! @ #)',
-      };
 
   Widget _field({
     required TextEditingController controller,
@@ -127,6 +118,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
 
     return AlertDialog(
       // 입력이 셋이라 낮은 창에서 넘친다. 켜 두면 본문만 스크롤하고 액션
@@ -136,7 +128,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
         children: [
           Icon(Icons.password, color: theme.colorScheme.primary),
           const SizedBox(width: 12),
-          const Flexible(child: Text('Change Password')),
+          Flexible(child: Text(l10n.changePasswordTitle)),
         ],
       ),
       content: ListenableBuilder(
@@ -162,11 +154,11 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
               children: [
                 _field(
                   controller: _currentController,
-                  label: 'Current password',
+                  label: l10n.currentPassword,
                   autofocus: true,
                   // 정책을 걸지 않는다 — 머리말 참고.
                   validator: (value) => value == null || value.isEmpty
-                      ? 'Please enter your current password'
+                      ? l10n.pleaseEnterCurrentPassword
                       : null,
                   suffix: IconButton(
                     icon: Icon(
@@ -177,16 +169,19 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
                 const SizedBox(height: 16),
                 _field(
                   controller: _newController,
-                  label: 'New password',
-                  validator: _newPasswordMessage,
+                  label: l10n.newPassword,
+                  // 정책 문구는 `error_feedback.dart`의 한 벌을 쓴다 — 로그인
+                  // 폼과 같은 매핑이어야 한다(그 함수의 머리말 참고).
+                  validator: (value) => passwordProblemMessage(
+                      validateNewPassword(value), l10n),
                 ),
                 const SizedBox(height: 16),
                 _field(
                   controller: _confirmController,
-                  label: 'Confirm new password',
+                  label: l10n.confirmNewPassword,
                   // 오타로 자기 계정을 잠그는 것을 막는 유일한 수단이다.
                   validator: (value) => value != _newController.text
-                      ? 'Passwords do not match'
+                      ? l10n.passwordsDoNotMatch
                       : null,
                 ),
                 if (_status case final status?) ...[
@@ -206,7 +201,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
             onPressed: _viewModel.changePassword.running
                 ? null
                 : () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
+            child: Text(l10n.cancel),
           ),
         ),
         ListenableBuilder(
@@ -220,7 +215,7 @@ class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
                       height: 16,
                       width: 16,
                       child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Text('Change'),
+                  : Text(l10n.change),
             );
           },
         ),

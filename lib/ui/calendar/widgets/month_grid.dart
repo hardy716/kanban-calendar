@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../domain/models/task/task.dart';
 import '../../../domain/use_cases/calendar/calendar_rows_use_case.dart';
-import '../../../utils/dates.dart';
+import '../../core/ui/date_labels.dart';
 import 'week_strip.dart';
 
 /// month 모드 전체 그리드. [rows]는 항상 6개([monthWeekRows] 참고) — 6개의
@@ -69,7 +69,10 @@ class _WeekdayHeaderRow extends StatelessWidget {
             Expanded(
               child: Center(
                 child: Text(
-                  weekdayAbbrev(i),
+                  weekdayAbbrev(
+                    i,
+                    Localizations.localeOf(context).toLanguageTag(),
+                  ),
                   style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
                 ),
               ),

@@ -115,6 +115,13 @@ bool _isGenerated(String libRelative) {
   // 사라졌고 파일들은 `ui/core/themes/`로 옮겨갔으므로, 위치가 아니라
   // 이름으로 거르는 쪽이 다음 이동에도 버틴다.
   if (libRelative.endsWith('.gen.dart')) return true;
+  // `flutter gen-l10n`의 산출물. 이름으로 거를 수 없다 —
+  // `app_localizations.dart`는 손으로 쓴 파일과 구별되지 않는다. 디렉터리
+  // 전체가 생성물이고 `l10n.yaml`의 `output-dir`가 그 자리를 정한다.
+  if (p.isWithin(p.join('ui', 'core', 'localization', 'generated'),
+      libRelative)) {
+    return true;
+  }
   if (p.equals(libRelative, p.join('data', 'services', 'firebase_options.dart'))) {
     return true;
   }
@@ -305,8 +312,17 @@ void main() {
   /// 양방향으로 강제하지는 않는다 — 레이어에 테스트가 아직 없을 수는 있다.
   /// 막는 것은 반대쪽, 즉 `lib/`에 대응이 없는 이름이 생기는 것이다.
   test('test/ 최상위가 lib/ 최상위를 벗어나지 않는다', () {
-    // 소스 레이어가 아니면서 허용되는 유일한 이름. 이 파일 자신의 집이다.
-    const testOnly = {'architecture'};
+    // 소스 레이어가 아니면서 허용되는 이름들. 둘 다 `lib/`에 대응을 둘
+    // 수 없는 것이고, 그래서 **열거한다** — 목록이 아니라 규칙을 느슨하게
+    // 하면(예: 접두사 검사) 사라진 레이어의 잔해도 함께 통과한다.
+    //
+    // - `architecture`: 이 파일 자신의 집이다.
+    // - `helpers`: 여러 레이어의 테스트가 함께 쓰는 배선. 지금은
+    //   `localized.dart` 하나이고, 위젯 테스트가 `MaterialApp`에 넣어야 하는
+    //   로컬라이제이션 delegate 묶음을 들고 있다. 한 레이어 아래로
+    //   내리면(예: `test/ui/core/`) `test/routing/`이 상대 경로로 그 위를
+    //   거슬러 올라가 import해야 한다.
+    const testOnly = {'architecture', 'helpers'};
 
     final libLayers = Directory(libDir)
         .listSync()
