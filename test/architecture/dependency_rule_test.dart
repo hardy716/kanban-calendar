@@ -159,6 +159,22 @@ bool _isUnder(String libRelative, String dir) => p.isWithin(dir, libRelative);
 ///   ViewModel을 갖는** 기능이다. `core`에 밀어 넣으면 한 기능의 위젯과
 ///   ViewModel이 `core/ui`와 `core/view_models`로 흩어져 "같이 바뀌는 것이
 ///   같이 있다"를 잃는다(실제로 그 상태였고 `core`가 ui의 43%까지 불었다).
+///
+///   **compass는 여기를 `ui/auth/`라 부르고 그 아래에 `login/`과 `logout/`을
+///   둔다. 우리가 `account`로 가른 이유는 둘이다.**
+///
+///   하나, 담는 것이 다르다. compass의 `auth`에는 로그인과 로그아웃뿐이라
+///   전부 인증이다. 우리 것에는 비밀번호 변경과 **탈퇴**가 있고, 탈퇴는
+///   `AuthRepository`뿐 아니라 `BoardRepository`·`TaskRepository`까지 쓴다
+///   (사용자의 보드와 태스크를 먼저 지운다). 그것을 `auth`라 부르면 이름이
+///   거짓말을 한다 — 인증이 아니라 계정 관리다.
+///
+///   둘, 중첩하면 **이 규칙의 눈이 나빠진다.** [_uiFeatureOf]는 `ui/` 바로
+///   아래 첫 디렉터리를 단위로 보므로, compass처럼 `ui/auth/login/`과
+///   `ui/auth/logout/`을 두면 둘 다 `auth` **한 단위**가 된다. 그러면
+///   로그인 화면과 계정 위젯이 서로를 마음대로 import해도 격리 검사가
+///   아무 말도 하지 않는다. 지금처럼 `login`(라우트 있는 화면)과
+///   `account`(라우트 없는 공유 단위)로 나란히 두면 그 선이 규칙에 보인다.
 /// - `settings` — 테마·언어. 네 화면의 AppBar가 쓰지만 **자기 ViewModel
 ///   둘**(`ThemeViewModel`·`LocaleViewModel`)을 갖고, 그 둘은 설정을
 ///   `SettingsRepository`로 영속한다. 한때 이 기능이 네 군데에 흩어져

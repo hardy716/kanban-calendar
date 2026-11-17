@@ -246,7 +246,13 @@ l10n.yaml                         ARB → Dart 생성 설정
   모양이다. 화면끼리는 서로를 모르고, 이 셋과 `core`만 가져다 쓴다
   (아키텍처 규칙 6). **`core`에는 데이터와 범용 위젯만 남긴다** — 저장소를
   물고 상태를 들고 있는 ViewModel은 `settings`로 나왔다. 한때 테마·언어
-  기능이 네 디렉터리에 흩어져 있었다. 앱 전체가 공유하는 `ThemeViewModel`·`LocaleViewModel`만
+  기능이 네 디렉터리에 흩어져 있었다.
+- **compass는 `ui/auth/` 아래에 `login/`과 `logout/`을 중첩하는데, 여기서는
+  `login`과 `account`를 나란히 둔다.** 담는 것이 다르기도 하고(탈퇴는
+  `BoardRepository`·`TaskRepository`까지 쓴다 — 인증이 아니라 계정 관리다),
+  중첩하면 격리 규칙의 눈이 나빠지기 때문이다: 단위를 `ui/` 바로 아래 첫
+  디렉터리로 보므로 `ui/auth/login/`과 `ui/auth/logout/`은 **한 단위**가 되고,
+  그러면 로그인 화면과 계정 위젯이 서로를 끌어와도 아무 말이 나오지 않는다. 앱 전체가 공유하는 `ThemeViewModel`·`LocaleViewModel`만
   화면이 아니라 `config/dependencies.dart`에서 만든다 — 둘 다 `lazy: false`다.
   첫 프레임부터 올바른 테마·언어로 그려야 깜빡임이 없다.
 - **Repository는 넷**(`auth` · `board` · `task` · `settings`). 각각 추상 클래스와
