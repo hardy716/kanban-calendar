@@ -120,6 +120,62 @@ void main() {
       expect(find.text('Reset Password?'), findsOneWidget);
     });
 
+    testWidgets('이메일이 비면 서버로 가지 않고 그 자리에서 말한다',
+        (tester) async {
+      // 비밀번호를 잊은 사람이 받는 답이다. 고치기 전에는 빈 칸으로 눌러도
+      // 서버까지 갔고, Firebase의 `invalid-email`이 매핑에 없어
+      // "문제가 발생했습니다."라는 일반 문구가 돌아왔다 — 무엇을 해야
+      // 하는지 알 수 없는 문구다.
+      final auth = await _form(tester);
+
+      await tester.tap(find.text('Reset Password?'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Please enter your email'), findsOneWidget);
+      expect(auth.passwordResetCalls, 0, reason: '서버로 보냈다');
+    });
+
+    testWidgets('이메일 형식이 틀리면 서버로 가지 않는다', (tester) async {
+      final auth = await _form(tester);
+
+      await tester.enterText(find.byType(TextFormField).first, 'not-an-email');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reset Password?'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Please enter a valid email'), findsOneWidget);
+      expect(auth.passwordResetCalls, 0, reason: '서버로 보냈다');
+    });
+
+    testWidgets('비밀번호 칸은 건드리지 않는다 — 모르니까 누르는 버튼이다',
+        (tester) async {
+      // 폼 전체를 검증하면 비밀번호 칸까지 빨개진다. 재설정은 비밀번호를
+      // 모르는 사람이 누르는 버튼이라, 그 빨간 줄은 "비밀번호를 채워라"는
+      // 엉뚱한 지시가 된다.
+      await _form(tester);
+
+      await tester.enterText(
+          find.byType(TextFormField).first, 'user@example.com');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reset Password?'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Please enter your password'), findsNothing);
+    });
+
+    testWidgets('올바른 이메일이면 서버로 보낸다', (tester) async {
+      final auth = await _form(tester);
+
+      await tester.enterText(
+          find.byType(TextFormField).first, 'user@example.com');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reset Password?'));
+      await tester.pumpAndSettle();
+
+      expect(auth.passwordResetCalls, 1);
+      expect(find.text('Password reset email sent.'), findsOneWidget);
+    });
+
     testWidgets('Reset Password는 오류가 없어도 처음부터 보인다', (tester) async {
       await _form(tester);
 

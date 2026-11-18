@@ -71,7 +71,7 @@ Firebase에 붙는 실제 앱은 [hardy-kanban-board.web.app](https://hardy-kanb
 | 스택 | Flutter 3.41.8 / Dart 3.11.5 · provider(`ChangeNotifier`) · Firebase(Auth + Firestore) · go_router · freezed · `gen_l10n`(ko/en) |
 | 플랫폼 | Android · iOS · Web · macOS · Windows · Linux |
 | 규모 | `lib/` **104파일 11,114줄** (생성 코드 제외) |
-| 테스트 | **735개** 통과, skip 0 — 그중 **18개가 아키텍처 규칙 자체**를 검사한다 |
+| 테스트 | **739개** 통과, skip 0 — 그중 **18개가 아키텍처 규칙 자체**를 검사한다 |
 | 보안 규칙 | Firestore 규칙 테스트 **34개** (에뮬레이터에 실제 요청을 쏜다) |
 | 정적 분석 | `flutter analyze` 경고 0 |
 
@@ -162,6 +162,11 @@ find lib -name '*.dart' "${excl[@]}" -exec cat {} + | wc -l
   없다 — 그 흐름은 Firebase가 호스팅하는 페이지라 이 앱의 폼을 거치지
   않는다. Identity Platform의 password policy를 같은 조건으로 켜 두어,
   재설정·변경·가입 어느 경로로도 약한 비밀번호가 들어오지 못하게 한다
+- **비밀번호 재설정은 이메일만 검증한다.** 폼 전체를 검증하면 비밀번호 칸이
+  함께 빨개지는데, 그 버튼은 비밀번호를 **모르는** 사람이 누른다. 검증 없이
+  서버로 보내던 때는 빈 칸으로 눌러도 Firebase까지 갔고 `invalid-email`이
+  오류 매핑에 없어 "문제가 발생했습니다"라는 일반 문구가 돌아왔다 —
+  비밀번호를 잊은 사람에게 가장 쓸모없는 답이다
 - **정책에 막힌 사람에게는 탈출구가 있다.** 정책 이전에 만들어진 비밀번호는
   서버에서 여전히 유효한데 폼이 막으므로, 로그인 화면에 **Reset Password를
   항상 띄운다**. 오류 배너 안에 두면 안 되는 이유: 폼 validator에 막히면

@@ -120,11 +120,27 @@ class _LoginFormState extends State<LoginForm> {
   }
 
   Future<void> _reset() async {
+    // 문구를 미리 뽑는다 — `AppLocalizations.of`는 context를 필요로 하고,
+    // 아래 await 뒤의 context는 죽어 있을 수 있다.
+    final l10n = AppLocalizations.of(context);
+
+    // **이메일만 검증한다.** `_formKey.currentState!.validate()`를 부르면
+    // 비밀번호 칸까지 빨개지는데, 이 버튼은 비밀번호를 **모르는** 사람이
+    // 누른다 — 그 빨간 줄은 "비밀번호를 채워라"는 엉뚱한 지시가 된다.
+    //
+    // 검증 없이 보내던 때는 빈 칸으로 눌러도 서버까지 갔고, Firebase의
+    // `invalid-email`이 오류 매핑에 없어 "문제가 발생했습니다."라는 일반
+    // 문구가 돌아왔다. 비밀번호를 잊은 사람에게 가장 쓸모없는 답이다.
+    if (validateEmail(_emailController.text) case final problem?) {
+      setState(() => _errorMessage = emailProblemMessage(problem, l10n));
+      return;
+    }
+
     // 메신저를 미리 잡는다 — State 객체라 await를 건너 살아남으므로 뒤에
     // mounted 검사가 필요 없다.
     final messenger = ScaffoldMessenger.of(context);
-    // 문구도 함께 미리 뽑는다 — 같은 이유다.
-    final l10n = AppLocalizations.of(context);
+
+    setState(() => _errorMessage = null);
 
     await _viewModel.sendPasswordReset.execute(_emailController.text);
 
