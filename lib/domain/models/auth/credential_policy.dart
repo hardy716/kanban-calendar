@@ -23,6 +23,10 @@ enum PasswordProblem {
   missingLowercase,
   missingDigit,
   missingSymbol,
+
+  /// 기호를 넣긴 했는데 **서버가 인정하지 않는** 것뿐이다(`+`·`=` 등).
+  /// [missingSymbol]과 나누는 이유는 그쪽 머리말에 적혀 있다.
+  unsupportedSymbol,
 }
 
 /// 새 비밀번호의 최소 길이. Firebase Auth의 하한(6)과 같은 값이다 —
@@ -55,11 +59,29 @@ final _emailPattern = RegExp(
 final _lowercase = RegExp(r'[a-z]');
 final _digit = RegExp(r'[0-9]');
 
-/// 영문·숫자가 아닌 모든 글자를 기호로 본다.
+/// 서버가 **기호로 인정하는** 글자들.
 ///
-/// 허용 기호를 열거하지 않는 이유: 열거하면 목록에 없는 기호를 쓴 사람이
-/// "특수문자를 넣었는데 왜 안 되지"로 막힌다. 막을 이유도 없다.
-final _symbol = RegExp(r'[^A-Za-z0-9]');
+/// 한동안 `[^A-Za-z0-9]`였다 — "영문·숫자가 아니면 전부 기호". 열거하면
+/// 목록에 없는 기호를 쓴 사람이 막힌다는 것이 이유였는데, **그 사람은
+/// 어차피 서버에서 막힌다.** Identity Platform의
+/// `allowedNonAlphanumericCharacters`에는 `+`와 `=`가 없어서, `abc123+`는
+/// 이 폼을 통과한 뒤 400으로 거절당하고 사용자는 "문제가 발생했습니다"라는
+/// 일반 문구를 받았다. 폼이 통과시킨 비밀번호가 왜 거절됐는지 알 길이
+/// 없는 상태였고, 운영에서 눌러 보고서야 찾았다.
+///
+/// 그래서 **서버 목록을 그대로 옮긴다.** 아래 집합은
+/// `https://identitytoolkit.googleapis.com/v2/passwordPolicy?key=…`가
+/// 돌려주는 값이다(키는 공개 식별자라 누구나 읽을 수 있다). 서버 정책을
+/// 바꾸면 여기도 같이 바꿔야 한다 — 어긋나면 그때 다시 같은 증상이 난다.
+///
+/// 목록에 없는 글자를 **금지하지는 않는다.** 서버의 목록은 "무엇이 기호
+/// 요건을 채우는가"를 정하는 것이라, `abc123!+`처럼 허용 기호가 하나라도
+/// 있으면 통과한다.
+final _symbol = RegExp(r'''[$*.\[\]{}()?"!@#%&/\\,><':;|_~^`-]''');
+
+/// 영문·숫자가 아닌 글자. [_symbol]과 함께 "기호를 넣긴 했는데 서버가
+/// 인정하지 않는 것뿐"인 경우를 가려내는 데 쓴다.
+final _anyNonAlphanumeric = RegExp(r'[^A-Za-z0-9]');
 
 /// 이메일 형식을 본다. [EmailProblem]이 없으면 `null`.
 EmailProblem? validateEmail(String? value) {
@@ -82,6 +104,13 @@ PasswordProblem? validateNewPassword(String? value) {
   if (password.length < minPasswordLength) return PasswordProblem.tooShort;
   if (!_lowercase.hasMatch(password)) return PasswordProblem.missingLowercase;
   if (!_digit.hasMatch(password)) return PasswordProblem.missingDigit;
-  if (!_symbol.hasMatch(password)) return PasswordProblem.missingSymbol;
+  if (!_symbol.hasMatch(password)) {
+    // 기호를 넣긴 했는데 서버가 인정하지 않는 것이면 다른 문제다. 둘을
+    // 뭉개면 `abc123+`를 친 사람이 "기호를 넣으세요"를 받는다 — 넣었는데
+    // 넣으라고 하는 꼴이다.
+    return _anyNonAlphanumeric.hasMatch(password)
+        ? PasswordProblem.unsupportedSymbol
+        : PasswordProblem.missingSymbol;
+  }
   return null;
 }

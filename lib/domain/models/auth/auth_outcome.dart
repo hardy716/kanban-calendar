@@ -67,7 +67,12 @@ SignInOutcome? signInOutcomeFromCode(String code) => switch (code) {
 SignUpOutcome? signUpOutcomeFromCode(String code) => switch (code) {
       'email-already-in-use' => const EmailAlreadyInUse(),
       'invalid-email' => const InvalidEmail(),
-      'weak-password' => const WeakPassword(),
+      // Firebase가 쓰는 코드가 둘이다. 커스텀 비밀번호 정책이 켜져 있으면
+      // 옛 `weak-password` 대신 아래 코드가 온다 — 그것을 매핑하지 않아
+      // 정책에 걸린 가입이 "문제가 발생했습니다"라는 일반 문구를 받았다.
+      // 운영에서 `abc123+`로 눌러 보고 찾았다.
+      'weak-password' || 'password-does-not-meet-requirements' =>
+        const WeakPassword(),
       _ => null,
     };
 

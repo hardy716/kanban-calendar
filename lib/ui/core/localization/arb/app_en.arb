@@ -223,5 +223,9 @@
         "type": "String"
       }
     }
+  },
+  "unsupportedSymbol": "That symbol can't be used. Try ! @ # % & * ? _ -",
+  "@unsupportedSymbol": {
+    "description": "기호를 넣긴 했는데 서버 허용 목록(allowedNonAlphanumericCharacters)에 없는 경우. '기호를 넣으세요'와 나누는 이유는 넣었는데 넣으라고 하면 안 되기 때문"
   }
 }

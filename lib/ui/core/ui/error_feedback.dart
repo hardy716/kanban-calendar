@@ -40,6 +40,7 @@ String? passwordProblemMessage(PasswordProblem? problem, AppLocalizations l10n) 
       PasswordProblem.missingLowercase => l10n.includeLowercase,
       PasswordProblem.missingDigit => l10n.includeNumber,
       PasswordProblem.missingSymbol => l10n.includeSymbol,
+      PasswordProblem.unsupportedSymbol => l10n.unsupportedSymbol,
     };
 
 /// 이메일 형식 문제를 문구로 바꾼다.

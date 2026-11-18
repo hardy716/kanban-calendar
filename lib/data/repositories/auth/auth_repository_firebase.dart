@@ -268,9 +268,11 @@ class AuthRepositoryFirebase extends AuthRepository {
       await _auth.updatePassword(user, newPassword);
       return const Result.ok(PasswordChanged());
     } on FirebaseAuthException catch (e, s) {
-      // 폼의 정책이 Firebase의 하한보다 엄격해 정상 경로에서는 오지 않는다.
-      // 하한은 서버 설정이라 바뀔 수 있으므로 그래도 읽는다.
-      if (e.code == 'weak-password') {
+      // 폼의 정책이 서버와 같은 규칙이라 정상 경로에서는 오지 않는다.
+      // 서버 설정은 바뀔 수 있으므로 그래도 읽는다. 코드가 둘인 이유는
+      // `signUpOutcomeFromCode` 옆에 적혀 있다.
+      if (e.code == 'weak-password' ||
+          e.code == 'password-does-not-meet-requirements') {
         return const Result.ok(NewPasswordTooWeak());
       }
 

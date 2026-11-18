@@ -907,6 +907,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'That account\'s email is not verified yet. Check your inbox and sign in again.'**
   String get switchNeedsVerification;
+
+  /// 기호를 넣긴 했는데 서버 허용 목록(allowedNonAlphanumericCharacters)에 없는 경우. '기호를 넣으세요'와 나누는 이유는 넣었는데 넣으라고 하면 안 되기 때문
+  ///
+  /// In en, this message translates to:
+  /// **'That symbol can\'t be used. Try ! @ # % & * ? _ -'**
+  String get unsupportedSymbol;
 }
 
 class _AppLocalizationsDelegate

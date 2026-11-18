@@ -8,6 +8,44 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/domain/models/auth/credential_policy.dart';
 
 void main() {
+  group('서버 허용 목록과 어긋나지 않는다', () {
+    // 서버(Identity Platform)의 `allowedNonAlphanumericCharacters`에는
+    // `+`와 `=`가 **없다**. 클라이언트가 "영문·숫자가 아니면 전부 기호"로
+    // 보던 때는 `abc123+`가 이 폼을 통과한 뒤 서버에서 400으로 거절당했고,
+    // 사용자는 "문제가 발생했습니다"라는 일반 문구를 받았다 — 폼이
+    // 통과시킨 비밀번호가 왜 거절됐는지 알 길이 없었다. 운영에서 실제로
+    // 눌러 확인한 동작이다.
+
+    test('허용 목록에 없는 기호만 있으면 막는다', () {
+      expect(validateNewPassword('abc123+'),
+          PasswordProblem.unsupportedSymbol);
+      expect(validateNewPassword('abc123='),
+          PasswordProblem.unsupportedSymbol);
+    });
+
+    test('기호가 아예 없는 것과는 다른 문제로 구분한다', () {
+      // 둘을 같은 문제로 뭉개면 `abc123+`를 친 사람이 "기호를 넣으세요"를
+      // 받는다 — 넣었는데 넣으라고 한다.
+      expect(validateNewPassword('abc123'), PasswordProblem.missingSymbol);
+    });
+
+    test('허용 목록의 기호는 통과한다', () {
+      const allowed = ['!', '@', '#', r'$', '%', '^', '&', '*', '_', '-',
+          '.', '?', '~', '(', ')', '[', ']', '{', '}', '<', '>', ':', ';',
+          '|', ',', '/', "'", '"', '`'];
+      for (final symbol in allowed) {
+        expect(validateNewPassword('abc123$symbol'), isNull,
+            reason: '허용 기호 $symbol 이 막혔다');
+      }
+    });
+
+    test('허용 기호가 하나라도 있으면 통과한다', () {
+      // `+`가 섞여 있어도 `!`가 요건을 채운다. 서버의 목록은 "무엇이
+      // 요건을 채우는가"를 정하는 것이지 다른 글자를 금지하지 않는다.
+      expect(validateNewPassword('abc123!+'), isNull);
+    });
+  });
+
   group('validateEmail — 통과해야 하는 것', () {
     const valid = [
       'hardy@test.com',

@@ -71,7 +71,7 @@ Firebase에 붙는 실제 앱은 [hardy-kanban-board.web.app](https://hardy-kanb
 | 스택 | Flutter 3.41.8 / Dart 3.11.5 · provider(`ChangeNotifier`) · Firebase(Auth + Firestore) · go_router · freezed · `gen_l10n`(ko/en) |
 | 플랫폼 | Android · iOS · Web · macOS · Windows · Linux |
 | 규모 | `lib/` **104파일 11,114줄** (생성 코드 제외) |
-| 테스트 | **739개** 통과, skip 0 — 그중 **18개가 아키텍처 규칙 자체**를 검사한다 |
+| 테스트 | **745개** 통과, skip 0 — 그중 **18개가 아키텍처 규칙 자체**를 검사한다 |
 | 보안 규칙 | Firestore 규칙 테스트 **34개** (에뮬레이터에 실제 요청을 쏜다) |
 | 정적 분석 | `flutter analyze` 경고 0 |
 
@@ -157,7 +157,10 @@ find lib -name '*.dart' "${excl[@]}" -exec cat {} + | wc -l
   비밀번호 오타로 쓰던 세션을 잃지 않는다. 같은 계정은 서버에 묻기 전에
   걸러 안내한다(대소문자 무시)
 - **자격 정책** — 이메일은 정규식, 비밀번호는 **소문자·숫자·기호 혼합 6자
-  이상**. 가입·로그인·비밀번호 변경 **모두**에 건다
+  이상**. 가입·로그인·비밀번호 변경 **모두**에 건다. 기호는 **서버가
+  인정하는 목록**과 같은 집합을 쓴다 — `+`·`=`는 Identity Platform의
+  `allowedNonAlphanumericCharacters`에 없어서, "아무 기호나"로 두면
+  `abc123+`가 폼을 통과한 뒤 서버에서 거절당하고 사용자는 이유를 알 수 없다
 - **같은 규칙을 서버에도 건다.** 폼만으로는 비밀번호 **재설정**을 막을 수
   없다 — 그 흐름은 Firebase가 호스팅하는 페이지라 이 앱의 폼을 거치지
   않는다. Identity Platform의 password policy를 같은 조건으로 켜 두어,

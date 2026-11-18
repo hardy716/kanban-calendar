@@ -2,6 +2,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/domain/models/auth/auth_outcome.dart';
 
 void main() {
+  group('커스텀 비밀번호 정책의 코드도 읽는다', () {
+    // Identity Platform에 커스텀 정책을 켜면 Firebase가 옛 `weak-password`
+    // 대신 아래 코드를 보낸다. 매핑하지 않던 때는 정책에 걸린 가입이
+    // `Unexpected`로 떨어져 "문제가 발생했습니다"라는 일반 문구를 받았다 —
+    // 운영에서 `abc123+`로 눌러 보고 찾았다.
+    test('password-does-not-meet-requirements를 WeakPassword로 읽는다', () {
+      expect(signUpOutcomeFromCode('password-does-not-meet-requirements'),
+          isA<WeakPassword>());
+    });
+
+    test('옛 코드도 그대로 읽는다 — 정책을 끄면 그쪽이 온다', () {
+      expect(signUpOutcomeFromCode('weak-password'), isA<WeakPassword>());
+    });
+  });
+
   group('signInOutcomeFromCode', () {
     test('자격 증명이 틀린 세 코드는 InvalidCredentials로', () {
       for (final code in ['user-not-found', 'wrong-password', 'invalid-credential']) {

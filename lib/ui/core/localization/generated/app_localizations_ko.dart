@@ -457,4 +457,7 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get switchNeedsVerification =>
       '그 계정은 아직 이메일 인증이 끝나지 않았습니다. 메일함을 확인한 뒤 다시 로그인하세요.';
+
+  @override
+  String get unsupportedSymbol => '쓸 수 없는 기호입니다. ! @ # % & * ? _ - 등을 쓰세요';
 }

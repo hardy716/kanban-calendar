@@ -471,4 +471,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get switchNeedsVerification =>
       'That account\'s email is not verified yet. Check your inbox and sign in again.';
+
+  @override
+  String get unsupportedSymbol =>
+      'That symbol can\'t be used. Try ! @ # % & * ? _ -';
 }
