@@ -36,6 +36,7 @@ class BoardListScreen extends StatefulWidget {
     required this.deleteAccountViewModel,
     required this.changePasswordViewModel,
     required this.switchAccountViewModel,
+    required this.supportsAccountManagement,
   });
 
   final BoardListViewModel viewModel;
@@ -43,6 +44,10 @@ class BoardListScreen extends StatefulWidget {
   final DeleteAccountViewModel deleteAccountViewModel;
   final ChangePasswordViewModel changePasswordViewModel;
   final SwitchAccountViewModel switchAccountViewModel;
+
+  /// 배선이 진짜 계정을 들고 있는가. [AccountMenuButton]에 그대로 넘긴다 —
+  /// 거기 dartdoc에 왜 위젯이 저장소를 직접 읽지 않는지 적혀 있다.
+  final bool supportsAccountManagement;
 
   @override
   State<BoardListScreen> createState() => _BoardListScreenState();
@@ -108,6 +113,7 @@ class _BoardListScreenState extends State<BoardListScreen> {
               viewModel: widget.deleteAccountViewModel,
               changePasswordViewModel: widget.changePasswordViewModel,
               switchAccountViewModel: widget.switchAccountViewModel,
+              supportsAccountManagement: widget.supportsAccountManagement,
             ),
             const SizedBox(width: 4),
           ],

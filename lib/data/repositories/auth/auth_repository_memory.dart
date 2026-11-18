@@ -18,9 +18,14 @@ import 'auth_repository.dart';
 /// 없다"가 된다. 자격을 검사하지 않는 저장소에서 주소를 신원으로 쓰는 것은
 /// 다중 계정처럼 보이기만 할 뿐 아무것도 지키지 않는다.
 ///
-/// 그래서 [supportsMultipleAccounts]가 false다 — 계정이 하나뿐이라는 사실을
-/// 저장소가 말하고, 화면은 그 답을 보고 '다른 계정으로 로그인'을 내지 않는다.
-/// 위젯에 `if (데모)`를 넣지 않는 것이 핵심이다(머리말 참고).
+/// 그래서 [supportsAccountManagement]가 false다. 계정 저장소가 없다는 사실을
+/// 저장소 스스로 말하고, 화면은 그 답을 보고 계정 메뉴(전환·비밀번호 변경·
+/// 탈퇴)를 통째로 내지 않는다. 위젯에 `if (데모)`를 넣지 않는 것이
+/// 핵심이다(머리말 참고).
+///
+/// **로그인과 로그아웃은 남는다.** 그 둘은 세션을 켜고 끄는 일이라 계정
+/// 저장소가 없어도 말이 되고, 방문자가 로그인 화면까지 둘러볼 수 있다.
+/// 나머지 셋은 그렇지 않다 — 바꿀 비밀번호도, 지울 계정도 여기 없다.
 ///
 /// 이 "아무것도 숨기지 않는다"가 중요하다. 데모 전용으로 UI를 분기하기
 /// 시작하면 방문자가 보는 앱과 실제 앱이 달라지고, 그 분기는 운영 코드에
@@ -50,9 +55,9 @@ class AuthRepositoryMemory extends AuthRepository {
   @override
   String? get email => _signedIn ? demoEmail : null;
 
-  /// 계정이 하나뿐이다 — 머리말 참고.
+  /// 계정 저장소가 없다 — 머리말 참고.
   @override
-  bool get supportsMultipleAccounts => false;
+  bool get supportsAccountManagement => false;
 
   /// 데모에는 인증 대기 상태가 없다. 메일함이 없으니 빠져나올 길도 없다.
   @override

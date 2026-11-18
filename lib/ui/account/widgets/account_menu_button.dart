@@ -26,36 +26,48 @@ class AccountMenuButton extends StatelessWidget {
     required this.viewModel,
     required this.changePasswordViewModel,
     required this.switchAccountViewModel,
+    required this.supportsAccountManagement,
   });
 
   final DeleteAccountViewModel viewModel;
   final ChangePasswordViewModel changePasswordViewModel;
   final SwitchAccountViewModel switchAccountViewModel;
 
+  /// 배선이 **진짜 계정을 들고 있는가**(`AuthRepository`의 같은 이름 참고).
+  ///
+  /// false면 이 버튼을 아예 그리지 않는다. 여기 있는 셋 — 전환·비밀번호
+  /// 변경·탈퇴 — 이 전부 계정 저장소를 전제로 하기 때문이다. 데모가 그
+  /// 배선이고, 거기서는 바꿀 비밀번호도 지울 계정도 없다.
+  ///
+  /// **저장소를 직접 읽지 않고 받는다.** 위젯이 데이터 레이어를 아는 것도,
+  /// 위젯 안에 `if (데모)`가 생기는 것도 막는다 — 이 값을 채우는 곳은
+  /// 조립 지점인 `routing/router.dart`다.
+  final bool supportsAccountManagement;
+
   @override
   Widget build(BuildContext context) {
+    // 항목이 하나도 없을 메뉴는 그리지 않는다 — 눌렀을 때 빈 메뉴가 뜨는
+    // 것이 더 나쁘다.
+    if (!supportsAccountManagement) return const SizedBox.shrink();
+
     final l10n = AppLocalizations.of(context);
 
     return PopupMenuButton<void>(
       icon: const Icon(Icons.more_vert),
       tooltip: l10n.more,
       itemBuilder: (context) => [
-        // 계정이 하나뿐인 배선(데모)에서는 전환을 내지 않는다. 화면이
-        // "데모인가"를 묻지 않는 것이 핵심이다 —
-        // `AuthRepository.supportsMultipleAccounts`의 dartdoc 참고.
-        if (switchAccountViewModel.supportsMultipleAccounts)
-          PopupMenuItem<void>(
-            // 메뉴를 닫은 뒤에 연다 — 닫히는 애니메이션과 겹치면 다이얼로그가
-            // 메뉴의 라우트에 묶여 함께 사라진다.
-            onTap: () => WidgetsBinding.instance.addPostFrameCallback(
-              (_) => showSwitchAccountDialog(context, switchAccountViewModel),
-            ),
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.switch_account_outlined),
-              title: Text(l10n.switchAccount),
-            ),
+        PopupMenuItem<void>(
+          // 메뉴를 닫은 뒤에 연다 — 닫히는 애니메이션과 겹치면 다이얼로그가
+          // 메뉴의 라우트에 묶여 함께 사라진다.
+          onTap: () => WidgetsBinding.instance.addPostFrameCallback(
+            (_) => showSwitchAccountDialog(context, switchAccountViewModel),
           ),
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.switch_account_outlined),
+            title: Text(l10n.switchAccount),
+          ),
+        ),
         PopupMenuItem<void>(
           onTap: () => WidgetsBinding.instance.addPostFrameCallback(
             (_) => showChangePasswordDialog(context, changePasswordViewModel),

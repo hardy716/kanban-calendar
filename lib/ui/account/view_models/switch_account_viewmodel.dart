@@ -58,14 +58,6 @@ class SwitchAccountViewModel {
   /// 지금 로그인된 계정의 주소. 다이얼로그가 안내 문구에 쓴다.
   String? get currentEmail => _authRepository.email;
 
-  /// 전환이 **뜻이 있는 배선인가.** 메뉴가 항목을 낼지 정하는 데 쓴다.
-  ///
-  /// 저장소의 능력을 그대로 넘긴다 — 화면이 `AuthRepository`를 직접 읽으면
-  /// 데이터 레이어를 아는 위젯이 하나 늘고, 그것을 막는 것이 ViewModel이
-  /// 있는 이유다.
-  bool get supportsMultipleAccounts =>
-      _authRepository.supportsMultipleAccounts;
-
   Future<Result<void>> _switchAccount(SwitchAccountArgs args) async {
     // 앞선 답을 먼저 버린다. 이번 시도의 결과만 화면에 남아야 한다.
     _outcome = null;

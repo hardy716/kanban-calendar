@@ -262,7 +262,7 @@ void main() {
       // 자격을 검사하지 않는 저장소에서 '다른 계정으로 로그인'은 빈 작업
       // 공간을 하나 더 만드는 일밖에 되지 않는다. 화면은 "데모인가"가
       // 아니라 이 답을 보고 항목을 낸다.
-      expect(AuthRepositoryMemory().supportsMultipleAccounts, isFalse);
+      expect(AuthRepositoryMemory().supportsAccountManagement, isFalse);
     });
 
     test('가입도 인증 대기 없이 바로 통과한다 — 메일을 받을 곳이 없다', () async {

@@ -69,6 +69,10 @@ GoRouter router(AuthRepository authRepository) => GoRouter(
                 ChangePasswordViewModel(authRepository: context.read()),
             switchAccountViewModel:
                 SwitchAccountViewModel(authRepository: context.read()),
+            // 계정 메뉴를 낼지는 **배선**이 정한다. 위젯이 "데모인가"를
+            // 묻지 않게 하려고 조립 지점에서 읽어 내려보낸다.
+            supportsAccountManagement:
+                context.read<AuthRepository>().supportsAccountManagement,
             deleteAccountViewModel: DeleteAccountViewModel(
               authRepository: context.read(),
               boardRepository: context.read(),

@@ -69,6 +69,7 @@ Future<_Harness> _openViaMenu(WidgetTester tester) async {
                   ChangePasswordViewModel(authRepository: harness.auth),
               switchAccountViewModel:
                   SwitchAccountViewModel(authRepository: harness.auth),
+              supportsAccountManagement: true,
             ),
           ],
         ),

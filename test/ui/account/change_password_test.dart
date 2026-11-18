@@ -78,6 +78,7 @@ Future<_Harness> _openDialog(
             changePasswordViewModel: harness.viewModel,
             switchAccountViewModel:
                 SwitchAccountViewModel(authRepository: harness.auth),
+            supportsAccountManagement: true,
           ),
         ]),
       ),

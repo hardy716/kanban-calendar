@@ -70,6 +70,7 @@ class _BoardListRoute {
           ChangePasswordViewModel(authRepository: FakeAuthRepository()),
       switchAccountViewModel:
           SwitchAccountViewModel(authRepository: FakeAuthRepository()),
+      supportsAccountManagement: true,
     );
   }
 

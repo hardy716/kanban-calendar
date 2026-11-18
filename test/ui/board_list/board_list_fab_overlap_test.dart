@@ -105,6 +105,7 @@ Future<void> _mount(
               ChangePasswordViewModel(authRepository: FakeAuthRepository()),
           switchAccountViewModel:
               SwitchAccountViewModel(authRepository: FakeAuthRepository()),
+          supportsAccountManagement: true,
         ),
       ),
     ),
