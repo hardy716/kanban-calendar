@@ -22,7 +22,7 @@
 | 3 | 카드를 누르면 편집 창. 마감일을 넣고 상단 **Date range**로 기간을 좁혀 본다 |
 | 4 | 뒤로 나와 상단 **달력 아이콘** — 월/주/일 전환, 보드 칩으로 필터, 날짜 없는 태스크는 "Unscheduled" |
 | 5 | **창 폭을 좁혀 본다.** 가로 칸반이 접을 수 있는 세로 스택으로 바뀐다 |
-| 6 | 상단 **⚙ → 한국어로 전환**. 화면 전체가 바뀐다 — 칸 이름("Backlog" → "백로그")과 달력 제목("October 2026" → "2026년 10월")까지 |
+| 6 | 상단 **⚙ → 한국어로 전환**. 화면 전체가 바뀐다 — 칸 이름("Backlog" → "백로그")과 달력 제목("November 2026" → "2026년 11월")까지 |
 | 7 | 상단 **로그아웃**까지 눌러봐도 된다. 정말 로그아웃되고, 아래 자격으로 다시 들어온다 |
 
 #### 로그인 화면이 나왔다면
@@ -70,7 +70,7 @@ Firebase에 붙는 실제 앱은 [hardy-kanban-board.web.app](https://hardy-kanb
 |---|---|
 | 스택 | Flutter 3.41.8 / Dart 3.11.5 · provider(`ChangeNotifier`) · Firebase(Auth + Firestore) · go_router · freezed · `gen_l10n`(ko/en) |
 | 플랫폼 | Android · iOS · Web · macOS · Windows · Linux |
-| 규모 | `lib/` **104파일 11,114줄** (생성 코드 제외) |
+| 규모 | `lib/` **104파일 11,255줄** (생성 코드 제외) |
 | 테스트 | **745개** 통과, skip 0 — 그중 **18개가 아키텍처 규칙 자체**를 검사한다 |
 | 보안 규칙 | Firestore 규칙 테스트 **34개** (에뮬레이터에 실제 요청을 쏜다) |
 | 정적 분석 | `flutter analyze` 경고 0 |
@@ -137,7 +137,7 @@ find lib -name '*.dart' "${excl[@]}" -exec cat {} + | wc -l
 - **다크 모드** — 기기별로 영속한다(계정이 아니라 기기에 묶이는 설정이다)
 - **한국어 / 영어** — 앱 안에서 전환하고 기기에 영속한다. 고른 적이 없으면
   기기 언어를 따른다. 화면에 나가는 문구는 **전부** ARB 두 벌에 있고
-  (`lib/ui/core/localization/arb/`, 각 129키), 코드에 하드코딩된 문구는 0이다.
+  (`lib/ui/core/localization/arb/`, 각 136키), 코드에 하드코딩된 문구는 0이다.
   날짜·요일·월 이름과 복수형은 `intl`의 `DateFormat`과 ARB plural이 맡는다 —
   어순까지 다르기 때문이다(`Friday, October 23, 2026` vs `2026년 10월 23일
   금요일`). 테스트가 **두 언어 모두에서** 같은 기대를 돌린다: 한쪽만 재면
@@ -251,7 +251,7 @@ lib/
 │   ├─ models/{auth,board,calendar,filter,task}/   순수 Dart
 │   └─ use_cases/{board,calendar,task}/            셋뿐이다
 ├─ routing/                   router.dart · routes.dart                 2파일
-├─ ui/                                                                 56파일
+├─ ui/                                                                 58파일
 │   ├─ core/localization/      ARB 두 벌 + 생성물 (번역 **데이터**)
 │   ├─ core/{themes,ui}/       테마 데이터 + 어느 화면이든 쓰는 **범용** 위젯
 │   ├─ account/{view_models,widgets}/   로그아웃·계정전환·비번변경·탈퇴
@@ -337,7 +337,7 @@ Firestore 규칙으로 막을 수 없다.** 메모리로 내리면 그 문제 �
 | 1 | `ui/`는 `data/services/`를 import하지 않는다 | ViewModel이 SDK의 모양을 직접 보는 것 |
 | 2 | `domain/`은 바깥 레이어를 import하지 않는다 | 도메인이 UI·라우팅·DI를 아는 것 |
 | 3 | Repository들은 서로를 모른다 | 두 Repository가 한 덩어리가 되는 것 |
-| 4 | `ui/`의 화면 단위는 서로를 모른다 (`core`·`account`만 공유) | View ↔ ViewModel 1:1이 깨지는 것 |
+| 4 | `ui/`의 화면 단위는 서로를 모른다 (`core`·`account`·`settings`·`task`만 공유) | View ↔ ViewModel 1:1이 깨지는 것 |
 | 5 | 구현체를 아는 파일은 `config/dependencies.dart` 하나다 | 구현체를 직접 `new` 하는 자리가 생기는 것 |
 | 6 | `data/`와 `domain/`은 `package:provider`를 모른다 | 전송·도메인이 DI 컨테이너에 묶이는 것 |
 | 7 | `utils/`는 어느 레이어도 모른다 | 바닥이 천장을 참조하는 것 |
