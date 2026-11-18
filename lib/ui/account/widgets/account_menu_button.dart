@@ -40,18 +40,22 @@ class AccountMenuButton extends StatelessWidget {
       icon: const Icon(Icons.more_vert),
       tooltip: l10n.more,
       itemBuilder: (context) => [
-        PopupMenuItem<void>(
-          // 메뉴를 닫은 뒤에 연다 — 닫히는 애니메이션과 겹치면 다이얼로그가
-          // 메뉴의 라우트에 묶여 함께 사라진다.
-          onTap: () => WidgetsBinding.instance.addPostFrameCallback(
-            (_) => showSwitchAccountDialog(context, switchAccountViewModel),
+        // 계정이 하나뿐인 배선(데모)에서는 전환을 내지 않는다. 화면이
+        // "데모인가"를 묻지 않는 것이 핵심이다 —
+        // `AuthRepository.supportsMultipleAccounts`의 dartdoc 참고.
+        if (switchAccountViewModel.supportsMultipleAccounts)
+          PopupMenuItem<void>(
+            // 메뉴를 닫은 뒤에 연다 — 닫히는 애니메이션과 겹치면 다이얼로그가
+            // 메뉴의 라우트에 묶여 함께 사라진다.
+            onTap: () => WidgetsBinding.instance.addPostFrameCallback(
+              (_) => showSwitchAccountDialog(context, switchAccountViewModel),
+            ),
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.switch_account_outlined),
+              title: Text(l10n.switchAccount),
+            ),
           ),
-          child: ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.switch_account_outlined),
-            title: Text(l10n.switchAccount),
-          ),
-        ),
         PopupMenuItem<void>(
           onTap: () => WidgetsBinding.instance.addPostFrameCallback(
             (_) => showChangePasswordDialog(context, changePasswordViewModel),

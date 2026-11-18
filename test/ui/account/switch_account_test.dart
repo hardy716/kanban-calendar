@@ -49,6 +49,12 @@ const _alice = 'alice@example.com';
 const _bob = 'bob@example.com';
 const _password = 'pw-123456!a';
 
+/// 계정이 하나뿐인 배선(데모)을 흉내 내는 대역.
+class _SingleAccountAuth extends FakeAuthRepository {
+  @override
+  bool get supportsMultipleAccounts => false;
+}
+
 /// `FakeAuthRepository.userId`의 규칙. 보드를 심을 때 같은 식을 쓴다.
 String _uidOf(String email) => 'uid-$email';
 
@@ -168,6 +174,27 @@ void main() {
     // 보면 ViewModel이 옛 ownerId를 든 채로도 초록이 된다.
     expect(find.text('밥의 보드'), findsOneWidget);
     expect(find.text('앨리스의 보드'), findsNothing);
+  });
+
+  testWidgets('계정이 하나뿐인 배선에서는 메뉴에 전환이 없다', (tester) async {
+    // 데모가 그 배선이다. 자격을 검사하지 않으므로 전환은 빈 작업 공간을
+    // 하나 더 만드는 일밖에 되지 않는다 —
+    // `AuthRepository.supportsMultipleAccounts` 참고.
+    //
+    // **화면은 "데모인가"를 묻지 않는다.** 저장소의 답을 볼 뿐이라,
+    // 위젯에 데모 분기가 남지 않는다. 그 성질을 여기서 지킨다.
+    final auth = _SingleAccountAuth()
+      ..seedAccount(email: _alice, password: _password);
+    await auth.signIn(email: _alice, password: _password);
+    await _mount(tester, auth);
+
+    await tester.tap(find.byType(AccountMenuButton));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Switch account'), findsNothing);
+    // 나머지는 그대로 있다 — 숨기는 것은 전환 하나뿐이다.
+    expect(find.text('Change password'), findsOneWidget);
+    expect(find.text('Delete account'), findsOneWidget);
   });
 
   testWidgets('전환은 보드 목록에서만 닿는다 — 깊은 경로 문제가 없다',

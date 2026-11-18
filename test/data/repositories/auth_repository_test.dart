@@ -60,6 +60,10 @@ class FakeAuthRepository extends AuthRepository {
   @override
   String? get email => _currentEmail;
 
+  /// 이 대역은 Firebase 배선을 흉내 낸다 — 계정이 여럿 있을 수 있다.
+  @override
+  bool get supportsMultipleAccounts => true;
+
   @override
   bool get needsEmailVerification =>
       _current != null && !_current!.verified;

@@ -242,40 +242,10 @@ void main() {
       expect(auth.userId, isNull);
     });
 
-    test('들어온 주소가 그대로 신원이 된다', () async {
-      // 고정값이던 때는 '다른 계정으로 로그인'이 데모에서만 아무 일도 하지
-      // 않았다 — 창도 뜨고 스낵바도 뜨는데 AppBar의 계정은 그대로였다.
-      final auth = AuthRepositoryMemory();
-      expect(auth.email, 'hardy@test.com');
-
-      await auth.signIn(email: 'other@test.com', password: 'pw');
-
-      expect(auth.email, 'other@test.com');
-      expect(auth.userId, isNot(AuthRepositoryMemory.defaultUserId),
-          reason: '다른 계정이 시드 데이터를 보면 안 된다');
-    });
-
-    test('대소문자와 공백은 무시한다 — 전환 창의 같은 계정 검사와 같은 규칙', () async {
-      final auth = AuthRepositoryMemory();
-
-      await auth.signIn(email: '  Hardy@Test.com ', password: 'pw');
-
-      expect(auth.email, 'hardy@test.com');
-      expect(auth.userId, AuthRepositoryMemory.defaultUserId,
-          reason: '시드 계정으로 돌아왔는데 다른 uid를 받았다');
-    });
-
-    test('시드 계정으로 돌아오면 데이터가 다시 보인다', () async {
-      final auth = AuthRepositoryMemory();
-      await auth.signIn(email: 'other@test.com', password: 'pw');
-      expect(auth.userId, isNot(AuthRepositoryMemory.defaultUserId));
-
-      await auth.signIn(email: 'hardy@test.com', password: 'pw');
-
-      expect(auth.userId, AuthRepositoryMemory.defaultUserId);
-    });
-
-    test('아무 자격으로나 다시 들어올 수 있다', () async {
+    test('아무 자격으로나 다시 들어올 수 있고 시드도 그대로다', () async {
+      // 뒷부분이 중요하다. 한때 들어온 주소를 신원으로 썼는데, 그러면
+      // 로그아웃한 방문자가 아무 주소나 쳤을 때 시드가 없는 빈 작업 공간에
+      // 떨어진다 — "들어올 수는 있지만 아무것도 없다"가 된다.
       final auth = AuthRepositoryMemory();
       await auth.signOut();
 
@@ -283,6 +253,16 @@ void main() {
 
       expect((result as Ok<SignInOutcome>).value, isA<SignedIn>());
       expect(auth.isAuthenticated, isTrue);
+      expect(auth.userId, AuthRepositoryMemory.defaultUserId,
+          reason: '아무 자격으로 들어왔는데 시드 데이터를 못 보게 됐다');
+      expect(auth.email, 'hardy@test.com');
+    });
+
+    test('계정이 여럿일 수 없다고 말한다 — 화면이 전환을 내지 않는 근거', () {
+      // 자격을 검사하지 않는 저장소에서 '다른 계정으로 로그인'은 빈 작업
+      // 공간을 하나 더 만드는 일밖에 되지 않는다. 화면은 "데모인가"가
+      // 아니라 이 답을 보고 항목을 낸다.
+      expect(AuthRepositoryMemory().supportsMultipleAccounts, isFalse);
     });
 
     test('가입도 인증 대기 없이 바로 통과한다 — 메일을 받을 곳이 없다', () async {

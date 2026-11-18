@@ -62,7 +62,7 @@ Firebase에 붙는 실제 앱은 [hardy-kanban-board.web.app](https://hardy-kanb
 | 스택 | Flutter 3.41.8 / Dart 3.11.5 · provider(`ChangeNotifier`) · Firebase(Auth + Firestore) · go_router · freezed · `gen_l10n`(ko/en) |
 | 플랫폼 | Android · iOS · Web · macOS · Windows · Linux |
 | 규모 | `lib/` **104파일 11,114줄** (생성 코드 제외) |
-| 테스트 | **736개** 통과, skip 0 — 그중 **18개가 아키텍처 규칙 자체**를 검사한다 |
+| 테스트 | **735개** 통과, skip 0 — 그중 **18개가 아키텍처 규칙 자체**를 검사한다 |
 | 보안 규칙 | Firestore 규칙 테스트 **34개** (에뮬레이터에 실제 요청을 쏜다) |
 | 정적 분석 | `flutter analyze` 경고 0 |
 
@@ -141,6 +141,10 @@ find lib -name '*.dart' "${excl[@]}" -exec cat {} + | wc -l
   없으면 그 기능은 필요한 순간에 없는 것이다
 - **이메일 인증 가입 · 비밀번호 재설정 · 비밀번호 변경 · 계정 탈퇴**
 - **다른 계정으로 로그인** — ⋮ 메뉴에서 자격을 입력하면 그 계정으로 갈아탄다.
+  **데모에는 이 항목이 없다**: 거기는 자격을 검사하지 않아 전환이 빈 작업
+  공간을 하나 더 만드는 일밖에 되지 않는다. 숨기는 방식도 `if (데모)`가
+  아니라 `AuthRepository.supportsMultipleAccounts` — 화면은 "데모인가"가
+  아니라 "계정이 여럿일 수 있는가"를 묻는다.
   **먼저 로그아웃하지 않는다**: 로그인이 성공한 뒤에만 세션을 끊으므로
   비밀번호 오타로 쓰던 세션을 잃지 않는다. 같은 계정은 서버에 묻기 전에
   걸러 안내한다(대소문자 무시)

@@ -31,6 +31,23 @@ abstract class AuthRepository extends ChangeNotifier {
   /// 미인증 사용자가 "세션이 만료됐다"는 엉뚱한 안내를 받는다.
   bool get needsEmailVerification;
 
+  /// 이 저장소에 **계정이 여럿 있을 수 있는가.**
+  ///
+  /// 상태가 아니라 **능력**이다. 지금 사용자가 무엇을 했는지와 무관하게
+  /// 구현마다 고정이다 — Firebase는 true, 메모리 데모는 false.
+  ///
+  /// 화면이 '다른 계정으로 로그인'을 낼지 정하는 데 쓴다. 데모에서 그 버튼은
+  /// 뜻이 없다: 자격을 검사하지 않으므로 아무 주소로나 들어와지고, 그러면
+  /// 전환은 빈 작업 공간을 하나 더 만드는 일밖에 되지 않는다. 실제로 한 번
+  /// 그렇게 해 봤는데, 로그아웃한 방문자가 시드 없는 화면에 갇히는 부작용까지
+  /// 따라왔다(`AuthRepositoryMemory` 머리말).
+  ///
+  /// **위젯에 `if (데모)`를 넣지 않으려고 여기 둔다.** 데모 동작은 구현을
+  /// 갈아 끼우는 것으로 끝나야 하고, 그 규칙이 깨지면 방문자가 보는 앱과
+  /// 실제 앱이 달라지면서 그 분기가 운영 코드에 남는다. 화면은 "데모인가"를
+  /// 묻지 않고 "계정이 여럿일 수 있는가"를 묻는다.
+  bool get supportsMultipleAccounts;
+
   Future<Result<SignInOutcome>> signIn({
     required String email,
     required String password,
