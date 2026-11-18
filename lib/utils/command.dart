@@ -23,6 +23,10 @@ abstract class Command<T> extends ChangeNotifier {
 
   bool _running = false;
 
+  /// 실행 **도중에** 폐기됐는지. [_execute]의 마지막 알림만 이 값을 본다 —
+  /// 자세한 이유는 거기 적혀 있다.
+  bool _disposed = false;
+
   /// 동작이 실행 중이면 true.
   bool get running => _running;
 
@@ -43,6 +47,12 @@ abstract class Command<T> extends ChangeNotifier {
     notifyListeners();
   }
 
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
   Future<void> _execute(CommandAction0<T> action) async {
     // 같은 동작이 겹쳐 실행되는 것을 막는다 — 버튼 연타가 대표적이다.
     if (_running) return;
@@ -55,7 +65,15 @@ abstract class Command<T> extends ChangeNotifier {
       _result = await action();
     } finally {
       _running = false;
-      notifyListeners();
+      // **실행 도중에 폐기됐을 수 있다.** 명령이 화면을 걷어내는 동작일
+      // 때가 그렇다 — 로그아웃이나 계정 전환은 라우터를 움직이고, 그러면
+      // 그 명령을 소유한 화면이 뜯기면서 `dispose`가 돈다. 돌아온 뒤에
+      // 알리면 폐기된 `ChangeNotifier`라 단정 위반으로 터진다.
+      //
+      // 들을 사람이 이미 없으므로 알릴 이유도 없다. **시작 알림은 그대로
+      // 둔다** — 이미 폐기된 명령을 실행하는 것은 호출부의 버그이고,
+      // 그 던짐을 `logout_viewmodel_test.dart`가 폐기 전파의 증거로 쓴다.
+      if (!_disposed) notifyListeners();
     }
   }
 }

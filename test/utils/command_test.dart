@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/utils/command.dart';
 import 'package:kanban_board/utils/result.dart';
@@ -82,5 +83,36 @@ void main() {
       expect(seen, 'hello');
       expect(command.completed, isTrue);
     });
+  });
+  test('실행 도중 폐기돼도 완료할 때 던지지 않는다', () async {
+    // 명령이 **자기 화면을 걷어내는** 동작일 때 실제로 일어난다. 계정
+    // 전환은 로그아웃을 거쳐 라우터를 움직이는데, 그때 그 명령을 소유한
+    // 보드 목록 화면이 뜯기면서 ViewModel이 `dispose`된다. 서버 응답은
+    // 그 뒤에 돌아온다.
+    //
+    // 고치기 전에는 여기서 `A Command0<void> was used after being disposed`가
+    // 올라왔다. 대역에는 지연이 없어 명령이 철거보다 먼저 끝나므로 위젯
+    // 테스트로는 드러나지 않았다 — 실제 네트워크에서만 터지는 종류였다.
+    final gate = Completer<void>();
+    final command = Command0<void>(() async {
+      await gate.future;
+      return const Result.ok(null);
+    });
+
+    final running = command.execute();
+    command.dispose();
+    gate.complete();
+
+    await expectLater(running, completes);
+  });
+
+  test('이미 폐기된 명령을 실행하면 시작할 때 던진다', () async {
+    // 위와 반대 방향이다. 폐기된 뒤에 **새로** 실행하는 것은 호출부의
+    // 버그이고, 조용히 삼키면 `logout_viewmodel_test.dart`가 폐기 전파를
+    // 증명할 방법을 잃는다.
+    final command = Command0<void>(() async => const Result.ok(null));
+    command.dispose();
+
+    await expectLater(command.execute(), throwsA(isA<FlutterError>()));
   });
 }

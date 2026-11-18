@@ -11,6 +11,15 @@
 // 그래서 "로그인은 됐는데 화면은 옛 계정의 보드를 그대로 보여준다"가
 // 구조적으로 가능하다. 다이얼로그만 테스트하면 그것을 볼 수 없다 —
 // ViewModel은 올바른 답을 돌려주고 초록이 된다.
+//
+// **여기서 덮지 못하는 것 하나.** 대역에는 네트워크 지연이 없어서 전환의
+// 두 호출이 한 마이크로태스크에 끝난다. 실제 Firebase에서는 그 사이에
+// 프레임이 여럿 지나가고, 라우터가 화면을 먼저 철거해 ViewModel이
+// `dispose`된 뒤에 명령이 돌아온다 — 폐기된 `Command`에 알리면 단정
+// 위반으로 터진다. 그 경로는 `test/utils/command_test.dart`의
+// '실행 도중 폐기돼도 완료할 때 던지지 않는다'가 지킨다. 지연을 흉내 낸
+// 위젯 테스트도 써 봤지만 `endOfFrame` 대기와 가짜 시계가 맞물려 러너가
+// 멈춘다 — 느려서가 아니라 정착 조건이 영영 만족되지 않는다.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -147,6 +156,11 @@ void main() {
     await _openSwitchDialog(tester);
     await _submit(tester, email: _bob, password: _password);
 
+    // 전환 도중 화면이 뜯기면서 ViewModel이 dispose된다. 그 뒤에 명령이
+    // 완료되며 notifyListeners를 부르면 단정 위반으로 터진다.
+    expect(tester.takeException(), isNull,
+        reason: '전환 도중 예외가 올라왔다');
+
     // 세션이 바뀌었다.
     expect(auth.email, _bob);
 
@@ -154,6 +168,24 @@ void main() {
     // 보면 ViewModel이 옛 ownerId를 든 채로도 초록이 된다.
     expect(find.text('밥의 보드'), findsOneWidget);
     expect(find.text('앨리스의 보드'), findsNothing);
+  });
+
+  testWidgets('전환은 보드 목록에서만 닿는다 — 깊은 경로 문제가 없다',
+      (tester) async {
+    // 칸반 경로는 `/boards/:boardId`이고 그 id는 **옛 사용자의** 보드다.
+    // 거기서 전환할 수 있다면 새 사용자가 존재하지 않는 보드에 남아
+    // 빈 화면이나 permission-denied를 보게 된다. 지금은 계정 메뉴가 보드
+    // 목록 AppBar에만 있어서 그 상황이 생기지 않는다.
+    //
+    // 이 테스트는 그 전제를 지킨다 — 나중에 칸반 AppBar에 계정 메뉴를
+    // 달면 여기서 빨개지고, 그때 `boardId`를 어떻게 할지 정해야 한다.
+    final auth = await _signedInAsAlice();
+    await _mount(tester, auth);
+
+    await tester.tap(find.text('앨리스의 보드'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountMenuButton), findsNothing,
+        reason: '칸반 AppBar에는 계정 메뉴가 없다 — 이 테스트의 전제가 바뀌었다');
   });
 
   testWidgets('같은 계정이면 안내하고 아무것도 바꾸지 않는다', (tester) async {

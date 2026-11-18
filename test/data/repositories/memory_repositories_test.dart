@@ -242,6 +242,39 @@ void main() {
       expect(auth.userId, isNull);
     });
 
+    test('들어온 주소가 그대로 신원이 된다', () async {
+      // 고정값이던 때는 '다른 계정으로 로그인'이 데모에서만 아무 일도 하지
+      // 않았다 — 창도 뜨고 스낵바도 뜨는데 AppBar의 계정은 그대로였다.
+      final auth = AuthRepositoryMemory();
+      expect(auth.email, 'hardy@test.com');
+
+      await auth.signIn(email: 'other@test.com', password: 'pw');
+
+      expect(auth.email, 'other@test.com');
+      expect(auth.userId, isNot(AuthRepositoryMemory.defaultUserId),
+          reason: '다른 계정이 시드 데이터를 보면 안 된다');
+    });
+
+    test('대소문자와 공백은 무시한다 — 전환 창의 같은 계정 검사와 같은 규칙', () async {
+      final auth = AuthRepositoryMemory();
+
+      await auth.signIn(email: '  Hardy@Test.com ', password: 'pw');
+
+      expect(auth.email, 'hardy@test.com');
+      expect(auth.userId, AuthRepositoryMemory.defaultUserId,
+          reason: '시드 계정으로 돌아왔는데 다른 uid를 받았다');
+    });
+
+    test('시드 계정으로 돌아오면 데이터가 다시 보인다', () async {
+      final auth = AuthRepositoryMemory();
+      await auth.signIn(email: 'other@test.com', password: 'pw');
+      expect(auth.userId, isNot(AuthRepositoryMemory.defaultUserId));
+
+      await auth.signIn(email: 'hardy@test.com', password: 'pw');
+
+      expect(auth.userId, AuthRepositoryMemory.defaultUserId);
+    });
+
     test('아무 자격으로나 다시 들어올 수 있다', () async {
       final auth = AuthRepositoryMemory();
       await auth.signOut();
