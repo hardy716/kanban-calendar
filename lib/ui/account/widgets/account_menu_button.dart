@@ -4,12 +4,14 @@ import '../../../domain/models/auth/auth_outcome.dart';
 import '../../../utils/result.dart';
 import '../view_models/change_password_viewmodel.dart';
 import '../view_models/delete_account_viewmodel.dart';
+import '../view_models/switch_account_viewmodel.dart';
 import 'change_password_dialog.dart';
+import 'switch_account_dialog.dart';
 import '../../core/ui/error_feedback.dart';
 import '../../core/ui/status_banner.dart';
 import '../../core/localization/generated/app_localizations.dart';
 
-/// AppBar의 더보기 메뉴. 지금은 계정 탈퇴 하나만 들어 있다.
+/// AppBar의 더보기 메뉴. 계정에 관한 동작들이 여기 모인다.
 ///
 /// 로그아웃처럼 아이콘을 하나 더 두지 **않는다.** 되돌릴 수 없는 동작이
 /// 로그아웃 옆에 한 번의 탭 거리로 놓이면, 둘을 헷갈려 누르는 길이 생긴다.
@@ -23,10 +25,12 @@ class AccountMenuButton extends StatelessWidget {
     super.key,
     required this.viewModel,
     required this.changePasswordViewModel,
+    required this.switchAccountViewModel,
   });
 
   final DeleteAccountViewModel viewModel;
   final ChangePasswordViewModel changePasswordViewModel;
+  final SwitchAccountViewModel switchAccountViewModel;
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +43,16 @@ class AccountMenuButton extends StatelessWidget {
         PopupMenuItem<void>(
           // 메뉴를 닫은 뒤에 연다 — 닫히는 애니메이션과 겹치면 다이얼로그가
           // 메뉴의 라우트에 묶여 함께 사라진다.
+          onTap: () => WidgetsBinding.instance.addPostFrameCallback(
+            (_) => showSwitchAccountDialog(context, switchAccountViewModel),
+          ),
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.switch_account_outlined),
+            title: Text(l10n.switchAccount),
+          ),
+        ),
+        PopupMenuItem<void>(
           onTap: () => WidgetsBinding.instance.addPostFrameCallback(
             (_) => showChangePasswordDialog(context, changePasswordViewModel),
           ),

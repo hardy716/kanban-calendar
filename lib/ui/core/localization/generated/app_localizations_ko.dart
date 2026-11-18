@@ -434,4 +434,27 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get settings => '설정';
+
+  @override
+  String get switchAccount => '다른 계정으로 로그인';
+
+  @override
+  String get switchAccountTitle => '다른 계정으로 로그인';
+
+  @override
+  String switchAccountBody(String email) {
+    return '다른 계정으로 로그인합니다. $email 계정에서는 로그아웃됩니다.';
+  }
+
+  @override
+  String signedInAs(String email) {
+    return '$email 계정으로 로그인했습니다';
+  }
+
+  @override
+  String get alreadySignedInAsThis => '이미 이 계정으로 로그인되어 있습니다.';
+
+  @override
+  String get switchNeedsVerification =>
+      '그 계정은 아직 이메일 인증이 끝나지 않았습니다. 메일함을 확인한 뒤 다시 로그인하세요.';
 }

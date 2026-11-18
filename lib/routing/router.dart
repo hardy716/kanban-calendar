@@ -10,6 +10,7 @@ import '../ui/calendar/widgets/calendar_screen.dart';
 import '../ui/core/ui/error_screen.dart';
 import '../ui/account/view_models/change_password_viewmodel.dart';
 import '../ui/account/view_models/delete_account_viewmodel.dart';
+import '../ui/account/view_models/switch_account_viewmodel.dart';
 import '../ui/account/view_models/logout_viewmodel.dart';
 import '../ui/kanban/view_models/kanban_viewmodel.dart';
 import '../ui/kanban/widgets/kanban_screen.dart';
@@ -66,6 +67,8 @@ GoRouter router(AuthRepository authRepository) => GoRouter(
             logoutViewModel: LogoutViewModel(authRepository: context.read()),
             changePasswordViewModel:
                 ChangePasswordViewModel(authRepository: context.read()),
+            switchAccountViewModel:
+                SwitchAccountViewModel(authRepository: context.read()),
             deleteAccountViewModel: DeleteAccountViewModel(
               authRepository: context.read(),
               boardRepository: context.read(),

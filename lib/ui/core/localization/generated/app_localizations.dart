@@ -871,6 +871,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Settings'**
   String get settings;
+
+  /// No description provided for @switchAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch account'**
+  String get switchAccount;
+
+  /// No description provided for @switchAccountTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch Account'**
+  String get switchAccountTitle;
+
+  /// 전환 창의 본문. 지금 계정 주소를 넣어 무엇을 잃는지 분명히 한다
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with another account. You will be signed out of {email}.'**
+  String switchAccountBody(String email);
+
+  /// 전환 성공 스낵바
+  ///
+  /// In en, this message translates to:
+  /// **'Signed in as {email}'**
+  String signedInAs(String email);
+
+  /// No description provided for @alreadySignedInAsThis.
+  ///
+  /// In en, this message translates to:
+  /// **'You are already signed in with this account.'**
+  String get alreadySignedInAsThis;
+
+  /// No description provided for @switchNeedsVerification.
+  ///
+  /// In en, this message translates to:
+  /// **'That account\'s email is not verified yet. Check your inbox and sign in again.'**
+  String get switchNeedsVerification;
 }
 
 class _AppLocalizationsDelegate

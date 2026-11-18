@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/domain/models/auth/auth_outcome.dart';
 import 'package:kanban_board/ui/account/widgets/account_menu_button.dart';
 import 'package:kanban_board/ui/account/view_models/change_password_viewmodel.dart';
+import 'package:kanban_board/ui/account/view_models/switch_account_viewmodel.dart';
 import 'package:kanban_board/ui/account/view_models/delete_account_viewmodel.dart';
 
 import '../../helpers/localized.dart';
@@ -66,6 +67,8 @@ Future<_Harness> _openViaMenu(WidgetTester tester) async {
               viewModel: harness.viewModel,
               changePasswordViewModel:
                   ChangePasswordViewModel(authRepository: harness.auth),
+              switchAccountViewModel:
+                  SwitchAccountViewModel(authRepository: harness.auth),
             ),
           ],
         ),

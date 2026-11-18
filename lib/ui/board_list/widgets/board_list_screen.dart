@@ -6,6 +6,7 @@ import '../../../routing/routes.dart';
 import '../../settings/view_models/theme_viewmodel.dart';
 import '../../account/view_models/change_password_viewmodel.dart';
 import '../../account/view_models/delete_account_viewmodel.dart';
+import '../../account/view_models/switch_account_viewmodel.dart';
 import '../../account/view_models/logout_viewmodel.dart';
 import '../../account/widgets/account_menu_button.dart';
 import '../../account/widgets/logout_button.dart';
@@ -34,12 +35,14 @@ class BoardListScreen extends StatefulWidget {
     required this.logoutViewModel,
     required this.deleteAccountViewModel,
     required this.changePasswordViewModel,
+    required this.switchAccountViewModel,
   });
 
   final BoardListViewModel viewModel;
   final LogoutViewModel logoutViewModel;
   final DeleteAccountViewModel deleteAccountViewModel;
   final ChangePasswordViewModel changePasswordViewModel;
+  final SwitchAccountViewModel switchAccountViewModel;
 
   @override
   State<BoardListScreen> createState() => _BoardListScreenState();
@@ -71,6 +74,9 @@ class _BoardListScreenState extends State<BoardListScreen> {
     if (oldWidget.changePasswordViewModel != widget.changePasswordViewModel) {
       oldWidget.changePasswordViewModel.dispose();
     }
+    if (oldWidget.switchAccountViewModel != widget.switchAccountViewModel) {
+      oldWidget.switchAccountViewModel.dispose();
+    }
   }
 
   @override
@@ -79,6 +85,7 @@ class _BoardListScreenState extends State<BoardListScreen> {
     widget.logoutViewModel.dispose();
     widget.deleteAccountViewModel.dispose();
     widget.changePasswordViewModel.dispose();
+    widget.switchAccountViewModel.dispose();
     super.dispose();
   }
 
@@ -100,6 +107,7 @@ class _BoardListScreenState extends State<BoardListScreen> {
             AccountMenuButton(
               viewModel: widget.deleteAccountViewModel,
               changePasswordViewModel: widget.changePasswordViewModel,
+              switchAccountViewModel: widget.switchAccountViewModel,
             ),
             const SizedBox(width: 4),
           ],

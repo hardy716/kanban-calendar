@@ -128,5 +128,11 @@
   "nextDay": "다음 날",
   "nextWeek": "다음 주",
   "nextMonth": "다음 달",
-  "settings": "설정"
+  "settings": "설정",
+  "switchAccount": "다른 계정으로 로그인",
+  "switchAccountTitle": "다른 계정으로 로그인",
+  "switchAccountBody": "다른 계정으로 로그인합니다. {email} 계정에서는 로그아웃됩니다.",
+  "signedInAs": "{email} 계정으로 로그인했습니다",
+  "alreadySignedInAsThis": "이미 이 계정으로 로그인되어 있습니다.",
+  "switchNeedsVerification": "그 계정은 아직 이메일 인증이 끝나지 않았습니다. 메일함을 확인한 뒤 다시 로그인하세요."
 }

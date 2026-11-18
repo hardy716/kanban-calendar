@@ -15,6 +15,7 @@ import 'package:kanban_board/ui/core/themes/theme.dart';
 import 'package:kanban_board/domain/models/auth/auth_outcome.dart';
 import 'package:kanban_board/ui/account/widgets/account_menu_button.dart';
 import 'package:kanban_board/ui/account/view_models/change_password_viewmodel.dart';
+import 'package:kanban_board/ui/account/view_models/switch_account_viewmodel.dart';
 import 'package:kanban_board/ui/account/view_models/delete_account_viewmodel.dart';
 import 'package:kanban_board/utils/result.dart';
 
@@ -75,6 +76,8 @@ Future<_Harness> _openDialog(
               taskRepository: harness.tasks,
             ),
             changePasswordViewModel: harness.viewModel,
+            switchAccountViewModel:
+                SwitchAccountViewModel(authRepository: harness.auth),
           ),
         ]),
       ),

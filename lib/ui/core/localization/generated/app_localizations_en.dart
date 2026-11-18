@@ -447,4 +447,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settings => 'Settings';
+
+  @override
+  String get switchAccount => 'Switch account';
+
+  @override
+  String get switchAccountTitle => 'Switch Account';
+
+  @override
+  String switchAccountBody(String email) {
+    return 'Sign in with another account. You will be signed out of $email.';
+  }
+
+  @override
+  String signedInAs(String email) {
+    return 'Signed in as $email';
+  }
+
+  @override
+  String get alreadySignedInAsThis =>
+      'You are already signed in with this account.';
+
+  @override
+  String get switchNeedsVerification =>
+      'That account\'s email is not verified yet. Check your inbox and sign in again.';
 }

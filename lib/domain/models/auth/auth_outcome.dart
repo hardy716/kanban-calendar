@@ -116,3 +116,46 @@ class WrongCurrentPassword extends ChangePasswordOutcome {
 class NewPasswordTooWeak extends ChangePasswordOutcome {
   const NewPasswordTooWeak();
 }
+
+/// 다른 계정으로 갈아타는 시도가 **성공적으로 끝났을 때** 그 답.
+///
+/// 각 경우가 "지금 세션이 누구인가"를 함께 말한다. 그것이 이 흐름의 핵심
+/// 위험이기 때문이다 — 전환은 지금 쓰고 있는 세션을 건드리는 유일한 동작이라,
+/// 실패했을 때 어느 계정에 남아 있는지가 분명하지 않으면 사용자는 자기가
+/// 로그아웃됐는지조차 모른다.
+sealed class SwitchAccountOutcome {
+  const SwitchAccountOutcome();
+}
+
+/// 새 계정으로 바뀌었다. 옛 세션은 사라졌다.
+class AccountSwitched extends SwitchAccountOutcome {
+  const AccountSwitched();
+}
+
+/// 지금 로그인된 바로 그 계정이다. **아무 일도 하지 않았다.**
+///
+/// 서버에 묻지 않고 거른다 — 같은 계정으로 다시 로그인하는 것은 성공해
+/// 버리므로, 서버에 맡기면 "전환했다"는 답을 받고 사용자는 무엇이 바뀐
+/// 건지 알 수 없다.
+class SameAccount extends SwitchAccountOutcome {
+  const SameAccount();
+}
+
+/// 이메일이나 비밀번호가 틀렸다. **옛 세션은 그대로다.**
+///
+/// 먼저 로그아웃하지 않는 이유가 이 경우에 있다 — 오타 한 번에 쓰고 있던
+/// 세션을 잃으면 안 된다. [SwitchAccountViewModel]의 머리말 참고.
+class SwitchCredentialsRejected extends SwitchAccountOutcome {
+  const SwitchCredentialsRejected();
+}
+
+/// 자격은 맞았지만 그 계정의 이메일이 인증되지 않았다.
+///
+/// **세션은 이미 그 계정으로 바뀌었다.** Firebase의 로그인은 성공했고,
+/// 미인증이라는 사실은 그 뒤에 드러난다(`AuthRepository.signIn`이
+/// `NeedsEmailVerification`을 돌려주는 경로와 같다). `isAuthenticated`가
+/// false가 되므로 라우터가 로그인 화면으로 보낸다 — 옛 계정으로 돌아가려면
+/// 거기서 다시 로그인해야 한다. 그 사실을 사용자에게 말해야 한다.
+class SwitchNeedsEmailVerification extends SwitchAccountOutcome {
+  const SwitchNeedsEmailVerification();
+}
