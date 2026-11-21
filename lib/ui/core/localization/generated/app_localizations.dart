@@ -386,6 +386,12 @@ abstract class AppLocalizations {
   /// **'+{count} more'**
   String moreCount(int count);
 
+  /// Affordance shown under a truncated task description on a card
+  ///
+  /// In en, this message translates to:
+  /// **'more...'**
+  String get showMore;
+
   /// No description provided for @taskTitle.
   ///
   /// In en, this message translates to:
@@ -757,6 +763,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Too many attempts. Please wait a moment and try again.'**
   String get errorTooManyRequests;
+
+  /// Title of the screen shown for an unknown route
+  ///
+  /// In en, this message translates to:
+  /// **'Page not found'**
+  String get pageNotFound;
+
+  /// No description provided for @pageNotFoundBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The address may be wrong, or the page may have moved.'**
+  String get pageNotFoundBody;
+
+  /// No description provided for @goToMyBoards.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to my boards'**
+  String get goToMyBoards;
 
   /// No description provided for @errorUnexpected.
   ///

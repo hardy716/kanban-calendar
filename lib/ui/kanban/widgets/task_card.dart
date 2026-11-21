@@ -3,6 +3,7 @@ import 'package:timeago/timeago.dart' as timeago;
 
 import '../../../domain/models/task/task.dart';
 import '../../../utils/dates.dart';
+import '../../core/localization/generated/app_localizations.dart';
 import '../../core/ui/pointer_aware_draggable.dart';
 
 class TaskCard extends StatefulWidget {
@@ -33,6 +34,7 @@ class _TaskCardState extends State<TaskCard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     final dateLabel = taskDateLabel(widget.task.startDate, widget.task.dueDate);
     final overdue = widget.task.isOverdueOn(DateUtils.dateOnly(DateTime.now()));
 
@@ -182,7 +184,7 @@ class _TaskCardState extends State<TaskCard> {
                               if (!_isHovering && hasMoreLines) ...[
                                 const SizedBox(height: 8),
                                 Text(
-                                  'more...',
+                                  l10n.showMore,
                                   style: textStyle?.copyWith(
                                     color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
                                     fontSize: (textStyle.fontSize ?? 12) * 0.9,

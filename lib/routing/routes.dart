@@ -14,7 +14,17 @@ abstract final class Routes {
   static const boardListName = 'boardList';
 
   /// 보드 하나를 여는 칸반. `:boardId`는 go_router의 경로 파라미터다.
-  static const kanbanPath = '$boardListPath/:boardId';
+  ///
+  /// 이 라우트는 [boardListPath]의 **자식**이다. 그래서 `/boards/b1`로
+  /// 가면 go_router가 보드 목록을 아래에 깔고 칸반을 그 위에 얹는다 —
+  /// pop할 것이 생기고, 그래야 iOS의 가장자리 스와이프와 안드로이드의
+  /// 시스템 뒤로 가기가 동작한다(`test/routing/back_stack_test.dart`).
+  /// 형제 최상위였을 때는 `go`가 스택을 갈아끼워 돌아갈 곳이 없었다.
+  ///
+  /// 자식 라우트의 경로는 상대적이어야 하므로 [kanbanSubPath]를 따로 둔다.
+  /// 바깥에서 쓰는 전체 경로는 그대로 [kanbanPath]·[kanbanOf]다.
+  static const kanbanSubPath = ':boardId';
+  static const kanbanPath = '$boardListPath/$kanbanSubPath';
   static const kanbanName = 'kanban';
 
   static const calendarPath = '/calendar';

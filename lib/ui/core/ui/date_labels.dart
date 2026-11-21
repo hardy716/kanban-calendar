@@ -53,6 +53,29 @@ final _knownSunday = DateTime(2024, 1, 7);
 String fullDateLabel(DateTime date, String locale) =>
     DateFormat.yMMMMEEEEd(locale).format(date);
 
+/// 태스크 창의 날짜 칸에 표시하는 날짜.
+/// en `10/15/2026` / ko `2026. 10. 15.`
+///
+/// 한때 이 자리는 연·월·일을 손으로 이어 붙여 `2026-10-15`를 냈다. 번역할
+/// 글자가 없어 i18n 작업에서 눈에 띄지 않았지만, 앱 안에서 **혼자 로케일을
+/// 무시하는 표기**였다.
+///
+/// [shortDate]`(10/15)`를 쓰지 않는 이유는 연도다. 카드 배지는 눈앞의
+/// 일정이라 연도를 생략해도 되지만, 이 칸은 **방금 고른 값을 확인하는
+/// 자리**라 내년 마감이 올해처럼 보이면 안 된다.
+///
+/// [fullDateLabel] 계열의 철자 형태(`DateFormat.yMMMd` → `Oct 15, 2026` /
+/// `2026년 10월 15일`)도 아니다. **재 봤더니 폰에서 두 줄로 꺾인다** —
+/// 좁은 폭에서 날짜 칸은 다이얼로그 전체 폭을 쓰는데, 거기서 글자에 남는
+/// 자리는 320px에서 124px·390px에서 194px이고 `yMMMd`는 영어 198px,
+/// 한국어 214.5px를 요구한다. 칸 높이가 24에서 48로 뛰면, 가뜩이나 아래가
+/// 잘리는 창에서 날짜 행이 더 밀려난다.
+///
+/// 그래서 숫자 형태에 연도만 더한 `yMd`를 쓴다. 옛 표기가 들어가던 자리에
+/// 그대로 들어가면서 로케일을 따른다.
+String numericDateLabel(DateTime date, String locale) =>
+    DateFormat.yMd(locale).format(date);
+
 /// 날짜 범위 필터 바의 라벨. en `10/12 - 10/15 (4 days)` / ko `10/12 - 10/15 (4일)`
 ///
 /// 한쪽만 지정된 범위는 지금 UI로 만들 수 없지만(`showDateRangePicker`가

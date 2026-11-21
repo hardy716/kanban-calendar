@@ -1,4 +1,4 @@
-package com.hardy.template
+package com.hardy.kanbanboard
 
 import io.flutter.embedding.android.FlutterActivity
 

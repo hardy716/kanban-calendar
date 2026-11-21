@@ -20,11 +20,11 @@ void main() {
 
   final themes = {'light': AppTheme.lightTheme, 'dark': AppTheme.darkTheme};
 
-  Widget buildDialog({Task? task, required ThemeData theme}) {
+  Widget buildDialog({Task? task, required ThemeData theme, Locale? locale}) {
     return MaterialApp(
       localizationsDelegates: appLocalizationsDelegatesForTest,
       supportedLocales: supportedLocalesForTest,
-      locale: testLocale,
+      locale: locale ?? testLocale,
       theme: theme,
       home: TaskDialog(
         task: task,
@@ -70,27 +70,56 @@ void main() {
     }
   });
 
-  testWidgets(
-    '양쪽 날짜가 있는 기존 태스크를 편집: 오버플로 없음, yyyy-MM-dd 포맷 표시',
-    (tester) async {
+  group('날짜 칸 표기', () {
+    // 이 자리는 한때 연·월·일을 손으로 이어 붙여 `2026-10-01`을 냈다. 숫자뿐이라
+    // 번역 테스트에 걸리지 않은 채 앱 안에서 혼자 다른 표기로 남아 있었다 —
+    // 바로 옆 날짜 선택기는 같은 날을 "10월 1일"이라고 말한다.
+    //
+    // `date_labels_test.dart`가 포맷 함수 자체를 두 언어로 본다. 여기서 보는
+    // 것은 **배선**이다: 다이얼로그가 지금 그려지는 로케일을 그 함수에
+    // 넘기는가. 로케일을 넘기지 않아도 영어 기대는 통과하므로, 한국어 쪽이
+    // 이 테스트의 존재 이유다.
+    final task = Task(
+      id: 't1',
+      title: 'Existing task',
+      status: TaskStatus.inProgress,
+      boardId: 'b1',
+      startDate: DateTime(2026, 10, 1),
+      dueDate: DateTime(2026, 10, 15),
+      createdAt: DateTime(2026, 9, 1),
+    );
+
+    testWidgets('영어: 오버플로 없이 로케일 표기로 뜬다', (tester) async {
       setSurface(tester, 1440);
-      final task = Task(
-        id: 't1',
-        title: 'Existing task',
-        status: TaskStatus.inProgress,
-        boardId: 'b1',
-        startDate: DateTime(2026, 10, 1),
-        dueDate: DateTime(2026, 10, 15),
-        createdAt: DateTime(2026, 9, 1),
-      );
       await tester.pumpWidget(buildDialog(task: task, theme: AppTheme.lightTheme));
       await tester.pump();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('2026-10-01'), findsOneWidget);
-      expect(find.text('2026-10-15'), findsOneWidget);
-    },
-  );
+      expect(find.text('10/1/2026'), findsOneWidget);
+      expect(find.text('10/15/2026'), findsOneWidget);
+    });
+
+    testWidgets('한국어: 같은 값이 한국어 표기로 뜬다', (tester) async {
+      setSurface(tester, 1440);
+      await tester.pumpWidget(buildDialog(
+        task: task,
+        theme: AppTheme.lightTheme,
+        locale: const Locale('ko'),
+      ));
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('2026. 10. 1.'), findsOneWidget);
+      expect(find.text('2026. 10. 15.'), findsOneWidget);
+      // 옛 표기가 남아 있으면 여기서 걸린다.
+      expect(find.text('2026-10-01'), findsNothing);
+    });
+
+    // 좁은 폭에서 **한 줄에 들어가는지**는 여기서 보지 않는다. 위젯 테스트의
+    // 기본 폰트는 글리프마다 정사각형이라 글자 수만 재는 셈이고, 그 자로는
+    // 옛 표기 `2026-10-15`조차 넘친다고 나온다. 실제 Pretendard로 재는 일은
+    // `task_dialog_date_fit_test.dart`가 맡는다.
+  });
 
   group('보드 선택기', () {
     testWidgets('boardOptions가 비어 있으면(기본값) 선택기가 없고 드롭다운은 Status 하나뿐이다',
@@ -399,13 +428,13 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.text('Not set'), findsNWidgets(2));
-      expect(find.text('2026-10-20'), findsNothing);
-      expect(find.text('2026-10-25'), findsNothing);
+      expect(find.text('10/20/2026'), findsNothing);
+      expect(find.text('10/25/2026'), findsNothing);
     },
   );
 
   testWidgets(
-    'Add 흐름 prefill: initialStartDate/initialDueDate가 날짜 필드에 yyyy-MM-dd로 표시된다',
+    'Add 흐름 prefill: initialStartDate/initialDueDate가 날짜 필드에 로케일 표기로 뜬다',
     (tester) async {
       setSurface(tester, 1440);
 
@@ -424,8 +453,8 @@ void main() {
       await tester.pump();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('2026-10-20'), findsOneWidget);
-      expect(find.text('2026-10-25'), findsOneWidget);
+      expect(find.text('10/20/2026'), findsOneWidget);
+      expect(find.text('10/25/2026'), findsOneWidget);
     },
   );
 
@@ -468,105 +497,135 @@ void main() {
     },
   );
 
-  group('낮은 창 높이 — 액션 버튼은 스크롤 밖으로 밀려나면 안 된다', () {
-    // macOS 앱을 800x632로 띄우고 카드를 열었을 때 Save/Cancel이 보이지
-    // 않았다. 다이얼로그는 화면 안에 들어와 있었는데, 버튼이
-    // SingleChildScrollView **안에** 있어서 내용과 함께 아래로 밀려난
-    // 것이다. 스크롤하면 닿기는 하지만, 스크롤해야 한다는 걸 모르면
-    // 저장할 방법이 없어 보인다.
+  group('낮은 창 높이', () {
+    // 두 가지 걱정이 겹쳐 있는 자리다.
     //
-    // 기존 테스트가 전부 height=800으로만 돌아서 이 경로를 한 번도 지나지
-    // 않았다.
-    const height = 500.0;
+    // 하나(옛것): macOS 앱을 800x632로 띄우고 카드를 열었을 때 Save/Cancel이
+    // 보이지 않았다. 버튼이 `SingleChildScrollView` **안에** 있어서 내용과
+    // 함께 아래로 밀려난 것이다. 제목/액션은 고정, 내용만 스크롤 — 그
+    // 구조를 여기서 지킨다.
+    //
+    // 둘(새것): 이제 창이 낮으면 **설명 칸이 줄어** 내용이 뷰포트 안에
+    // 들어간다(iOS QA 결함 4의 수정). 그래서 500에서는 스크롤이 아예 생기지
+    // 않는다. 옛 테스트는 그 높이에서 `maxScrollExtent > 0`을 비공허성
+    // 가드로 썼고, 그 전제가 바뀌었다. 두 높이로 나눠 각각을 본다.
+    //
+    //   500 — 설명이 눌리지만 아직 다 들어간다. 스크롤 없음.
+    //   380 — 설명이 한 줄 바닥(56)까지 눌려도 모자란다. 스크롤 폴백 작동.
 
-    Future<ScrollPosition> pumpShort(WidgetTester tester, {Task? task}) async {
+    Future<void> pumpAt(WidgetTester tester, double height, {Task? task}) async {
       setSurface(tester, 900, height: height);
       await tester.pumpWidget(buildDialog(task: task, theme: AppTheme.darkTheme));
       await tester.pump();
-
-      final scrollView = find.byType(SingleChildScrollView);
-      expect(scrollView, findsOneWidget, reason: '내용 스크롤 영역이 하나여야 한다');
-      // TextField도 내부에 Scrollable을 갖고 있으므로 가장 바깥 것을 집는다.
-      final position = tester
-          .state<ScrollableState>(
-            find
-                .descendant(of: scrollView, matching: find.byType(Scrollable))
-                .first,
-          )
-          .position;
-      // 비공허성: 이 높이에서 내용이 실제로 넘쳐야 단정에 뜻이 있다.
-      expect(
-        position.maxScrollExtent,
-        greaterThan(0),
-        reason: '내용이 넘치지 않으면 "버튼이 밀려나지 않는다"가 공짜로 '
-            '통과한다 — 높이를 더 줄여라',
-      );
-      return position;
     }
 
-    testWidgets('Save와 Cancel이 스크롤 없이 화면 안에 보인다', (tester) async {
-      final task = Task(
-        id: 't1',
-        title: 'Existing',
-        status: TaskStatus.backlog,
-        boardId: 'b1',
-        createdAt: DateTime(2026, 9, 1),
-      );
-      await pumpShort(tester, task: task);
+    /// 내용 영역의 스크롤 위치. `TextField`도 제 안에 [Scrollable]을 갖고
+    /// 있으므로 가장 바깥 것을 집는다.
+    ScrollPosition contentScroll(WidgetTester tester) {
+      final scrollView = find.byType(SingleChildScrollView);
+      expect(scrollView, findsOneWidget, reason: '내용 스크롤 영역이 하나여야 한다');
+      return tester
+          .state<ScrollableState>(
+            find.descendant(of: scrollView, matching: find.byType(Scrollable)).first,
+          )
+          .position;
+    }
 
-      expect(tester.takeException(), isNull);
+    double descriptionHeight(WidgetTester tester) =>
+        tester.getRect(find.byType(TextField).at(1)).height;
 
-      final buttons = {
-        'Save': find.widgetWithText(FilledButton, 'Save'),
-        'Cancel': find.widgetWithText(TextButton, 'Cancel'),
-      };
-      for (final entry in buttons.entries) {
-        final rect = tester.getRect(entry.value);
-        expect(
-          rect.bottom,
-          lessThanOrEqualTo(height),
-          reason: '${entry.key}의 아래쪽이 화면 밖이다 '
-              '(bottom=${rect.bottom}, 화면=$height)',
+    group('500 — 설명이 줄어 내용이 다 들어간다', () {
+      testWidgets('스크롤이 생기지 않는다', (tester) async {
+        await pumpAt(tester, 500);
+
+        expect(tester.takeException(), isNull);
+        expect(contentScroll(tester).maxScrollExtent, 0.0,
+            reason: '설명이 줄어 들어가야 하는데 내용이 넘쳤다');
+      });
+
+      testWidgets('비공허성: 설명이 실제로 눌려 있다', (tester) async {
+        // 이 높이에서 설명이 넉넉하면 위 단정은 "원래 여유가 있다"는
+        // 이유로 공짜로 통과한다. 높은 창과 비교해 실제로 줄었는지 본다.
+        await pumpAt(tester, 500);
+        final squeezed = descriptionHeight(tester);
+
+        await pumpAt(tester, 900);
+        final roomy = descriptionHeight(tester);
+
+        expect(squeezed, lessThan(roomy),
+            reason: '낮은 창에서도 설명이 그대로다 — 창이 눌린 상태가 아니다');
+      });
+
+      testWidgets('Save와 Cancel이 화면 안에 보인다', (tester) async {
+        await pumpAt(
+          tester,
+          500,
+          task: Task(
+            id: 't1',
+            title: 'Existing',
+            status: TaskStatus.backlog,
+            boardId: 'b1',
+            createdAt: DateTime(2026, 9, 1),
+          ),
         );
-        expect(rect.top, greaterThanOrEqualTo(0.0));
-      }
+
+        expect(tester.takeException(), isNull);
+
+        for (final entry in {
+          'Save': find.widgetWithText(FilledButton, 'Save'),
+          'Cancel': find.widgetWithText(TextButton, 'Cancel'),
+        }.entries) {
+          final rect = tester.getRect(entry.value);
+          expect(rect.bottom, lessThanOrEqualTo(500.0),
+              reason: '${entry.key}의 아래쪽이 화면 밖이다 (bottom=${rect.bottom})');
+          expect(rect.top, greaterThanOrEqualTo(0.0));
+        }
+      });
     });
 
-    testWidgets('내용을 끝까지 스크롤해도 버튼은 제자리에 있다', (tester) async {
-      final position = await pumpShort(tester);
+    group('380 — 설명이 바닥까지 눌려도 모자라 스크롤로 넘어간다', () {
+      testWidgets('비공허성: 이 높이에서는 실제로 넘친다', (tester) async {
+        await pumpAt(tester, 380);
 
-      final before = tester.getRect(find.widgetWithText(FilledButton, 'Add'));
+        expect(contentScroll(tester).maxScrollExtent, greaterThan(0),
+            reason: '내용이 넘치지 않으면 아래 단정들이 공짜로 통과한다 — '
+                '높이를 더 줄여라');
+      });
 
-      position.jumpTo(position.maxScrollExtent);
-      await tester.pump();
+      testWidgets('내용을 끝까지 스크롤해도 버튼은 제자리에 있다', (tester) async {
+        await pumpAt(tester, 380);
+        final position = contentScroll(tester);
 
-      expect(
-        tester.getRect(find.widgetWithText(FilledButton, 'Add')),
-        before,
-        reason: '버튼이 내용과 함께 움직였다 — 스크롤 영역 안에 있다는 뜻이다',
-      );
-    });
+        final before = tester.getRect(find.widgetWithText(FilledButton, 'Add'));
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pump();
 
-    testWidgets('제목도 스크롤에 밀려나지 않는다', (tester) async {
-      final position = await pumpShort(tester);
+        expect(tester.getRect(find.widgetWithText(FilledButton, 'Add')), before,
+            reason: '버튼이 내용과 함께 움직였다 — 스크롤 영역 안에 있다는 뜻이다');
+      });
 
-      final before = tester.getRect(find.text('Add Task'));
-      position.jumpTo(position.maxScrollExtent);
-      await tester.pump();
+      testWidgets('제목도 스크롤에 밀려나지 않는다', (tester) async {
+        await pumpAt(tester, 380);
+        final position = contentScroll(tester);
 
-      expect(tester.getRect(find.text('Add Task')), before);
-    });
+        final before = tester.getRect(find.text('Add Task'));
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pump();
 
-    testWidgets('넘치는 내용은 여전히 스크롤로 닿는다', (tester) async {
-      final position = await pumpShort(tester);
+        expect(tester.getRect(find.text('Add Task')), before);
+      });
 
-      position.jumpTo(position.maxScrollExtent);
-      await tester.pump();
+      testWidgets('넘치는 내용은 스크롤로 닿는다', (tester) async {
+        await pumpAt(tester, 380);
+        final position = contentScroll(tester);
 
-      expect(tester.takeException(), isNull);
-      // 맨 아래 필드가 보이는 자리까지 왔다.
-      expect(tester.getRect(find.text('Due date')).bottom,
-          lessThanOrEqualTo(height));
+        position.jumpTo(position.maxScrollExtent);
+        await tester.pump();
+
+        expect(tester.takeException(), isNull);
+        expect(tester.getRect(find.text('Due date')).bottom,
+            lessThanOrEqualTo(380.0));
+      });
     });
   });
 }

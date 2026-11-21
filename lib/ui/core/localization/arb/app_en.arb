@@ -97,6 +97,10 @@
       }
     }
   },
+  "showMore": "more...",
+  "@showMore": {
+    "description": "Affordance shown under a truncated task description on a card"
+  },
   "taskTitle": "Title",
   "enterTaskTitle": "Enter task title",
   "description": "Description",
@@ -166,6 +170,12 @@
   "errorNetworkUnavailable": "Cannot reach the network. Check your connection.",
   "errorNotFound": "That item no longer exists.",
   "errorTooManyRequests": "Too many attempts. Please wait a moment and try again.",
+  "pageNotFound": "Page not found",
+  "@pageNotFound": {
+    "description": "Title of the screen shown for an unknown route"
+  },
+  "pageNotFoundBody": "The address may be wrong, or the page may have moved.",
+  "goToMyBoards": "Go to my boards",
   "errorUnexpected": "Something went wrong.",
   "lightMode": "Light mode",
   "darkMode": "Dark mode",

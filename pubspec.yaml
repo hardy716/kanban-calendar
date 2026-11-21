@@ -62,13 +62,25 @@ flutter:
   uses-material-design: true
   generate: true
 
+  # 400~700 **네 벌만** 싣는다. 한글 폰트는 한 벌이 800KB쯤 되므로 아홉 벌을
+  # 전부 선언하면 첫 방문에 7MB가 폰트로만 나간다 — 배포 후 실측에서 전체
+  # 9.5MB 중 그만큼이 여기였다.
+  #
+  # 이 범위를 고른 근거는 둘이다. 테마는 `textTheme`을 재정의하지 않아
+  # Material 기본값을 쓰는데 그 15개 스타일이 전부 w400이고(재 봤다),
+  # `lib/`의 코드가 더하는 것은 w600과 bold(w700)뿐이다. 100~300과
+  # 800~900을 요구하는 곳은 어디에도 없다.
+  #
+  # 500을 남기는 이유는 Material 위젯이 내부에서 직접 굵기를 지정하는
+  # 경우가 있기 때문이다. 400~700을 100 간격으로 채워 두면 그 사이의
+  # 어떤 요청도 **정확히** 맞는 벌을 찾는다.
+  #
+  # 굵기를 더 쓰려면 여기에 먼저 추가해라. Flutter는 선언되지 않은 굵기를
+  # 요청받으면 조용히 가장 가까운 벌로 그린다 —
+  # `test/ui/core/font_weights_test.dart`가 그 조용한 어긋남을 막는다.
   fonts:
     - family: Pretendard
       fonts:
-        - asset: assets/fonts/Pretendard-Black.otf
-          weight: 900
-        - asset: assets/fonts/Pretendard-ExtraBold.otf
-          weight: 800
         - asset: assets/fonts/Pretendard-Bold.otf
           weight: 700
         - asset: assets/fonts/Pretendard-SemiBold.otf
@@ -77,12 +89,6 @@ flutter:
           weight: 500
         - asset: assets/fonts/Pretendard-Regular.otf
           weight: 400
-        - asset: assets/fonts/Pretendard-Light.otf
-          weight: 300
-        - asset: assets/fonts/Pretendard-ExtraLight.otf
-          weight: 200
-        - asset: assets/fonts/Pretendard-Thin.otf
-          weight: 100
   assets:
     - assets/demo/
     - assets/images/

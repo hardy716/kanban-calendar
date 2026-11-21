@@ -180,6 +180,58 @@ void main() {
     });
   });
 
+  group('numericDateLabel', () {
+    testWidgets('영어: 월/일/연', (tester) async {
+      expect(
+        await _inLocale(tester, 'en',
+            (c, _) => numericDateLabel(DateTime(2026, 11, 19), _tag(c))),
+        '11/19/2026',
+      );
+    });
+
+    testWidgets('한국어: 연. 월. 일.', (tester) async {
+      // 이 자리는 한때 `2026-11-19`를 손으로 이어 붙였다. 숫자뿐이라 번역
+      // 테스트에는 걸리지 않았고, 앱 안에서 혼자 로케일을 무시했다.
+      expect(
+        await _inLocale(tester, 'ko',
+            (c, _) => numericDateLabel(DateTime(2026, 11, 19), _tag(c))),
+        '2026. 11. 19.',
+      );
+    });
+
+    testWidgets('한 자리 월·일에 0을 덧대지 않는다', (tester) async {
+      // 옛 표기는 `padLeft(2, '0')`으로 `2026-03-07`을 냈다. 로케일 포맷은
+      // 그 자리를 각 언어의 관습에 맡긴다.
+      expect(
+        await _inLocale(tester, 'en',
+            (c, _) => numericDateLabel(DateTime(2026, 3, 7), _tag(c))),
+        '3/7/2026',
+      );
+      expect(
+        await _inLocale(tester, 'ko',
+            (c, _) => numericDateLabel(DateTime(2026, 3, 7), _tag(c))),
+        '2026. 3. 7.',
+      );
+    });
+
+    testWidgets('연도를 버리지 않는다 — shortDate와 갈리는 지점', (tester) async {
+      // 카드 배지의 `shortDate`는 `3/7`이라 내년 마감이 올해처럼 보인다.
+      // 값을 확인하는 칸에서는 그러면 안 된다.
+      final label = await _inLocale(tester, 'en',
+          (c, _) => numericDateLabel(DateTime(2027, 3, 7), _tag(c)));
+
+      expect(label, contains('2027'));
+    });
+
+    testWidgets('시각 성분이 있어도 날짜 필드만 본다', (tester) async {
+      expect(
+        await _inLocale(tester, 'ko',
+            (c, _) => numericDateLabel(DateTime(2026, 11, 19, 23, 59), _tag(c))),
+        '2026. 11. 19.',
+      );
+    });
+  });
+
   group('dateRangeLabel', () {
     testWidgets('영어: 범위와 일수를 함께 보여준다', (tester) async {
       expect(

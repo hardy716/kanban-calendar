@@ -102,11 +102,24 @@ class _CalendarScreenState extends State<CalendarScreen> {
         ],
         bottom: CalendarBottomBar(viewModel: viewModel),
       ),
-      body: Column(
-        children: [
-          UnscheduledButton(viewModel: viewModel),
-          Expanded(child: CalendarView(viewModel: viewModel)),
-        ],
+      // 가로 방향에서 노치·Dynamic Island 아래로 내용이 들어가지 않게
+      // 한다. 좌우만 켠다 — 위는 AppBar가 이미 처리하고, 아래는 홈
+      // 인디케이터만큼 본문을 올려 FAB 배치를 건드린다.
+      //
+      // 플랫폼으로 가르지 않는다. 웹·데스크톱·노치 없는 기기에서는
+      // `MediaQuery.padding`이 0이라 이 위젯이 아무것도 하지 않는다.
+      //
+      // [UnscheduledButton]이 제 안에서 다시 `SafeArea`를 쓰는데, 그쪽은
+      // 여기서 이미 소비된 인셋을 보므로 중복으로 밀리지 않는다.
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: Column(
+          children: [
+            UnscheduledButton(viewModel: viewModel),
+            Expanded(child: CalendarView(viewModel: viewModel)),
+          ],
+        ),
       ),
       floatingActionButton: CalendarAddButton(viewModel: viewModel),
     );

@@ -183,6 +183,9 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get showMore => '더보기...';
+
+  @override
   String get taskTitle => '제목';
 
   @override
@@ -370,6 +373,15 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get errorTooManyRequests => '시도가 너무 잦습니다. 잠시 후 다시 시도하세요.';
+
+  @override
+  String get pageNotFound => '페이지를 찾을 수 없습니다';
+
+  @override
+  String get pageNotFoundBody => '주소가 잘못되었거나 페이지가 옮겨졌을 수 있습니다.';
+
+  @override
+  String get goToMyBoards => '내 보드로 가기';
 
   @override
   String get errorUnexpected => '문제가 발생했습니다.';

@@ -18,7 +18,7 @@ plugins {
 }
 
 android {
-    namespace = "com.hardy.template"
+    namespace = "com.hardy.kanbanboard"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -33,7 +33,10 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.hardy.template"
+        // 스토어에 올린 뒤에는 **영구적으로 바꿀 수 없다.** 제출 전에
+        // Flutter 템플릿 기본값(`com.hardy.template`)에서 바꿨다.
+        // macOS 타겟이 이미 쓰던 ID에 맞춰 네 플랫폼을 통일했다.
+        applicationId = "com.hardy.kanbanboard"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

@@ -51,19 +51,27 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyAK3JRBpz1qOL6QwWGJa5KKrLXuX9Rybuw',
-    appId: '1:742550184807:android:7719bc224ec095e120c5c2',
+    appId: '1:742550184807:android:63b52fb09b4617b920c5c2',
     messagingSenderId: '742550184807',
     projectId: 'hardy-kanban-board',
     storageBucket: 'hardy-kanban-board.firebasestorage.app',
   );
 
+  // iOS와 macOS가 **같은 Firebase 앱 등록을 공유한다.** Firebase는 앱을
+  // 번들 ID로 식별하는데 둘 다 `com.hardy.kanbanboard`이고, iOS 플랫폼
+  // 등록은 번들 ID당 하나만 만들 수 있다(같은 ID로 또 만들려 하면 409
+  // ALREADY_EXISTS가 난다).
+  //
+  // 예전에는 iOS만 `com.hardy.template`이라 등록이 따로 있었다. 그 ID는
+  // Flutter 템플릿 기본값이었고, 스토어에 올린 뒤에는 영구적으로 바꿀 수
+  // 없어서 제출 전에 정리했다.
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyBZ4QLQ8dsJ5LUDuBVM2Xi5GAau8crZ8C4',
-    appId: '1:742550184807:ios:16d6624915152b8020c5c2',
+    appId: '1:742550184807:ios:3489a08a66c6c3ed20c5c2',
     messagingSenderId: '742550184807',
     projectId: 'hardy-kanban-board',
     storageBucket: 'hardy-kanban-board.firebasestorage.app',
-    iosBundleId: 'com.hardy.template',
+    iosBundleId: 'com.hardy.kanbanboard',
   );
 
   static const FirebaseOptions macos = FirebaseOptions(

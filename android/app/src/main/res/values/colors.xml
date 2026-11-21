@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- lib/ui/core/themes/colors.gen.dart의 ColorName.dark0.
+         앱의 기본 테마(다크)가 쓰는 scaffold 배경이고, 스플래시가 이 색이어야
+         Flutter가 첫 프레임을 그리는 순간 깜빡이지 않는다. -->
+    <color name="splash_background">#FF0D1117</color>
+</resources>

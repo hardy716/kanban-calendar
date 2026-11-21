@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/ui/dates.dart';
 import '../../core/ui/breakpoints.dart';
 import '../../core/ui/date_accent.dart';
+import '../../core/ui/date_labels.dart';
 import '../../../domain/models/task/task.dart';
 import '../../../domain/models/task/task_status.dart';
 import '../../core/localization/generated/app_localizations.dart';
@@ -162,10 +163,21 @@ class _TaskDialogState extends State<TaskDialog> {
     // 직접 잡아야 해서다(아래 주석 참고).
     return Dialog(
       child: ConstrainedBox(
-        // maxHeight는 들어온 제약에 대해 enforce되므로, 화면이 더 낮으면
-        // 그쪽이 이긴다. 넓고 긴 화면에서 다이얼로그가 끝없이 길어지는
-        // 것만 막는 값이다.
-        constraints: const BoxConstraints(maxHeight: 600),
+        // 600은 **큰 화면을 위한 상한**이다. 넓고 긴 창에서 다이얼로그가
+        // 끝없이 길어지는 것을 막는 것이 이 값의 유일한 목적이다.
+        //
+        // 폰에서는 그 상한을 걷는다. 화면이 이미 상한이기 때문이다 —
+        // 오히려 600이 병목이었다. 320x800에서 창은 752까지 쓸 수 있는데
+        // 600에 묶이고, 좁은 폭에서 제목과 액션 줄이 접히면서 내용 영역이
+        // 344까지 줄어 날짜 행이 밀려났다. 화면은 152픽셀을 놀리고 있었다.
+        //
+        // 폰에서 창이 화면을 거의 채우는 것은 Material이 작은 화면에
+        // 권하는 모양이기도 하다.
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).width < kMobileBreakpoint
+              ? double.infinity
+              : 600,
+        ),
         // width는 부모 제약으로 클램프된다 — 넓은 화면에서 800, 좁은 화면에서
         // 화면 폭. maxWidth 제약으로 바꾸면 넓은 화면에서 내용 크기로 줄어든다.
         child: SizedBox(
@@ -183,129 +195,182 @@ class _TaskDialogState extends State<TaskDialog> {
                   ),
                 ),
                 const SizedBox(height: 24),
-                // Flexible이라 내용이 짧으면 제 크기대로, 넘치면 남는
-                // 높이만큼만 차지하고 그 안에서 스크롤한다.
+                // 칸들이 **뷰포트 안에 들어가게** 배치한다. 스크롤에 기대지
+                // 않는다.
+                //
+                // 예전에는 이 자리가 `SingleChildScrollView`였고, 넘치면
+                // 스크롤로 넘기라는 뜻이었다. 데스크톱에서는 휠이 있어
+                // 통했지만 **폰에서는 통하지 않았다** — 뷰포트를 입력
+                // 위젯이 가득 메워 손가락으로 잡고 끌 비입력 표면이 없었고,
+                // 그 결과 날짜 행에 영영 닿지 못했다(iOS QA 결함 4).
+                //
+                // 그래서 넘치지 않게 만든다. 높이가 모자라면 **설명이
+                // 줄어든다** — 아래 [Expanded] 참고. 여러 줄 입력이라
+                // 줄어도 쓸 수 있고, 다른 칸들은 줄어들 여지가 없다.
+                //
+                // `IntrinsicHeight`는 `minHeight`로 깔아 둔 뷰포트 높이와
+                // 내용 높이 중 큰 쪽을 Column에 주기 위한 것이다. 이것이
+                // 있어야 `Expanded`가 나눌 높이가 정해지고, 동시에 내용이
+                // 뷰포트보다 길어지는 극단적인 경우(아주 낮은 창)에는
+                // 스크롤로 넘어간다.
                 Flexible(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        TextField(
-                          controller: _titleController,
-                          decoration: InputDecoration(
-                            labelText: l10n.taskTitle,
-                            hintText: l10n.enterTaskTitle,
-                          ),
-                          autofocus: true,
-                          textInputAction: TextInputAction.next,
-                        ),
-                        const SizedBox(height: 16),
-                        TextField(
-                          controller: _descriptionController,
-                          decoration: InputDecoration(
-                            labelText: l10n.description,
-                            hintText: l10n.enterTaskDescription,
-                          ),
-                          maxLines: 10,
-                          textInputAction: TextInputAction.newline,
-                        ),
-                        const SizedBox(height: 16),
-                        DropdownButtonFormField<TaskStatus>(
-                          initialValue: _selectedStatus,
-                          // 없으면 선택된 항목 텍스트가 고유 너비를 요구해 320px 폭에서
-                          // 42px 넘친다. true면 남은 폭에 맞춰 줄어든다.
-                          isExpanded: true,
-                          decoration: InputDecoration(
-                            labelText: l10n.status,
-                          ),
-                          items: TaskStatus.values
-                              .map(
-                                (status) => DropdownMenuItem(
-                                  value: status,
-                                  child: Text(statusLabel(status, l10n)),
+                  child: LayoutBuilder(
+                    builder: (context, viewport) => SingleChildScrollView(
+                      child: ConstrainedBox(
+                        constraints:
+                            BoxConstraints(minHeight: viewport.maxHeight),
+                        child: IntrinsicHeight(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              TextField(
+                                controller: _titleController,
+                                decoration: InputDecoration(
+                                  labelText: l10n.taskTitle,
+                                  hintText: l10n.enterTaskTitle,
                                 ),
-                              )
-                              .toList(),
-                          onChanged: (value) {
-                            if (value != null) {
-                              setState(() {
-                                _selectedStatus = value;
-                              });
-                            }
-                          },
-                        ),
-                        if (widget.boardOptions.isNotEmpty) ...[
-                          const SizedBox(height: 16),
-                          DropdownButtonFormField<String>(
-                            initialValue: _selectedBoardId,
-                            // 상태 드롭다운과 같은 320px 오버플로 보정(위 주석 참고).
-                            isExpanded: true,
-                            decoration: InputDecoration(
-                              labelText: l10n.board,
-                            ),
-                            items: widget.boardOptions
-                                .map(
-                                  (option) => DropdownMenuItem(
-                                    value: option.id,
-                                    child: Text(option.name),
+                                autofocus: true,
+                                textInputAction: TextInputAction.next,
+                              ),
+                              const SizedBox(height: 16),
+                              // 남는 높이를 그대로 받는다.
+                              //
+                              // 예전에는 `maxLines: 10`이었다. 그 값은 자라는
+                              // 상한이 아니라 **높이를 10줄로 못 박는다**(Flutter
+                              // 문서: "lock the input to the given number of
+                              // lines"). 내용이 비어 있어도 270픽셀을 차지했고,
+                              // 600짜리 뷰포트에서 그만큼이면 날짜 행이 밀려
+                              // 나간다. 화면 크기와 무관하게 고정이라 폰에서만
+                              // 터졌다.
+                              //
+                              // `expands`는 `maxLines`·`minLines`가 모두 null일
+                              // 때만 쓸 수 있고, 높이가 정해진 부모를 요구한다 —
+                              // 그 부모가 [Expanded]다.
+                              Expanded(
+                                child: TextField(
+                                  controller: _descriptionController,
+                                  decoration: InputDecoration(
+                                    labelText: l10n.description,
+                                    hintText: l10n.enterTaskDescription,
+                                    // 칸이 커지면 `InputDecorator`는 라벨을
+                                    // 세로 가운데에 둔다. 빈 상자 한복판에
+                                    // "설명"이 떠 있게 되므로 위로 맞춘다.
+                                    alignLabelWithHint: true,
                                   ),
-                                )
-                                .toList(),
-                            onChanged: (value) {
-                              if (value != null) {
-                                setState(() {
-                                  _selectedBoardId = value;
-                                });
-                              }
-                            },
-                          ),
-                        ],
-                        const SizedBox(height: 16),
-                        LayoutBuilder(
-                          builder: (context, constraints) {
-                            final startField = _DateField(
-                              label: l10n.startDate,
-                              value: _startDate,
-                              onTap: () => _pickDate(isStart: true),
-                              onClear: () => setState(() {
-                                _startDate = null;
-                                _dateError = null;
-                              }),
-                            );
-                            final dueField = _DateField(
-                              label: l10n.dueDate,
-                              value: _dueDate,
-                              onTap: () => _pickDate(isStart: false),
-                              onClear: () => setState(() {
-                                _dueDate = null;
-                                _dateError = null;
-                              }),
-                              errorText: _dateError,
-                            );
-
-                            // 좁은 폭에서 Row로 두면 오버플로가 난다.
-                            if (constraints.maxWidth < kMobileBreakpoint) {
-                              return Column(
-                                children: [
-                                  startField,
-                                  const SizedBox(height: 16),
-                                  dueField,
-                                ],
-                              );
-                            }
-
-                            return Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(child: startField),
-                                const SizedBox(width: 16),
-                                Expanded(child: dueField),
+                                  expands: true,
+                                  maxLines: null,
+                                  minLines: null,
+                                  // 칸이 커져도 글은 위에서 시작해야 한다.
+                                  textAlignVertical: TextAlignVertical.top,
+                                  textInputAction: TextInputAction.newline,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              DropdownButtonFormField<TaskStatus>(
+                                initialValue: _selectedStatus,
+                                // 없으면 선택된 항목 텍스트가 고유 너비를 요구해 320px 폭에서
+                                // 42px 넘친다. true면 남은 폭에 맞춰 줄어든다.
+                                isExpanded: true,
+                                decoration: InputDecoration(
+                                  labelText: l10n.status,
+                                ),
+                                items: TaskStatus.values
+                                    .map(
+                                      (status) => DropdownMenuItem(
+                                        value: status,
+                                        child: Text(statusLabel(status, l10n)),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (value) {
+                                  if (value != null) {
+                                    setState(() {
+                                      _selectedStatus = value;
+                                    });
+                                  }
+                                },
+                              ),
+                              if (widget.boardOptions.isNotEmpty) ...[
+                                const SizedBox(height: 16),
+                                DropdownButtonFormField<String>(
+                                  initialValue: _selectedBoardId,
+                                  // 상태 드롭다운과 같은 320px 오버플로 보정(위 주석 참고).
+                                  isExpanded: true,
+                                  decoration: InputDecoration(
+                                    labelText: l10n.board,
+                                  ),
+                                  items: widget.boardOptions
+                                      .map(
+                                        (option) => DropdownMenuItem(
+                                          value: option.id,
+                                          child: Text(option.name),
+                                        ),
+                                      )
+                                      .toList(),
+                                  onChanged: (value) {
+                                    if (value != null) {
+                                      setState(() {
+                                        _selectedBoardId = value;
+                                      });
+                                    }
+                                  },
+                                ),
                               ],
-                            );
-                          },
+                              const SizedBox(height: 16),
+                              // 날짜 행의 가로/세로 분기는 **바깥 빌더의 폭**을
+                              // 쓴다. 여기 `LayoutBuilder`를 따로 두면 위의
+                              // `IntrinsicHeight`가 그것을 통과하지 못한다
+                              // ("LayoutBuilder does not support returning
+                              // intrinsic dimensions"). 둘이 재는 폭은 어차피
+                              // 같다 — 이 Column은 뷰포트 폭을 그대로 쓴다.
+                              Builder(
+                                builder: (context) {
+                                  final startField = _DateField(
+                                    label: l10n.startDate,
+                                    value: _startDate,
+                                    onTap: () => _pickDate(isStart: true),
+                                    onClear: () => setState(() {
+                                      _startDate = null;
+                                      _dateError = null;
+                                    }),
+                                  );
+                                  final dueField = _DateField(
+                                    label: l10n.dueDate,
+                                    value: _dueDate,
+                                    onTap: () => _pickDate(isStart: false),
+                                    onClear: () => setState(() {
+                                      _dueDate = null;
+                                      _dateError = null;
+                                    }),
+                                    errorText: _dateError,
+                                  );
+
+                                  // 좁은 폭에서 Row로 두면 오버플로가 난다.
+                                  if (viewport.maxWidth < kMobileBreakpoint) {
+                                    return Column(
+                                      children: [
+                                        startField,
+                                        const SizedBox(height: 16),
+                                        dueField,
+                                      ],
+                                    );
+                                  }
+
+                                  return Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(child: startField),
+                                      const SizedBox(width: 16),
+                                      Expanded(child: dueField),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -385,8 +450,10 @@ class _DateField extends StatelessWidget {
         child: Text(
           date == null
               ? l10n.notSet
-              : '${date.year}-${date.month.toString().padLeft(2, '0')}'
-                  '-${date.day.toString().padLeft(2, '0')}',
+              : numericDateLabel(
+                  date,
+                  Localizations.localeOf(context).toLanguageTag(),
+                ),
           style: date == null
               ? theme.textTheme.bodyLarge?.copyWith(
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.5),

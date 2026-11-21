@@ -73,7 +73,7 @@
 | 스택 | Flutter 3.41.8 / Dart 3.11.5 · provider(`ChangeNotifier`) · Firebase(Auth + Firestore) · go_router · freezed · `gen_l10n`(ko/en) |
 | 플랫폼 | Android · iOS · Web · macOS · Windows · Linux |
 | 규모 | `lib/` **104파일 11,255줄** (생성 코드 제외) |
-| 테스트 | **745개** 통과, skip 0 — 그중 **18개가 아키텍처 규칙 자체**를 검사한다 |
+| 테스트 | **800개** 통과, skip 0 — 그중 **18개가 아키텍처 규칙 자체**를 검사한다 |
 | 보안 규칙 | Firestore 규칙 테스트 **34개** (에뮬레이터에 실제 요청을 쏜다) |
 | 정적 분석 | `flutter analyze` 경고 0 |
 
@@ -311,10 +311,18 @@ lib/main_demo.dart   → providersLocal()      → 메모리, 네트워크 0
 `BoardRepositoryFirebase`가 아니기 때문이다. `*RepositoryMemory` 셋을 더하고
 `config/dependencies.dart`에 목록 하나를 추가한 것이 전부다.
 
-데모에서도 **어떤 버튼도 숨기지 않는다.** 로그아웃하면 정말 로그아웃되고,
-탈퇴하면 정말 데이터가 사라진다. 데모 전용으로 UI를 분기하기 시작하면
-방문자가 보는 앱과 실제 앱이 달라지고 그 분기는 운영 코드에 남는다. 여기서는
-`AuthRepository` 구현 하나가 다를 뿐이다.
+데모에는 **계정 관리 셋**(비밀번호 변경·계정 전환·탈퇴)**이 없다.** 메모리
+저장소에는 바꿀 비밀번호도, 옮겨 갈 계정도, 지울 계정도 없기 때문이다 —
+눌러도 아무 일이 없는 버튼을 두면 "고장 났다"로 읽힌다.
+
+**다만 화면이 "데모인가"를 묻지는 않는다.** `AuthRepository`가
+`supportsAccountManagement`를 내고, 메모리 구현이 `false`를 돌려주고,
+`config/dependencies.dart`가 그것을 위젯에 내려보낸다. 분기는 **배선**에
+있고 위젯에는 없다 — `if (demo)`가 운영 코드에 섞이기 시작하면 방문자가
+보는 앱과 실제 앱이 조용히 갈라진다.
+
+로그인·로그아웃은 그대로 동작한다. 로그아웃하면 정말 로그아웃되고, 다시
+들어오면 같은 작업 공간이 있다.
 
 영속하지 않는 것도 의도다. 서버에 데모 계정을 두는 길도 있었지만 그러면
 공개된 비밀번호와 "누구나 지울 수 있는 계정"이 따라온다 — **Auth 계정 삭제는
@@ -355,7 +363,7 @@ Firestore 규칙으로 막을 수 없다.** 메모리로 내리면 그 문제 �
 틀린 주를 그린다. 직접 import만 보는 규칙은 누군가 중간에 한 줄을 넣는 경로를
 못 보므로, import 간선을 따라가며 **닿는 파일 전부**를 본다.
 
-### 메타 규칙 여섯 개 — 공허한 초록을 막는다
+### 메타 규칙 일곱 개 — 공허한 초록을 막는다
 
 위 규칙은 전부 "위반 0개면 통과"다. 그래서 **선택자가 아무것도 못 고르면 통과해
 버린다.** 분류기가 조용히 고장 나거나 코드가 다른 디렉터리로 옮겨가면, 테스트는
@@ -373,8 +381,9 @@ Firestore 규칙으로 막을 수 없다.** 메모리로 내리면 그 문제 �
   아니라 **경쟁하는 체계**였다: 140줄짜리 타이포그래피 토큰인데 앱은
   `theme.textTheme`을 쓴다. 다음 사람이 `AppTexts.b5`를 쓰기 시작하면
   타이포그래피가 두 벌로 갈라진다.
-- **분류기 자체 테스트 둘.** 느슨한 `.dart` 파일을 화면 단위나 Repository로
-  오분류하지 않는지 하드코딩된 경로 표로 검사한다. 오분류하면 그 파일의 import
+- **분류기 자체 테스트 셋.** 느슨한 `.dart` 파일을 화면 단위나 Repository로
+  오분류하지 않는지, `data/repositories/shared/`를 Repository로 세지 않는지
+  하드코딩된 경로 표로 검사한다. 오분류하면 그 파일의 import
   줄이 **존재하지 않는 간선**으로 둔갑해 격리 검사를 오염시킨다.
 
 그리고 **열한 개 규칙 전부가 각자 비공허성 가드를 들고 있다.** 예컨대 규칙 3은
@@ -520,6 +529,18 @@ firebase deploy --only hosting:demo
 번들이 한 시간 동안 남는다. CSP의 `script-src`에 `'unsafe-inline'`이 남아 있는
 이유는 [결정 기록](docs/decisions/2026-11-16-web-csp.md)에 적어 뒀다.
 
+### 번들 ID
+
+네 플랫폼 모두 `com.hardy.kanbanboard`다. Firebase는 앱을 번들 ID로 식별하므로
+**iOS와 macOS는 같은 앱 등록을 공유한다**(같은 ID로 두 개를 만들 수 없다).
+
+바꾸려면 Firebase 콘솔에서 앱을 새로 만들고 설정 파일 셋을 모두 갈아야 한다 —
+`android/app/google-services.json`, `ios/Runner/GoogleService-Info.plist`,
+`lib/data/services/firebase_options.dart`. 하나만 고치면 그 플랫폼만 조용히
+인증에 실패한다.
+
+**스토어에 올린 뒤에는 영구적으로 바꿀 수 없다.** 처음 제출 전에 확정해라.
+
 ### Android — 릴리스 서명
 
 `android/key.properties`와 키스토어는 **저장소에 없다**(`.gitignore` 참고).
@@ -533,6 +554,39 @@ chmod 600 android/key.properties
 `key.properties`가 없으면 릴리스 빌드는 **디버그 키로 넘어가지 않고 실패한다.**
 디버그 키로 서명된 앱은 누구나 같은 키로 업데이트를 밀어 넣을 수 있어서, 조용히
 통과하는 쪽이 훨씬 위험하다.
+
+### iOS — 아직 제출하지 않았다
+
+빌드는 된다.
+
+```bash
+~/fvm/versions/3.41.8/bin/flutter build ios --release
+```
+
+App Store에 올리려면 **Apple Developer Program 멤버십**(연 $99)과 배포
+프로비저닝 프로파일이 필요하다. `DEVELOPMENT_TEAM`은 설정돼 있지만
+`PROVISIONING_PROFILE_SPECIFIER`는 비어 있다 — 로컬 실행과 시뮬레이터는
+그대로 되고, 제출만 막힌다. 프로파일을 받은 뒤 Xcode에서
+Product → Archive → Distribute로 간다.
+
+아이콘은 준비돼 있다. `Icon-App-1024x1024@1x.png`를 포함한 15개가
+`Contents.json`이 요구하는 크기와 정확히 맞고 **알파 채널이 없다** —
+투명도가 있는 아이콘은 App Store가 거부한다.
+
+### 배포 전 확인
+
+빌드 산출물이 한 번 불완전했던 적이 있다(`manifest.json`·`favicon.png`·
+`flutter_service_worker.js` 누락). 재현되지 않아 원인을 못 찾았으므로 올리기
+전에 세어 본다.
+
+```bash
+ls build/web | wc -l        # 11
+ls build/web_demo | wc -l   # 11
+```
+
+그리고 `/assets/**`는 **7일 캐시**다. 깨진 번들을 한 번 올리면 그것을 받은
+브라우저에 일주일 남는다 — 고친 뒤에도 화면이 그대로면 앱이 아니라 캐시를
+의심할 것.
 
 ---
 

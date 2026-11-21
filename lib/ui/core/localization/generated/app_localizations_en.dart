@@ -187,6 +187,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get showMore => 'more...';
+
+  @override
   String get taskTitle => 'Title';
 
   @override
@@ -382,6 +385,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get errorTooManyRequests =>
       'Too many attempts. Please wait a moment and try again.';
+
+  @override
+  String get pageNotFound => 'Page not found';
+
+  @override
+  String get pageNotFoundBody =>
+      'The address may be wrong, or the page may have moved.';
+
+  @override
+  String get goToMyBoards => 'Go to my boards';
 
   @override
   String get errorUnexpected => 'Something went wrong.';

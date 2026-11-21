@@ -9,7 +9,7 @@
 	<key>PLIST_VERSION</key>
 	<string>1</string>
 	<key>BUNDLE_ID</key>
-	<string>com.hardy.template</string>
+	<string>com.hardy.kanbanboard</string>
 	<key>PROJECT_ID</key>
 	<string>hardy-kanban-board</string>
 	<key>STORAGE_BUCKET</key>
@@ -25,6 +25,6 @@
 	<key>IS_SIGNIN_ENABLED</key>
 	<true></true>
 	<key>GOOGLE_APP_ID</key>
-	<string>1:742550184807:ios:16d6624915152b8020c5c2</string>
+	<string>1:742550184807:ios:3489a08a66c6c3ed20c5c2</string>
 </dict>
 </plist>

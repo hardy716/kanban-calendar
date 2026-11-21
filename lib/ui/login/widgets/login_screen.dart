@@ -38,15 +38,32 @@ class LoginScreen extends StatelessWidget {
       body: SafeArea(
         child: Stack(
           children: [
-            Center(
-              child: Container(
-                constraints: const BoxConstraints(maxWidth: 400),
-                padding: const EdgeInsets.all(32),
-                child: LoginForm(viewModel: viewModel),
+            // 뷰포트보다 내용이 길면 스크롤로 넘기고, 짧으면 가운데에 둔다.
+            //
+            // `Center`를 그냥 [SingleChildScrollView]로 감싸면 안 된다 —
+            // 스크롤 뷰가 높이를 무한으로 주기 때문에 센터링이 사라져
+            // 폼이 창 위쪽에 붙는다. [ConstrainedBox]로 뷰포트 높이만큼
+            // **최소 높이**를 다시 깔아 줘야 둘 다 성립한다.
+            LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints:
+                      BoxConstraints(minHeight: constraints.maxHeight),
+                  child: Center(
+                    child: Container(
+                      constraints: const BoxConstraints(maxWidth: 400),
+                      padding: const EdgeInsets.all(32),
+                      child: LoginForm(viewModel: viewModel),
+                    ),
+                  ),
+                ),
               ),
             ),
             // 폼 위에 겹쳐 둔다 — Column에 넣으면 폼이 세로 중앙에서
-            // 밀려나 낮은 창에서 입력란이 키보드에 가린다.
+            // 밀려나 낮은 창에서 입력란이 키보드에 가린다. 스크롤 영역
+            // **밖**이기도 하다 — 안에 넣으면 폼을 올렸을 때 같이 올라가
+            // 사라지는데, 이 화면은 앱에서 처음 만나는 화면이라 언어를
+            // 바꿀 다른 길이 없다.
             Positioned(
               top: 8,
               right: 8,

@@ -15,17 +15,21 @@ class TaskRepositoryMemory implements TaskRepository {
       : _local = localDataService;
 
   final LocalDataService _local;
-  bool _seeded = false;
 
-  /// 첫 접근에서 한 번만 읽는다 — provider의 `create`가 동기라 생성자에서는
-  /// 비동기 asset 읽기를 할 수 없다.
+  /// 첫 접근에서 한 번만 읽는다. 생성자에서 못 읽는 이유는 asset 읽기가
+  /// 비동기이고 provider의 `create`는 동기이기 때문이다.
   ///
-  /// [Task]가 ownerId를 들고 있지 않아서 id → 소유자를 따로 둔다. Firestore
-  /// 문서에는 있지만 도메인 모델에는 없고, 소유자 필터는 호출부가 인자로
-  /// 넘기기 때문이다.
-  Future<void> _ensureSeeded() async {
-    if (_seeded) return;
-    _seeded = true;
+  /// **플래그가 아니라 Future를 캐시한다.** `if (_seeded) return;` 뒤에
+  /// `_seeded = true`를 세우고 await하면, 첫 호출이 asset을 기다리는 동안
+  /// 들어온 두 번째 호출이 "이미 했다"를 보고 **빈 목록을 돌려준다.**
+  /// 칸반을 보드 목록의 자식 라우트로 옮겨 두 화면이 동시에 읽게 되면서
+  /// 실제로 터졌다 — 칸반 AppBar의 보드 이름이 사라졌다.
+  /// Future를 캐시하면 두 번째 호출이 같은 작업을 **기다린다.**
+  Future<void> _ensureSeeded() => _seeding ??= _seed();
+
+  Future<void>? _seeding;
+
+  Future<void> _seed() async {
     for (final task in await _local.getTasks()) {
       _tasks.add(task);
       _owners[task.id] = _local.ownerId;

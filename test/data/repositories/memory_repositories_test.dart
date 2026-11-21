@@ -6,8 +6,10 @@
 // 특히 보는 것: 시드가 들어오는가, 쓰기가 스트림으로 흘러나가는가(화면이
 // 다시 그려지는 근거), Undo의 "같은 id로 되살린다" 계약이 지켜지는가.
 
-import 'package:flutter_test/flutter_test.dart';
+import 'dart:async';
 import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
 
 import 'package:kanban_board/data/services/local/local_data_service.dart';
 import 'package:kanban_board/data/repositories/auth/auth_repository_memory.dart';
@@ -41,6 +43,21 @@ T _value<T>(Result<T> result) => switch (result) {
       Error(:final error) => fail('expected Ok but got Error($error)'),
     };
 
+
+/// asset 읽기를 **붙잡아 두는** 서비스. 시딩이 끝나기 전에 두 번째 호출이
+/// 들어오는 상황을 그대로 만든다.
+LocalDataService _slowSeed({
+  required Completer<void> gate,
+  List<Map<String, dynamic>> boards = const [],
+  List<Map<String, dynamic>> tasks = const [],
+}) =>
+    LocalDataService(
+      ownerId: _owner,
+      loadAsset: (key) async {
+        await gate.future;
+        return jsonEncode(key.endsWith('boards.json') ? boards : tasks);
+      },
+    );
 
 void main() {
   group('BoardRepositoryMemory', () {
@@ -299,6 +316,57 @@ void main() {
       await auth.signIn(email: 'a', password: 'b');
 
       expect(notifications, 2);
+    });
+  });
+
+  group('시딩이 끝나기 전에 두 번째 호출이 들어와도 빈 손으로 돌아가지 않는다', () {
+    // 실제로 겪은 결함이다. 칸반을 보드 목록의 자식 라우트로 옮기자
+    // `/boards/b1`을 주소로 열 때 **두 화면이 동시에** 저장소를 읽게 됐고,
+    // 칸반의 AppBar에서 보드 이름이 사라졌다. 태스크는 멀쩡히 떴기 때문에
+    // 한참을 엉뚱한 곳에서 찾았다.
+    //
+    // 원인은 `_ensureSeeded`가 **await 앞에서** `_seeded = true`를 세운
+    // 것이다. 첫 호출이 asset을 기다리는 동안 두 번째 호출이 들어오면
+    // "이미 시딩했다"를 보고 곧바로 빈 목록을 돌려준다.
+
+    test('보드: 동시에 두 번 읽으면 둘 다 시드를 본다', () async {
+      final gate = Completer<void>();
+      final repository = BoardRepositoryMemory(
+        localDataService: _slowSeed(
+          gate: gate,
+          boards: [_boardRow('b1', 'Sprint 1')],
+        ),
+      );
+
+      final first = repository.loadAll(ownerId: _owner);
+      final second = repository.loadAll(ownerId: _owner);
+      gate.complete();
+
+      final results = await Future.wait([first, second]);
+
+      for (final (index, result) in results.indexed) {
+        expect(_value(result).map((board) => board.id), ['b1'],
+            reason: '${index + 1}번째 호출이 시드를 못 봤다 — '
+                '시딩이 끝나기 전에 "이미 했다"고 답했다');
+      }
+    });
+
+    test('태스크: 동시에 두 번 읽으면 둘 다 시드를 본다', () async {
+      final gate = Completer<void>();
+      final repository = TaskRepositoryMemory(
+        localDataService: _slowSeed(gate: gate, tasks: [_taskRow('t1')]),
+      );
+
+      final first = repository.loadAll(ownerId: _owner);
+      final second = repository.loadByBoard(ownerId: _owner, boardId: 'b1');
+      gate.complete();
+
+      final results = await Future.wait([first, second]);
+
+      for (final (index, result) in results.indexed) {
+        expect(_value(result).map((task) => task.id), ['t1'],
+            reason: '${index + 1}번째 호출이 시드를 못 봤다');
+      }
     });
   });
 }

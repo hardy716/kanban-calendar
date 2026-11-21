@@ -118,7 +118,18 @@ class _BoardListScreenState extends State<BoardListScreen> {
             const SizedBox(width: 4),
           ],
         ),
-        body: BoardListSection(viewModel: widget.viewModel),
+        // 가로 방향에서 노치·Dynamic Island 아래로 내용이 들어가지 않게
+        // 한다. 좌우만 켠다 — 위는 AppBar가 이미 처리하고(Scaffold가 본문을
+        // AppBar 아래로 민다), 아래를 켜면 홈 인디케이터만큼 본문이 올라가
+        // FAB 겹침 규칙(`board_list_fab_overlap_test`)이 함께 움직인다.
+        //
+        // 플랫폼으로 가르지 않는다. 웹·데스크톱·노치 없는 기기에서는
+        // `MediaQuery.padding`이 0이라 이 위젯이 아무것도 하지 않는다.
+        body: SafeArea(
+          top: false,
+          bottom: false,
+          child: BoardListSection(viewModel: widget.viewModel),
+        ),
         floatingActionButton: BoardAddButton(viewModel: widget.viewModel),
       );
 }
