@@ -9,7 +9,7 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appTitle => 'Kanban Board';
+  String get appTitle => 'Kanban Calendar';
 
   @override
   String get cancel => 'Cancel';

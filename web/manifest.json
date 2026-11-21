@@ -1,11 +1,11 @@
 {
-    "name": "Kanban Board",
+    "name": "Kanban Calendar",
     "short_name": "Kanban",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0D1117",
     "theme_color": "#0D1117",
-    "description": "Kanban Board App - Support for Android, iOS, Web, macOS",
+    "description": "Kanban board and calendar in one — plan tasks on a board, see them as date bars",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

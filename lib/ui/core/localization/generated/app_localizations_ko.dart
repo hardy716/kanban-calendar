@@ -9,7 +9,7 @@ class AppLocalizationsKo extends AppLocalizations {
   AppLocalizationsKo([String locale = 'ko']) : super(locale);
 
   @override
-  String get appTitle => '칸반 보드';
+  String get appTitle => '칸반 캘린더';
 
   @override
   String get cancel => '취소';
