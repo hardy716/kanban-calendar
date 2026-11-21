@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Policy — Kanban Calendar</title>
+<style>
+  :root {
+    --bg: #0d1117; --surface: #161b22; --text: #e6edf3; --muted: #9198a1;
+    --accent: #2ea043; --border: #30363d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #ffffff; --surface: #f6f8fa; --text: #1f2328; --muted: #59636e;
+            --accent: #1a7f37; --border: #d1d9e0; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 48px 20px 96px;
+    background: var(--bg); color: var(--text);
+    font: 16px/1.75 -apple-system, BlinkMacSystemFont, "Segoe UI",
+          "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  }
+  main { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; letter-spacing: -0.02em; }
+  h2 { font-size: 1.15rem; margin: 40px 0 10px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 8px; }
+  .updated { color: var(--muted); font-size: .9rem; margin: 0 0 36px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border);
+           vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  ul { padding-left: 20px; }
+  li { margin: 5px 0; }
+  a { color: var(--accent); }
+  code { background: var(--surface); padding: 1px 6px; border-radius: 5px;
+         font-size: .9em; }
+  hr { border: 0; border-top: 1px solid var(--border); margin: 56px 0 40px; }
+  .lang { display: inline-block; padding: 3px 10px; border: 1px solid var(--border);
+          border-radius: 999px; font-size: .78rem; color: var(--muted);
+          margin-bottom: 20px; }
+</style>
+</head>
+<body>
+<main>
+
+<span class="lang">English</span>
+<h1>Privacy Policy</h1>
+<p class="sub">Kanban Calendar</p>
+<p class="updated">Last updated: November 21, 2026</p>
+
+<p>Kanban Calendar is a task management app. This policy explains exactly what
+data it handles and why. It is written to describe what the app actually does —
+nothing more.</p>
+
+<h2>What we collect</h2>
+<table>
+  <tr><th>Data</th><th>Why</th><th>Where it is stored</th></tr>
+  <tr>
+    <td>Email address</td>
+    <td>To create your account and sign you in</td>
+    <td>Firebase Authentication (Google LLC)</td>
+  </tr>
+  <tr>
+    <td>Password</td>
+    <td>To sign you in</td>
+    <td>Firebase Authentication. We never see or store it — Firebase
+        handles it and only keeps a hash.</td>
+  </tr>
+  <tr>
+    <td>Boards and tasks you create<br>
+        <span style="color:var(--muted)">(name, title, description, status,
+        dates, color)</span></td>
+    <td>To show your work and sync it across your devices</td>
+    <td>Cloud Firestore (Google LLC)</td>
+  </tr>
+  <tr>
+    <td>Theme and language choice</td>
+    <td>To remember how you like the app</td>
+    <td><strong>Your device only.</strong> Never sent anywhere.</td>
+  </tr>
+</table>
+
+<h2>What we do not collect</h2>
+<ul>
+  <li><strong>No analytics.</strong> The app contains no analytics SDK. We do
+      not track screens you open, buttons you tap, or how long you use it.</li>
+  <li><strong>No advertising.</strong> No ad networks, no ad identifiers,
+      no tracking across apps or websites.</li>
+  <li><strong>No crash reporting.</strong> No crash or diagnostic SDK.</li>
+  <li><strong>No contacts, photos, location, camera, or microphone.</strong>
+      The app never requests these permissions.</li>
+  <li><strong>No third-party sharing.</strong> Your data is never sold, rented,
+      or shared with anyone for their own purposes.</li>
+</ul>
+
+<h2>Who can see your data</h2>
+<p>Only you. Every board and task carries your account id, and the database
+security rules reject any read or write where that id does not match the
+signed-in user. This is enforced on the server, not in the app — so it holds
+even if someone modifies the client.</p>
+<p>Google LLC processes and stores the data on our behalf as our infrastructure
+provider (Firebase Authentication and Cloud Firestore). See the
+<a href="https://firebase.google.com/support/privacy">Firebase Privacy and
+Security</a> page.</p>
+
+<h2>How long we keep it</h2>
+<p>Until you delete it. Deleting a board deletes its tasks. Deleting your
+account deletes your boards, your tasks, and the account itself.</p>
+
+<h2>Deleting your account</h2>
+<p>In the app: tap <strong>⋮</strong> in the top-right of the board list →
+<strong>Delete account</strong>, then confirm with your password. This removes
+all of your boards and tasks, then the account. <strong>It cannot be
+undone.</strong></p>
+<p>If you cannot reach the app, email the address below and we will delete it
+for you.</p>
+
+<h2>Children</h2>
+<p>Kanban Calendar is not directed at children under 13, and we do not
+knowingly collect data from them.</p>
+
+<h2>Your rights</h2>
+<p>You can view, change, export, or delete your data at any time from inside
+the app. For anything the app cannot do, email us and we will help.</p>
+
+<h2>Changes</h2>
+<p>If this policy changes in a way that affects you, we will update the date at
+the top of this page.</p>
+
+<h2>Contact</h2>
+<p><a href="mailto:dev.hardy716@gmail.com">dev.hardy716@gmail.com</a></p>
+
+<hr>
+
+<span class="lang">한국어</span>
+<h1>개인정보 처리방침</h1>
+<p class="sub">칸반 캘린더</p>
+<p class="updated">최종 수정일: 2026년 11월 21일</p>
+
+<p>칸반 캘린더는 할 일 관리 앱입니다. 이 문서는 앱이 어떤 데이터를 다루고 왜
+다루는지를 설명합니다. 앱이 실제로 하는 일만 적었습니다.</p>
+
+<h2>수집하는 것</h2>
+<table>
+  <tr><th>데이터</th><th>이유</th><th>저장 위치</th></tr>
+  <tr>
+    <td>이메일 주소</td>
+    <td>계정을 만들고 로그인하기 위해</td>
+    <td>Firebase Authentication (Google LLC)</td>
+  </tr>
+  <tr>
+    <td>비밀번호</td>
+    <td>로그인하기 위해</td>
+    <td>Firebase Authentication. 저희는 보지도 저장하지도 않습니다 —
+        Firebase가 처리하고 해시만 보관합니다.</td>
+  </tr>
+  <tr>
+    <td>만드신 보드와 태스크<br>
+        <span style="color:var(--muted)">(이름, 제목, 설명, 상태, 날짜, 색)</span></td>
+    <td>작업을 보여주고 기기 간에 동기화하기 위해</td>
+    <td>Cloud Firestore (Google LLC)</td>
+  </tr>
+  <tr>
+    <td>테마와 언어 선택</td>
+    <td>설정을 기억하기 위해</td>
+    <td><strong>기기 안에만</strong> 저장됩니다. 어디로도 전송하지 않습니다.</td>
+  </tr>
+</table>
+
+<h2>수집하지 않는 것</h2>
+<ul>
+  <li><strong>분석 도구 없음.</strong> 앱에 분석 SDK가 들어 있지 않습니다.
+      어떤 화면을 열었는지, 무엇을 눌렀는지, 얼마나 오래 썼는지 추적하지
+      않습니다.</li>
+  <li><strong>광고 없음.</strong> 광고 네트워크도, 광고 식별자도, 앱·웹을
+      가로지르는 추적도 없습니다.</li>
+  <li><strong>크래시 리포팅 없음.</strong> 크래시·진단 SDK가 없습니다.</li>
+  <li><strong>연락처·사진·위치·카메라·마이크 접근 없음.</strong> 이 권한들을
+      요청하지 않습니다.</li>
+  <li><strong>제3자 제공 없음.</strong> 데이터를 판매·대여하거나 타인의 목적을
+      위해 공유하지 않습니다.</li>
+</ul>
+
+<h2>누가 볼 수 있나</h2>
+<p>본인만 볼 수 있습니다. 모든 보드와 태스크는 계정 식별자를 함께 갖고 있고,
+데이터베이스 보안 규칙이 그 식별자와 로그인한 사용자가 다른 읽기·쓰기를
+거부합니다. 앱이 아니라 <strong>서버에서</strong> 막으므로, 누군가 클라이언트를
+고쳐도 뚫리지 않습니다.</p>
+<p>Google LLC가 인프라 제공자로서 저희를 대신해 데이터를 처리·보관합니다
+(Firebase Authentication, Cloud Firestore).
+<a href="https://firebase.google.com/support/privacy">Firebase 개인정보 및
+보안</a> 문서를 참고하세요.</p>
+
+<h2>보관 기간</h2>
+<p>지우실 때까지입니다. 보드를 지우면 그 안의 태스크가 함께 지워집니다. 계정을
+지우면 보드와 태스크, 그리고 계정 자체가 지워집니다.</p>
+
+<h2>계정 삭제</h2>
+<p>앱에서: 보드 목록 우측 상단 <strong>⋮</strong> → <strong>계정 탈퇴</strong>를
+누르고 비밀번호로 확인하시면 됩니다. 보드와 태스크를 모두 지운 뒤 계정을
+삭제합니다. <strong>되돌릴 수 없습니다.</strong></p>
+<p>앱에 접근할 수 없는 상황이라면 아래 주소로 메일 주시면 대신 삭제해
+드리겠습니다.</p>
+
+<h2>아동</h2>
+<p>칸반 캘린더는 만 13세 미만 아동을 대상으로 하지 않으며, 그들의 정보를
+의도적으로 수집하지 않습니다.</p>
+
+<h2>이용자의 권리</h2>
+<p>앱 안에서 언제든 데이터를 보고, 고치고, 내보내고, 지울 수 있습니다. 앱으로
+할 수 없는 일은 메일 주시면 도와드리겠습니다.</p>
+
+<h2>변경</h2>
+<p>이 방침이 이용자에게 영향을 주는 방식으로 바뀌면 이 페이지 상단의 날짜를
+갱신합니다.</p>
+
+<h2>문의</h2>
+<p><a href="mailto:dev.hardy716@gmail.com">dev.hardy716@gmail.com</a></p>
+
+</main>
+</body>
+</html>
