@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kanban Calendar — Plan on a board. See it on a calendar.</title>
+<meta name="description" content="A personal task manager that shows the same tasks on a kanban board and a calendar. Free, no ads, no tracking.">
+<style>
+  :root {
+    --bg: #0d1117; --surface: #161b22; --text: #e6edf3; --muted: #9198a1;
+    --accent: #2ea043; --border: #30363d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #ffffff; --surface: #f6f8fa; --text: #1f2328; --muted: #59636e;
+            --accent: #1a7f37; --border: #d1d9e0; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 48px 20px 96px;
+    background: var(--bg); color: var(--text);
+    font: 16px/1.75 -apple-system, BlinkMacSystemFont, "Segoe UI",
+          "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  }
+  main { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; letter-spacing: -0.02em; }
+  h2 { font-size: 1.15rem; margin: 40px 0 10px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 8px; }
+  .updated { color: var(--muted); font-size: .9rem; margin: 0 0 36px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border);
+           vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  ul { padding-left: 20px; }
+  li { margin: 5px 0; }
+  a { color: var(--accent); }
+  code { background: var(--surface); padding: 1px 6px; border-radius: 5px;
+         font-size: .9em; }
+  hr { border: 0; border-top: 1px solid var(--border); margin: 56px 0 40px; }
+  .lang { display: inline-block; padding: 3px 10px; border: 1px solid var(--border);
+          border-radius: 999px; font-size: .78rem; color: var(--muted);
+          margin-bottom: 20px; }
+
+  header { text-align: center; padding: 8px 0 4px; }
+  .icon { width: 84px; height: 84px; border-radius: 19px; display: block;
+          margin: 0 auto 18px; }
+  h1 { font-size: 2.3rem; }
+  .tagline { font-size: 1.15rem; color: var(--muted); margin: 0 0 28px; }
+  .badges { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;
+            margin: 0 0 8px; }
+  .badge { display: inline-block; padding: 11px 20px; border-radius: 9px;
+           background: var(--accent); color: #fff; text-decoration: none;
+           font-weight: 600; font-size: .95rem; }
+  .badge.ghost { background: transparent; color: var(--text);
+                 border: 1px solid var(--border); }
+  .soon { color: var(--muted); font-size: .88rem; margin: 10px 0 0; }
+  .shots { display: flex; gap: 14px; overflow-x: auto; padding: 8px 0 4px;
+           max-width: 100%; -webkit-overflow-scrolling: touch; }
+  .shots figure { margin: 0; flex: 0 0 auto; width: 210px; }
+  @media (max-width: 520px) { .shots figure { width: 160px; } }
+  .shots img { width: 100%; border-radius: 10px; border: 1px solid var(--border);
+               display: block; }
+  .shots figcaption { color: var(--muted); font-size: .85rem; margin-top: 8px;
+                      text-align: center; }
+  .feature { margin: 0 0 22px; }
+  .feature h3 { margin: 0 0 4px; font-size: 1rem; }
+  .feature p { margin: 0; color: var(--muted); }
+  footer { margin-top: 64px; padding-top: 28px; border-top: 1px solid var(--border);
+           color: var(--muted); font-size: .92rem; }
+  footer nav { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 14px; }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <img class="icon" src="/icons/Icon-192.png" alt="Kanban Calendar icon">
+  <h1>Kanban Calendar</h1>
+  <p class="tagline">Plan on a board. See it on a calendar.</p>
+  <div class="badges">
+    <a class="badge" href="https://apps.apple.com/app/id6837627286">Download on the App Store</a>
+    <a class="badge ghost" href="https://hardy-kanban-demo.web.app/">Try the demo</a>
+  </div>
+  <p class="soon">Android is in testing. macOS is in review.</p>
+</header>
+
+<h2>What it does</h2>
+<p>Most task apps make you choose: a kanban board that forgets about dates, or a
+calendar that cannot show workflow. So the same task ends up in two places, and
+one of them goes stale.</p>
+<p>Kanban Calendar stores each task once and shows it in both views. A board
+column says what stage a task is in. The calendar shows that same task as a bar
+spanning its start and due dates. Edit it in one view and the other updates.</p>
+
+<h2>Screens</h2>
+<div class="shots">
+  <figure><img src="/img/boards.jpg" alt="Board list"><figcaption>Boards</figcaption></figure>
+  <figure><img src="/img/kanban.jpg" alt="Kanban board"><figcaption>Kanban</figcaption></figure>
+  <figure><img src="/img/calendar.jpg" alt="Calendar"><figcaption>Calendar</figcaption></figure>
+</div>
+
+<h2>Features</h2>
+<div class="feature">
+  <h3>Six-stage kanban board</h3>
+  <p>Backlog, Ready, In Progress, In Review, Done, and Fix. Columns sit side by
+  side on a desktop or tablet and stack on a phone.</p>
+</div>
+<div class="feature">
+  <h3>Calendar over the same tasks</h3>
+  <p>Month, week, and day views. Overdue tasks turn red. Filter by board with a
+  tap.</p>
+</div>
+<div class="feature">
+  <h3>Built for both hands and mice</h3>
+  <p>A mouse drags instantly; a finger has to press and hold. Scrolling a column
+  never drags a card by accident.</p>
+</div>
+<div class="feature">
+  <h3>Everything else</h3>
+  <p>Multiple boards with their own colors, a date range filter, undo after
+  deleting a task, dark and light themes, English and Korean, and real-time sync
+  across your devices.</p>
+</div>
+
+<h2>Private by default</h2>
+<p>No ads. No analytics. No tracking. Your boards and tasks are visible only to
+you, and the database rejects any request from another account — enforced on the
+server, not just in the app.</p>
+<p>You can delete your account, or individual boards and tasks, at any time.</p>
+
+<footer>
+  <nav>
+    <a href="/terms.html">Terms of Service</a>
+    <a href="/privacy.html">Privacy Policy</a>
+    <a href="/delete-account.html">Delete your data</a>
+    <a href="mailto:dev.iabc716@gmail.com">Contact</a>
+  </nav>
+  <p>Kanban Calendar — published by hardy<br>
+  <a href="mailto:dev.iabc716@gmail.com">dev.iabc716@gmail.com</a></p>
+</footer>
+
+</main>
+</body>
+</html>
