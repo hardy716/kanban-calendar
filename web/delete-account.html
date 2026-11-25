@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delete Your Account — Kanban Calendar</title>
+<style>
+  :root {
+    --bg: #0d1117; --surface: #161b22; --text: #e6edf3; --muted: #9198a1;
+    --accent: #2ea043; --border: #30363d;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #ffffff; --surface: #f6f8fa; --text: #1f2328; --muted: #59636e;
+            --accent: #1a7f37; --border: #d1d9e0; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 48px 20px 96px;
+    background: var(--bg); color: var(--text);
+    font: 16px/1.75 -apple-system, BlinkMacSystemFont, "Segoe UI",
+          "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  }
+  main { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; letter-spacing: -0.02em; }
+  h2 { font-size: 1.15rem; margin: 40px 0 10px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 8px; }
+  .updated { color: var(--muted); font-size: .9rem; margin: 0 0 36px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border);
+           vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  ul { padding-left: 20px; }
+  li { margin: 5px 0; }
+  a { color: var(--accent); }
+  code { background: var(--surface); padding: 1px 6px; border-radius: 5px;
+         font-size: .9em; }
+  hr { border: 0; border-top: 1px solid var(--border); margin: 56px 0 40px; }
+  .lang { display: inline-block; padding: 3px 10px; border: 1px solid var(--border);
+          border-radius: 999px; font-size: .78rem; color: var(--muted);
+          margin-bottom: 20px; }
+</style>
+</head>
+<body>
+<main>
+
+<span class="lang">English</span>
+<h1>Delete Your Account</h1>
+<p class="sub">Kanban Calendar</p>
+<p class="updated">Last updated: November 25, 2026</p>
+
+<p>This page explains how to delete your data from <strong>Kanban
+Calendar</strong>, published by <strong>hardy</strong>. You can delete your
+account and everything in it at any time. There are two ways to do it.</p>
+
+<h2>From inside the app</h2>
+<p>This is the fastest route and takes effect immediately.</p>
+<ul>
+  <li>Open Kanban Calendar and sign in.</li>
+  <li>On the board list, open the three-dot menu in the top bar.</li>
+  <li>Choose <strong>Delete Account</strong>.</li>
+  <li>Enter your password to confirm.</li>
+</ul>
+<p>Your account and all of its data are removed right away. Signing in with the
+same email afterwards will fail, because the account no longer exists.</p>
+
+<h2>By email</h2>
+<p>If you have already uninstalled the app, or cannot sign in, send a request to
+<a href="mailto:dev.hardy716@gmail.com?subject=Delete%20my%20Kanban%20Calendar%20account">dev.hardy716@gmail.com</a>
+from the email address registered to the account.</p>
+<p>We verify that the request comes from the registered address, then delete the
+account. Requests are handled within <strong>7 days</strong>.</p>
+
+<h2>Deleting only some of your data</h2>
+<p>You do not have to delete your account to remove data. Inside the app you
+can delete any individual item at any time:</p>
+<ul>
+  <li><strong>A task</strong> — tap the X on the task card. A snackbar lets you
+      undo it immediately; after that it is gone.</li>
+  <li><strong>A board</strong> — tap the trash icon on the board in the board
+      list. This also deletes every task on that board.</li>
+</ul>
+<p>These deletions are permanent and do not affect your account, which stays
+active with the rest of your data.</p>
+
+<h2>What gets deleted</h2>
+<table>
+  <tr><th>Data</th><th>What happens</th></tr>
+  <tr>
+    <td>Account (email address, user ID)</td>
+    <td>Deleted from Firebase Authentication</td>
+  </tr>
+  <tr>
+    <td>Boards</td>
+    <td>Deleted from the database</td>
+  </tr>
+  <tr>
+    <td>Tasks, including titles, descriptions, and dates</td>
+    <td>Deleted from the database</td>
+  </tr>
+  <tr>
+    <td>Theme and language preferences</td>
+    <td>Stored only on your device; removed when you uninstall the app</td>
+  </tr>
+</table>
+
+<h2>What is kept, and for how long</h2>
+<p><strong>Retention period: none (0 days).</strong> Deletion is immediate and
+permanent. We keep no archive copy, no soft-deleted record, and no backup of
+our own. Nothing is retained for analytics, legal, or any other purpose.</p>
+<p>The data lives in Google Cloud Firestore, and residual copies may remain in
+Google's own infrastructure backups until they expire on Google's schedule.
+Those copies are not accessible to us — we cannot read, export, or restore
+them — and they are never used.</p>
+
+<h2>Deletion cannot be undone</h2>
+<p>Once an account is deleted, its boards and tasks cannot be recovered. If you
+want to keep anything, write it down before you delete.</p>
+
+<hr>
+
+<span class="lang">한국어</span>
+<h1>계정 삭제</h1>
+<p class="sub">Kanban Calendar</p>
+<p class="updated">최종 수정: 2026년 11월 25일</p>
+
+<p>이 페이지는 <strong>hardy</strong>가 배포하는 <strong>Kanban Calendar</strong>
+의 데이터를 삭제하는 방법을 안내합니다. 계정과 그 안의 모든 데이터는 언제든
+삭제할 수 있습니다. 두 가지 방법이 있습니다.</p>
+
+<h2>앱에서 삭제하기</h2>
+<p>가장 빠른 방법이고 즉시 반영됩니다.</p>
+<ul>
+  <li>앱을 열고 로그인합니다.</li>
+  <li>보드 목록 상단의 점 3개 메뉴를 엽니다.</li>
+  <li><strong>계정 삭제</strong>를 선택합니다.</li>
+  <li>비밀번호를 입력해 확인합니다.</li>
+</ul>
+<p>계정과 데이터가 곧바로 삭제됩니다. 같은 이메일로 다시 로그인하면 계정이
+없으므로 실패합니다.</p>
+
+<h2>이메일로 요청하기</h2>
+<p>앱을 이미 삭제했거나 로그인할 수 없다면, 계정에 등록된 이메일 주소에서
+<a href="mailto:dev.hardy716@gmail.com?subject=Delete%20my%20Kanban%20Calendar%20account">dev.hardy716@gmail.com</a>
+으로 요청을 보내 주세요.</p>
+<p>등록된 주소에서 온 요청인지 확인한 뒤 삭제합니다. <strong>7일 이내</strong>에
+처리합니다.</p>
+
+<h2>일부 데이터만 삭제하기</h2>
+<p>데이터를 지우려고 계정까지 삭제할 필요는 없습니다. 앱 안에서 개별 항목을
+언제든 지울 수 있습니다.</p>
+<ul>
+  <li><strong>태스크</strong> — 카드의 X를 누릅니다. 스낵바에서 바로 되돌릴 수
+      있고, 그 뒤에는 완전히 사라집니다.</li>
+  <li><strong>보드</strong> — 보드 목록에서 휴지통 아이콘을 누릅니다. 그 보드의
+      태스크도 함께 삭제됩니다.</li>
+</ul>
+<p>이 삭제는 영구적이며 계정에는 영향이 없습니다. 계정과 나머지 데이터는
+그대로 유지됩니다.</p>
+
+<h2>삭제되는 데이터</h2>
+<table>
+  <tr><th>데이터</th><th>처리</th></tr>
+  <tr>
+    <td>계정 (이메일 주소, 사용자 ID)</td>
+    <td>Firebase Authentication에서 삭제</td>
+  </tr>
+  <tr>
+    <td>보드</td>
+    <td>데이터베이스에서 삭제</td>
+  </tr>
+  <tr>
+    <td>태스크 (제목·설명·날짜 포함)</td>
+    <td>데이터베이스에서 삭제</td>
+  </tr>
+  <tr>
+    <td>테마·언어 설정</td>
+    <td>기기에만 저장되며 앱을 삭제하면 함께 사라집니다</td>
+  </tr>
+</table>
+
+<h2>보관하는 데이터와 기간</h2>
+<p><strong>보관 기간: 없음(0일).</strong> 삭제는 즉시, 영구적으로 이뤄집니다.
+보관본도 소프트 삭제 기록도 자체 백업도 두지 않습니다. 통계·법적 목적을
+포함해 어떤 이유로도 남기지 않습니다.</p>
+<p>데이터는 Google Cloud Firestore에 저장되며, 구글 자체 인프라 백업에는
+구글의 주기에 따라 잔여 사본이 남아 있을 수 있습니다. 저희는 그 사본을
+읽거나 내보내거나 복원할 수 없고, 어떤 용도로도 사용하지 않습니다.</p>
+
+<h2>삭제는 되돌릴 수 없습니다</h2>
+<p>계정을 삭제하면 보드와 태스크를 복구할 수 없습니다. 남겨야 할 내용이
+있다면 삭제 전에 따로 기록해 두세요.</p>
+
+</main>
+</body>
+</html>
