@@ -1,73 +1,28 @@
 # Kanban Calendar
 
-하나의 Flutter 코드베이스로 **6개 플랫폼**에 올린 칸반 보드. 보드와 태스크를
-드래그로 옮기고, **같은 데이터를 달력으로도 본다** — 태스크에 기간을 주면
-그것이 월/주/일 달력에 막대로 뜬다. 이름이 말하는 것이 그 조합이다.
-로그인한 사용자별로 Firestore에 저장되고 실시간으로 동기화된다.
+**칸반 보드와 캘린더가 같은 태스크를 공유하는 할 일 관리 앱.** 할 일 앱은 보통
+둘 중 하나를 고르게 한다 — 흐름은 보여주지만 날짜를 모르는 칸반, 날짜는
+보여주지만 흐름을 모르는 캘린더. 그래서 같은 태스크를 두 군데 적어 두고 한쪽을
+썩힌다. 이 앱은 태스크를 **한 번만 저장하고 두 방식으로 보여준다.** 칼럼은
+그 태스크가 어느 단계인지를, 캘린더는 같은 태스크를 시작일~마감일 막대로
+그린다. 한쪽에서 고치면 다른 쪽이 따라온다.
 
-**[Flutter 공식 아키텍처 가이드](https://docs.flutter.dev/app-architecture/guide)를
-그대로 적용하고, 그 레이어 규칙을 문서가 아니라 테스트로 강제한 것**이 이
+하나의 Flutter 코드베이스로 **6개 플랫폼**에 올렸다. 로그인한 사용자별로
+Firestore에 저장되고 실시간으로 동기화된다.
+
+[**Flutter 공식 아키텍처 가이드**](https://docs.flutter.dev/app-architecture/guide)를
+그대로 적용하고, **그 레이어 규칙을 문서가 아니라 테스트로 강제한 것**이 이
 저장소의 핵심이다.
-
-### ▶ 바로 열어보기
-
-| 데모 | 실제 앱 |
-|---|---|
-| **[hardy-kanban-demo.web.app](https://hardy-kanban-demo.web.app)** | **[hardy-kanban-board.web.app](https://hardy-kanban-board.web.app)** |
-| 가입도 로그인도 없이 **링크만 열면 된다.** 보드와 태스크가 채워진 채 시작한다 | 실제 Firebase에 붙는다. 가입 후 **이메일 인증**을 거쳐야 들어간다 |
-| 서버와 **한 번도 통신하지 않는다.** 무엇을 지우든 새로고침하면 처음으로 돌아온다 | 보드·태스크가 사용자별로 Firestore에 저장되고 실시간으로 동기화된다 |
-
-둘은 **같은 코드베이스**다. 진입점에서 배선만 갈아 끼운다 —
-`providersFirebase` / `providersLocal`
-([왜 이렇게 했나](#데모는-어떻게-서버-없이-도는가)).
-
-#### 2분 둘러보기
-
-| | 해볼 것 |
-|---|---|
-| 1 | 보드 카드를 눌러 칸반으로 들어간다. 카드를 **다른 칼럼으로 끌어본다** — 데스크톱에서는 길게 누를 필요 없이 즉시 끌린다 |
-| 2 | 카드의 **×**로 지우면 하단에 **Undo**가 뜬다 |
-| 3 | 카드를 누르면 편집 창. 마감일을 넣고 상단 **Date range**로 기간을 좁혀 본다 |
-| 4 | 뒤로 나와 상단 **달력 아이콘** — 월/주/일 전환, 보드 칩으로 필터, 날짜 없는 태스크는 "Unscheduled" |
-| 5 | **창 폭을 좁혀 본다.** 가로 칸반이 접을 수 있는 세로 스택으로 바뀐다 |
-| 6 | 상단 **⚙ → 한국어로 전환**. 화면 전체가 바뀐다 — 칸 이름("Backlog" → "백로그")과 달력 제목("November 2026" → "2026년 11월")까지 |
-| 7 | 상단 **로그아웃**까지 눌러봐도 된다. 정말 로그아웃되고, 아래 자격으로 다시 들어온다 |
-
-#### 로그인 화면이 나왔다면
-
-처음 열면 **이미 로그인된 상태**라 로그인 화면을 볼 일이 없다. 로그아웃을
-눌렀다면 아래로 들어오면 된다.
 
 | | |
 |---|---|
-| 이메일 | `hardy@test.com` |
-| 비밀번호 | `test123!` |
+| **받기** | [App Store](https://apps.apple.com/app/id6837627286) (iOS) · macOS 심사 중 · Android 비공개 테스트 중 |
+| **열어보기** | [데모](https://hardy-kanban-demo.web.app) — 가입 없이 바로 · [웹 앱](https://hardy-kanban-board.web.app) — 실제 Firebase |
+| **소개 페이지** | [about](https://hardy-kanban-board.web.app/about.html) |
 
-데모는 서버가 없어 **자격이 맞는지는 검사하지 않는다** — 다른 이메일·비밀번호
-조합으로도 들어와진다. 다만 **형식과 정책은 똑같이 걸린다**: 이메일은
-정규식을, 비밀번호는 **소문자·숫자·기호를 섞어 6자 이상**을 통과해야 한다.
-위 값이 그 정책을 지키는 예다.
+---
 
-**데모에는 계정 메뉴(⋮)가 없다.** 거기 있는 셋 — 다른 계정으로 로그인·
-비밀번호 변경·계정 탈퇴 — 이 전부 계정 저장소를 전제로 하는데 데모에는
-그게 없다. 전환할 다른 계정도, 바꿀 비밀번호도, 지울 계정 레코드도 없으니
-눌러도 연극일 뿐이다. 로그인과 로그아웃만 남겼다 — 그 둘은 세션을 켜고
-끄는 일이라 계정 저장소가 없어도 말이 된다.
-
-숨기는 방식에도 규칙이 있다. 위젯에 `if (데모)`를 넣지 않고
-`AuthRepository.supportsAccountManagement`를 쓴다 — 화면은 "데모인가"가
-아니라 **"이 배선이 계정을 들고 있는가"**를 묻고, 그 답은 조립 지점인
-`routing/router.dart`에서 내려온다. 데모 동작은 구현을 갈아 끼우는 것으로
-끝나야 하고, 그 규칙이 깨지면 분기가 운영 코드에 남는다.
-
-로그인 화면에는 AppBar가 없어 언어 버튼이 **오른쪽 위에 따로** 있다(`한`/`EN`).
-설정 메뉴에 넣으면 로그인하기 전에는 닿을 수 없기 때문이다.
-
-#### 무엇을 해도 괜찮다
-
-전부 지워도, 전부 바꿔도 **새로고침하면 처음 상태로 돌아간다.** 데이터가
-브라우저 메모리에만 있기 때문이다 — 네트워크로 나가는 것이 없으니 다른
-방문자에게도, 다음 방문에도 남지 않는다.
+## 한눈에
 
 | | |
 |---|---|
@@ -78,21 +33,29 @@
 | 보안 규칙 | Firestore 규칙 테스트 **34개** (에뮬레이터에 실제 요청을 쏜다) |
 | 정적 분석 | `flutter analyze` 경고 0 |
 
-규모 수치 재현:
+### 데모를 먼저 열어보는 쪽이 빠르다
 
-```bash
-# `gen_l10n`의 산출물도 생성 코드다 — 이름으로는 걸러지지 않아 경로로 뺀다.
-excl=(! -name '*.g.dart' ! -name '*.freezed.dart' ! -name '*.gen.dart'
-      ! -path 'lib/ui/core/localization/generated/*')
-find lib -name '*.dart' "${excl[@]}" | wc -l
-find lib -name '*.dart' "${excl[@]}" -exec cat {} + | wc -l
-```
+[**hardy-kanban-demo.web.app**](https://hardy-kanban-demo.web.app) — 가입도
+로그인도 없이 링크만 열면 보드와 태스크가 채워진 채 시작한다. 서버와 한 번도
+통신하지 않으므로 **무엇을 지우든 새로고침하면 처음으로 돌아간다.**
+
+해볼 만한 것 넷:
+
+1. 보드를 열고 카드를 **다른 칼럼으로 끌어본다.** 데스크톱에서는 즉시 끌리고,
+   터치에서는 길게 눌러야 시작된다 — 의도한 차이다.
+2. 카드의 **×**로 지우면 **Undo** 스낵바가 뜬다.
+3. 상단 **달력 아이콘** — 같은 태스크가 날짜 막대로 다시 그려진다. 월/주/일을
+   바꾸고 보드 칩으로 걸러 본다.
+4. **창 폭을 좁혀 본다.** 가로 칸반이 접을 수 있는 세로 스택이 된다.
+
+데모와 실제 앱은 **같은 코드베이스**다. 진입점에서 배선만 갈아 끼운다
+([어떻게](#데모는-어떻게-서버-없이-도는가)).
 
 ---
-
 ## 화면
 
-**하나의 코드베이스가 폭에 따라 다르게 접힌다.** 아래는 6개 플랫폼 중 셋이다.
+**하나의 코드베이스가 폭에 따라 다르게 접힌다.** 아래는 전부 같은 코드다 —
+데스크톱과 모바일을 따로 만들지 않았다.
 
 ### 데스크톱 — 칸반 보드
 
@@ -286,9 +249,10 @@ l10n.yaml                         ARB → Dart 생성 설정
   `BoardRepository`·`TaskRepository`까지 쓴다 — 인증이 아니라 계정 관리다),
   중첩하면 격리 규칙의 눈이 나빠지기 때문이다: 단위를 `ui/` 바로 아래 첫
   디렉터리로 보므로 `ui/auth/login/`과 `ui/auth/logout/`은 **한 단위**가 되고,
-  그러면 로그인 화면과 계정 위젯이 서로를 끌어와도 아무 말이 나오지 않는다. 앱 전체가 공유하는 `ThemeViewModel`·`LocaleViewModel`만
-  화면이 아니라 `config/dependencies.dart`에서 만든다 — 둘 다 `lazy: false`다.
-  첫 프레임부터 올바른 테마·언어로 그려야 깜빡임이 없다.
+  그러면 로그인 화면과 계정 위젯이 서로를 끌어와도 아무 말이 나오지 않는다.
+- **앱 전체가 공유하는 `ThemeViewModel`·`LocaleViewModel`만** 화면이 아니라
+  `config/dependencies.dart`에서 만든다 — 둘 다 `lazy: false`다. 첫 프레임부터
+  올바른 테마·언어로 그려야 깜빡임이 없다.
 - **Repository는 넷**(`auth` · `board` · `task` · `settings`). 각각 추상 클래스와
   구현으로 되어 있고, 소비자가 보는 타입은 추상 쪽뿐이다. 테마·언어 설정만
   Firebase가 아니라 로컬 저장소를 쓴다 — 계정이 아니라 기기에 묶이는 값이다.
@@ -436,169 +400,14 @@ Firestore 규칙으로 막을 수 없다.** 메모리로 내리면 그 문제 �
 규칙은 **에뮬레이터에 실제 요청을 쏘는 테스트 34개**로 검증한다. 단일 문서
 읽기/쓰기뿐 아니라, Firestore가 쿼리를 문서가 아니라 **필터**로 검증한다는
 성질까지 본다 — `ownerId` 동등 필터가 빠진 컬렉션 쿼리는 빈 결과가 아니라
-permission-denied로 거부된다.
-
-```bash
-./firestore_rules_test/run.sh
-```
+permission-denied로 거부된다. 돌리는 방법은
+[개발과 배포](docs/development.md)에 있다.
 
 ---
 
-## 실행
+## 참고 링크
 
-```bash
-# Flutter는 PATH에 없다 — fvm 경로를 쓴다
-~/fvm/versions/3.41.8/bin/flutter pub get
-~/fvm/versions/3.41.8/bin/flutter run
-
-# 검사
-~/fvm/versions/3.41.8/bin/flutter analyze
-~/fvm/versions/3.41.8/bin/flutter test
-TZ=America/New_York ~/fvm/versions/3.41.8/bin/flutter test
-~/fvm/versions/3.41.8/bin/dart run build_runner build && git diff --exit-code
-```
-
-**세 번째**(`TZ=America/New_York`)는 중복이 아니다. 호스트 타임존이
-`Asia/Seoul`이고 **한국에는 일광절약시각 전환이 없다.** 그래서 날짜 산술이 DST
-전환 구간을 넘을 때만 드러나는 버그는 기본 타임존 실행으로는 **구조적으로 영원히
-안 보인다.**
-
-**네 번째**는 `@freezed`/`@JsonSerializable` 선언이나 `assets/`를 고친 뒤 커밋
-전에 돌린다 — 커밋된 생성 파일 6개가 낡았는지 잡는 유일한 수단이다.
-
-Firebase 설정을 다시 생성해야 하면 출력 경로를 붙인다 — `firebase_options.dart`는
-`lib/`가 아니라 `lib/data/services/` 아래 있다.
-
-```bash
-flutterfire configure --out=lib/data/services/firebase_options.dart
-```
-
----
-
-## 배포
-
-Firebase 프로젝트는 `.firebaserc`에 박혀 있어 아래 명령들은 `--project` 없이 돈다.
-
-### Firestore — 규칙과 인덱스
-
-```bash
-./firestore_rules_test/run.sh        # 규칙 테스트 34개부터
-firebase deploy --only firestore
-```
-
-#### 비밀번호 정책 — 저장소 밖에 있는 설정
-
-클라이언트 정책(`domain/models/auth/credential_policy.dart`)과 **같은 규칙**이
-Firebase Identity Platform에도 걸려 있다. 둘 중 하나만 있으면 구멍이 난다:
-
-- 서버만 있으면 → 사용자가 서버에 갔다가 일반 오류를 받는다(어디가 틀렸는지
-  모른다)
-- 클라이언트만 있으면 → **비밀번호 재설정으로 우회된다.** 그 페이지는
-  Firebase가 호스팅하고 이 앱의 폼을 거치지 않는다
-
-```bash
-# 현재 정책 읽기 (firebase CLI 로그인 상태의 토큰을 쓴다)
-TOK=$(python3 -c "import json,os;print(json.load(open(os.path.expanduser(
-  '~/.config/configstore/firebase-tools.json')))['tokens']['access_token'])")
-curl -s -H "Authorization: Bearer $TOK" \
-  "https://identitytoolkit.googleapis.com/admin/v2/projects/hardy-kanban-board/config" \
-  | python3 -m json.tool | grep -A12 passwordPolicyConfig
-```
-
-클라이언트가 "영문"이 아니라 **"소문자"**를 요구하는 이유가 여기 있다 —
-Identity Platform이 표현할 수 있는 조건이 `containsLowercaseCharacter`뿐이라,
-"영문 아무거나"로 두면 `ABCDEF1!`이 폼은 통과하고 서버에서 거절당한다.
-
-`firestore.indexes.json`은 **지우지 마라.** 보드 목록(`ownerId` + `createdAt`)과
-칸반(`ownerId` + `boardId` + `createdAt`)이 복합 인덱스를 요구한다. 이 파일이
-없으면 콘솔에서 손으로 만든 인덱스가 저장소 어디에도 남지 않고, 프로젝트를 다시
-만드는 순간 두 화면이 `failed-precondition`으로 죽는다.
-
-### 웹 — Firebase Hosting (두 사이트)
-
-```bash
-# 실제 앱
-~/fvm/versions/3.41.8/bin/flutter build web --release -o build/web
-firebase deploy --only hosting:app
-
-# 데모 — 진입점과 출력 디렉터리가 **둘 다** 다르다
-~/fvm/versions/3.41.8/bin/flutter build web --release \
-  -t lib/main_demo.dart -o build/web_demo
-firebase deploy --only hosting:demo
-```
-
-출력 디렉터리를 나눈 이유: 둘 다 `build/web`에 쓰면 데모를 빌드한 직후
-`hosting:app`을 배포했을 때 **데모가 운영에 올라간다.** 디렉터리가 다르면
-그 사고가 구조적으로 불가능하다.
-
-보안 헤더와 캐시 정책은 `firebase.json`의 `hosting.headers`에 있다. 기본은
-`no-cache`이고 해시가 박힌 경로만 길게 캐시한다 — `index.html`에만 `no-cache`를
-걸면 `/`나 딥링크에는 그 규칙이 붙지 않아(헤더는 원래 요청 경로로 매칭된다) 옛
-번들이 한 시간 동안 남는다. CSP의 `script-src`에 `'unsafe-inline'`이 남아 있는
-이유는 [결정 기록](docs/decisions/2026-11-16-web-csp.md)에 적어 뒀다.
-
-### 번들 ID
-
-네 플랫폼 모두 `com.hardy.kanbanboard`다. Firebase는 앱을 번들 ID로 식별하므로
-**iOS와 macOS는 같은 앱 등록을 공유한다**(같은 ID로 두 개를 만들 수 없다).
-
-바꾸려면 Firebase 콘솔에서 앱을 새로 만들고 설정 파일 셋을 모두 갈아야 한다 —
-`android/app/google-services.json`, `ios/Runner/GoogleService-Info.plist`,
-`lib/data/services/firebase_options.dart`. 하나만 고치면 그 플랫폼만 조용히
-인증에 실패한다.
-
-**스토어에 올린 뒤에는 영구적으로 바꿀 수 없다.** 처음 제출 전에 확정해라.
-
-### Android — 릴리스 서명
-
-`android/key.properties`와 키스토어는 **저장소에 없다**(`.gitignore` 참고).
-
-```bash
-cp android/key.properties.example android/key.properties
-chmod 600 android/key.properties
-~/fvm/versions/3.41.8/bin/flutter build appbundle --release
-```
-
-`key.properties`가 없으면 릴리스 빌드는 **디버그 키로 넘어가지 않고 실패한다.**
-디버그 키로 서명된 앱은 누구나 같은 키로 업데이트를 밀어 넣을 수 있어서, 조용히
-통과하는 쪽이 훨씬 위험하다.
-
-### iOS — 아직 제출하지 않았다
-
-빌드는 된다.
-
-```bash
-~/fvm/versions/3.41.8/bin/flutter build ios --release
-```
-
-App Store에 올리려면 **Apple Developer Program 멤버십**(연 $99)과 배포
-프로비저닝 프로파일이 필요하다. `DEVELOPMENT_TEAM`은 설정돼 있지만
-`PROVISIONING_PROFILE_SPECIFIER`는 비어 있다 — 로컬 실행과 시뮬레이터는
-그대로 되고, 제출만 막힌다. 프로파일을 받은 뒤 Xcode에서
-Product → Archive → Distribute로 간다.
-
-아이콘은 준비돼 있다. `Icon-App-1024x1024@1x.png`를 포함한 15개가
-`Contents.json`이 요구하는 크기와 정확히 맞고 **알파 채널이 없다** —
-투명도가 있는 아이콘은 App Store가 거부한다.
-
-### 배포 전 확인
-
-빌드 산출물이 한 번 불완전했던 적이 있다(`manifest.json`·`favicon.png`·
-`flutter_service_worker.js` 누락). 재현되지 않아 원인을 못 찾았으므로 올리기
-전에 세어 본다.
-
-```bash
-ls build/web | wc -l        # 11
-ls build/web_demo | wc -l   # 11
-```
-
-그리고 `/assets/**`는 **7일 캐시**다. 깨진 번들을 한 번 올리면 그것을 받은
-브라우저에 일주일 남는다 — 고친 뒤에도 화면이 그대로면 앱이 아니라 캐시를
-의심할 것.
-
----
-
-## 설계 출처
+### 설계 출처
 
 - [Flutter App architecture guide](https://docs.flutter.dev/app-architecture/guide)
   — 레이어 정의, Repository·Service의 책임
@@ -611,13 +420,20 @@ ls build/web_demo | wc -l   # 11
 `lib/utils/result.dart`와 `lib/utils/command.dart`는 compass_app의 같은 파일을
 출처 주석과 함께 그대로 가져온 것이다.
 
----
+### 결정 기록
 
-## 더 읽을거리
+왜 그렇게 했는지를 측정값과 함께 남긴 문서들이다.
 
-- [공식 아키텍처 적용 결정 기록](docs/decisions/2026-11-12-official-architecture-migration.md)
+- [공식 아키텍처 적용](docs/decisions/2026-11-12-official-architecture-migration.md)
   — 갈림길 셋, 적용 순서, 비용과 수익, 테스트 수 궤적
-- [캘린더 뷰 결정 기록](docs/decisions/2026-10-22-calendar-view.md) — 반응형 임계치,
-  색 대비 48조합 측정, AppBar 슬롯 공식 `W − 192` 등 측정값과 재현 명령
-- [웹 CSP 결정 기록](docs/decisions/2026-11-16-web-csp.md) — `'unsafe-inline'`을
-  남긴 이유와 시도한 대안들
+- [캘린더 뷰](docs/decisions/2026-10-22-calendar-view.md) — 반응형 임계치,
+  색 대비 48조합 측정, AppBar 슬롯 공식 `W − 192`
+- [웹 CSP](docs/decisions/2026-11-16-web-csp.md) — `'unsafe-inline'`을 남긴
+  이유와 시도한 대안들
+
+### 저장소 문서
+
+- [개발과 배포](docs/development.md) — 실행·검사 명령, Firestore 규칙 배포,
+  호스팅 두 사이트, 플랫폼별 서명과 스토어 제출
+- [스크린샷](docs/images/README.md) — 위 이미지들을 다시 찍는 방법
+- [스토어 등재정보](docs/store/play-listing.md) · [Android 서명](docs/store/android-signing.md)
