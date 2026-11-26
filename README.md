@@ -94,19 +94,26 @@ find lib -name '*.dart' "${excl[@]}" -exec cat {} + | wc -l
 
 **하나의 코드베이스가 폭에 따라 다르게 접힌다.** 아래는 6개 플랫폼 중 셋이다.
 
-### 데스크톱 — macOS
+### 데스크톱 — 칸반 보드
 
 ![데스크톱 칸반 보드](docs/images/desktop-kanban.png)
 
-### 웹 — 브라우저
+컬럼이 나란히 선다. 각 태스크에 보드 색과 기간이 붙는다.
+
+### 데스크톱 — 캘린더 월간 뷰
 
 ![웹 캘린더 월간 뷰](docs/images/web-calendar.png)
 
-### 모바일 — Android · iOS
+같은 태스크가 날짜 축으로 다시 그려진다. 막대 색은 보드 색이고, 상단 칩으로
+보드를 걸러낸다.
 
-| 칸반 | 캘린더 · 일간 | 다크 모드 |
+### 모바일
+
+| 칸반 | 캘린더 · 일간 | 라이트 모드 |
 |:-:|:-:|:-:|
-| <img src="docs/images/mobile-kanban.png" width="260" alt="모바일 칸반"> | <img src="docs/images/mobile-calendar.png" width="260" alt="모바일 캘린더 일간"> | <img src="docs/images/mobile-dark.png" width="260" alt="모바일 다크 모드"> |
+| <img src="docs/images/mobile-kanban.png" width="260" alt="모바일 칸반"> | <img src="docs/images/mobile-calendar.png" width="260" alt="모바일 캘린더 일간"> | <img src="docs/images/mobile-light.png" width="260" alt="모바일 라이트 모드"> |
+
+폭이 좁아지면 컬럼이 세로로 쌓이고, 일간 뷰는 막대 대신 카드 목록이 된다.
 
 지원 하한인 **360px**은 추측이 아니라 측정값이다 — 2020~2060년 492개 월/연
 라벨을 실제 폰트로 재서 AppBar 슬롯에 들어가는지 테스트가
