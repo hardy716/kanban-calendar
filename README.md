@@ -1,407 +1,199 @@
 # Kanban Calendar
 
-**칸반 보드와 캘린더가 같은 태스크를 공유하는 할 일 관리 앱.** 할 일 앱은 보통
-둘 중 하나를 고르게 합니다 — 흐름은 보여주지만 날짜를 모르는 칸반, 날짜는
-보여주지만 흐름을 모르는 캘린더. 그래서 같은 태스크를 두 군데 적어 두고 한쪽을
-썩힙니다. 이 앱은 태스크를 **한 번만 저장하고 두 방식으로 보여줍니다.** 칼럼은
-그 태스크가 어느 단계인지를, 캘린더는 같은 태스크를 시작일~마감일 막대로
-그립니다. 한쪽에서 고치면 다른 쪽이 따라옵니다.
+칸반 보드와 캘린더가 하나의 태스크 데이터를 공유하는 할 일 관리 애플리케이션입니다.
+작업 단계를 관리하는 칸반 보드와 전체 일정을 확인하는 캘린더를 분리해 사용하던
+기존 워크플로우를 하나로 통합하기 위해 개발했습니다.
 
-하나의 Flutter 코드베이스로 **6개 플랫폼**에 올렸습니다. 로그인한 사용자별로
-Firestore에 저장되고 실시간으로 동기화됩니다.
+하나의 태스크를 저장하면 칸반 칼럼에는 현재 진행 상태로, 캘린더에는 시작일부터
+마감일까지의 기간 막대로 동시에 표시되며, 한쪽의 변경 사항이 다른 쪽에 즉시
+반영됩니다. 단일 Flutter 코드베이스로 Web, Android, iOS, macOS를 빌드하며,
+사용자별 데이터는 Firebase Firestore를 통해 실시간으로 동기화됩니다.
 
-[**Flutter 공식 아키텍처 가이드**](https://docs.flutter.dev/app-architecture/guide)를
-그대로 적용하고, **그 레이어 규칙을 문서가 아니라 테스트로 강제한 것**이 이
-저장소의 핵심입니다.
-
-| | |
+| 구분 | 링크 및 상태 |
 |---|---|
-| **받기** | [App Store](https://apps.apple.com/app/id6837627286) (iOS) · macOS 심사 중 · Android 비공개 테스트 중 |
-| **열어보기** | [데모](https://hardy-kanban-demo.web.app) — 가입 없이 바로 · [웹 앱](https://hardy-kanban-board.web.app) — 실제 Firebase |
-| **소개 페이지** | [about](https://hardy-kanban-board.web.app/about.html) |
+| 스토어 | [App Store](https://apps.apple.com/app/id6837627286) (iOS 출시) · macOS 심사 중 · Android 비공개 테스트 중 |
+| 실행 | [라이브 데모](https://hardy-kanban-demo.web.app) (가입 없이 실행) · [웹 앱](https://hardy-kanban-board.web.app) (Firebase 연동) |
+| 소개 | [About 페이지](https://hardy-kanban-board.web.app/about.html) |
 
 ---
 
-## 한눈에
+## 프로젝트 개요
 
-| | |
+| 항목 | 내용 |
 |---|---|
-| 스택 | Flutter 3.41.8 / Dart 3.11.5 · provider(`ChangeNotifier`) · Firebase(Auth + Firestore) · go_router · freezed · `gen_l10n`(ko/en) |
-| 플랫폼 | Android · iOS · Web · macOS · Windows · Linux |
-| 규모 | `lib/` **104파일 11,255줄** (생성 코드 제외) |
-| 테스트 | **800개** 통과, skip 0 — 그중 **18개가 아키텍처 규칙 자체**를 검사한다 |
-| 보안 규칙 | Firestore 규칙 테스트 **34개** (에뮬레이터에 실제 요청을 쏩니다) |
-| 정적 분석 | `flutter analyze` 경고 0 |
-
-### 데모를 먼저 열어보는 쪽이 빠릅니다
-
-[**hardy-kanban-demo.web.app**](https://hardy-kanban-demo.web.app) — 가입도
-로그인도 없이 링크만 열면 보드와 태스크가 채워진 채 시작합니다. 서버와 한 번도
-통신하지 않으므로 **무엇을 지우든 새로고침하면 처음으로 돌아갑니다.**
-
-해볼 만한 것 넷:
-
-1. 보드를 열고 카드를 **다른 칼럼으로 끌어봅니다.** 데스크톱에서는 즉시 끌리고,
-   터치에서는 길게 눌러야 시작됩니다 — 의도한 차이입니다.
-2. 카드의 **×**로 지우면 **Undo** 스낵바가 뜹니다.
-3. 상단 **달력 아이콘** — 같은 태스크가 날짜 막대로 다시 그려집니다. 월/주/일을
-   바꾸고 보드 칩으로 걸러 봅니다.
-4. **창 폭을 좁혀 봅니다.** 가로 칸반이 접을 수 있는 세로 스택이 됩니다.
-
-데모와 실제 앱은 **같은 코드베이스**입니다. 진입점에서 배선만 갈아 끼웁니다
-([어떻게](#데모는-어떻게-서버-없이-도는가)).
+| 기술 스택 | Flutter 3.41.8 / Dart 3.11.5 · provider(`ChangeNotifier`) · Firebase(Auth, Firestore) · go_router · freezed · `gen_l10n`(ko/en) |
+| 대상 플랫폼 | Web · iOS (출시) · macOS (심사 중) · Android (비공개 테스트) |
+| 코드 규모 | `lib/` 기준 104개 파일, 11,255줄 (자동 생성 코드 제외) |
+| 테스트 | 총 800개 통과 (skip 0) — 아키텍처 의존성 규칙 검증 18개 포함 |
+| 보안 검증 | Firestore 보안 규칙 테스트 34개 (로컬 에뮬레이터 검증) |
+| 정적 분석 | `flutter analyze` 경고 0개 |
 
 ---
-## 화면
 
-**하나의 코드베이스가 폭에 따라 다르게 접힙니다.** 아래는 전부 같은 코드입니다 —
-데스크톱과 모바일을 따로 만들지 않았습니다.
+## 라이브 데모
+
+[hardy-kanban-demo.web.app](https://hardy-kanban-demo.web.app)에서 별도 회원가입
+없이 초기 데이터가 채워진 상태로 기능을 확인할 수 있습니다. 서버와 통신하지 않는
+인메모리 구조로 동작하며, 새로고침 시 초기 상태로 복원됩니다.
+
+- **칸반 드래그** — 카드를 다른 칼럼으로 이동 (데스크톱은 즉시 드래그, 터치
+  환경은 길게 누르기 지원)
+- **삭제 및 복구** — 카드 삭제 시 하단 Undo 스낵바를 통한 기존 ID 복원
+- **캘린더 전환** — 상단 달력 아이콘으로 월/주/일 뷰 전환 및 보드 색상별 필터링
+- **반응형 레이아웃** — 창 너비 축소 시 가로 칸반 보드가 접을 수 있는 세로
+  스택으로 전환
+
+---
+
+## 화면 구성
+
+하나의 위젯 트리가 화면 너비에 따라 레이아웃을 전환합니다.
 
 ### 데스크톱 — 칸반 보드
 
 ![데스크톱 칸반 보드](docs/images/desktop-kanban.png)
 
-컬럼이 나란히 섭니다. 각 태스크에 보드 색과 기간이 붙습니다.
-
 ### 데스크톱 — 캘린더 월간 뷰
 
-![웹 캘린더 월간 뷰](docs/images/web-calendar.png)
+![캘린더 월간 뷰](docs/images/web-calendar.png)
 
-같은 태스크가 날짜 축으로 다시 그려집니다. 막대 색은 보드 색이고, 상단 칩으로
-보드를 걸러냅니다.
-
-### 모바일
+### 모바일 (최소 지원 너비 360px)
 
 | 칸반 | 캘린더 · 일간 | 라이트 모드 |
 |:-:|:-:|:-:|
 | <img src="docs/images/mobile-kanban.png" width="260" alt="모바일 칸반"> | <img src="docs/images/mobile-calendar.png" width="260" alt="모바일 캘린더 일간"> | <img src="docs/images/mobile-light.png" width="260" alt="모바일 라이트 모드"> |
 
-폭이 좁아지면 컬럼이 세로로 쌓이고, 일간 뷰는 막대 대신 카드 목록이 됩니다.
-
-지원 하한인 **360px**은 추측이 아니라 측정값입니다 — 2020~2060년 492개 월/연
-라벨을 실제 폰트로 재서 AppBar 슬롯에 들어가는지 테스트가
-단정한다([근거](docs/decisions/2026-10-22-calendar-view.md)).
-
 ---
 
-## 기능
+## 주요 기능
 
-### 칸반 보드
-
-- 태스크를 **6단계 상태**(`backlog` → `ready` → `inProgress` → `inReview` →
-  `done` / `fix`)로 드래그해 옮깁니다
-- **포인터 종류에 맞는 드래그** — 마우스는 누르는 즉시 끌리고, 터치는 길게
-  눌러야 시작됩니다. 데스크톱에서 길게 눌러야 하는 것도, 모바일에서 스크롤하려다
-  카드가 끌려오는 것도 둘 다 결함이라, 한 위젯 안에 제스처 인식기를 둘 둡니다
-- 끌고 가장자리에 머무르면 **자동 스크롤**
-- 삭제하면 **Undo** 스낵바 — 같은 id로 되살립니다
-- 보드별 색, 태스크 설명·시작일·마감일
-
-### 캘린더
-
-- **월 / 주 / 일** 3모드. 태스크를 기간 막대로 배치합니다
-- 여러 보드를 가로질러 보고, **보드별 색 필터**로 좁힙니다
-- 날짜가 없는 태스크는 **미배치 시트**로 따로 모읍니다
-- 막대가 겹치지 않게 줄을 쌓는 계산은 `CalendarRowsUseCase`가 맡습니다
-
-### 그 밖에
-
-- **날짜 범위 필터** — 지금 보이는 태스크 수를 함께 표시합니다
-- **다크 모드** — 기기별로 영속한다(계정이 아니라 기기에 묶이는 설정입니다)
-- **한국어 / 영어** — 앱 안에서 전환하고 기기에 영속합니다. 고른 적이 없으면
-  기기 언어를 따릅니다. 화면에 나가는 문구는 **전부** ARB 두 벌에 있고
-  (`lib/ui/core/localization/arb/`, 각 136키), 코드에 하드코딩된 문구는 0입니다.
-  날짜·요일·월 이름과 복수형은 `intl`의 `DateFormat`과 ARB plural이 맡습니다 —
-  어순까지 다르기 때문이다(`Friday, October 23, 2026` vs `2026년 10월 23일
-  금요일`). 테스트가 **두 언어 모두에서** 같은 기대를 돌립니다: 한쪽만 재면
-  번역 누락이 초록으로 남고 그 언어 사용자만 깨진 화면을 봅니다
-- **테마와 언어는 AppBar의 설정 메뉴 하나에 함께 있습니다.** 아이콘을 둘로
-  나누면 달력 AppBar의 제목 슬롯이 168 → 128px로 줄어 월 라벨이 잘립니다
-  (`month_label_width_test.dart`가 2020~2060년 × 12개월 × 2언어 = 984개
-  라벨을 실제 폰트로 재서 막습니다). 로그인 화면만 예외로 언어 버튼을 따로
-  두는데, 거기엔 AppBar가 없고 — 읽을 수 없는 언어로 뜬 첫 화면에 전환이
-  없으면 그 기능은 필요한 순간에 없는 것입니다
-- **이메일 인증 가입 · 비밀번호 재설정 · 비밀번호 변경 · 계정 탈퇴**
-- **다른 계정으로 로그인** — ⋮ 메뉴에서 자격을 입력하면 그 계정으로 갈아탑니다.
-  **데모에는 계정 메뉴가 통째로 없습니다** — 전환·비밀번호 변경·탈퇴 셋 다
-  계정 저장소를 전제로 하는데 거기엔 없습니다. 숨기는 방식도 `if (데모)`가
-  아니라 `AuthRepository.supportsAccountManagement`입니다.
-  **먼저 로그아웃하지 않습니다**: 로그인이 성공한 뒤에만 세션을 끊으므로
-  비밀번호 오타로 쓰던 세션을 잃지 않습니다. 같은 계정은 서버에 묻기 전에
-  걸러 안내한다(대소문자 무시)
-- **자격 정책** — 이메일은 정규식, 비밀번호는 **소문자·숫자·기호 혼합 6자
-  이상**. 가입·로그인·비밀번호 변경 **모두**에 겁니다. 기호는 **서버가
-  인정하는 목록**과 같은 집합을 씁니다 — `+`·`=`는 Identity Platform의
-  `allowedNonAlphanumericCharacters`에 없어서, "아무 기호나"로 두면
-  `abc123+`가 폼을 통과한 뒤 서버에서 거절당하고 사용자는 이유를 알 수 없습니다
-- **같은 규칙을 서버에도 겁니다.** 폼만으로는 비밀번호 **재설정**을 막을 수
-  없습니다 — 그 흐름은 Firebase가 호스팅하는 페이지라 이 앱의 폼을 거치지
-  않습니다. Identity Platform의 password policy를 같은 조건으로 켜 두어,
-  재설정·변경·가입 어느 경로로도 약한 비밀번호가 들어오지 못하게 합니다
-- **비밀번호 재설정은 이메일만 검증합니다.** 폼 전체를 검증하면 비밀번호 칸이
-  함께 빨개지는데, 그 버튼은 비밀번호를 **모르는** 사람이 누릅니다. 검증 없이
-  서버로 보내던 때는 빈 칸으로 눌러도 Firebase까지 갔고 `invalid-email`이
-  오류 매핑에 없어 "문제가 발생했습니다"라는 일반 문구가 돌아왔습니다 —
-  비밀번호를 잊은 사람에게 가장 쓸모없는 답입니다
-- **정책에 막힌 사람에게는 탈출구가 있습니다.** 정책 이전에 만들어진 비밀번호는
-  서버에서 여전히 유효한데 폼이 막으므로, 로그인 화면에 **Reset Password를
-  항상 띄웁니다**. 오류 배너 안에 두면 안 되는 이유: 폼 validator에 막히면
-  제출이 서버까지 가지 않아 배너 자체가 뜨지 않습니다
-- **비밀번호 변경은 현재 비밀번호에 정책을 걸지 않습니다.** 그것은 이미 존재하는
-  값이고 정책은 그 뒤에 생겼을 수 있습니다. 걸면 **정책을 도입한 바로 그
-  사람들이** 바꾸지도 못하고 갇힙니다
-- **반응형** — 데스크톱의 가로 칸반이 좁은 폭에서는 접을 수 있는 세로 스택이 됩니다
+- **칸반 보드** — 6단계 상태(`backlog`, `ready`, `inProgress`, `inReview`,
+  `done`, `fix`) 드래그 이동, 포인터(마우스/터치) 구분 제스처 인식, 가장자리
+  자동 스크롤, 삭제 취소(Undo)
+- **캘린더** — 월/주/일 뷰 전환, 다중 보드 통합 조회 및 색상 필터, 미배치 태스크
+  시트, 기간 막대 겹침 방지 배치(`CalendarRowsUseCase`)
+- **다국어 및 테마** — 한국어/영어 실시간 전환 및 기기별 영속화 (ARB 136개 키,
+  하드코딩 문자열 0개), 기기별 다크 모드 지원
+- **인증 및 계정 관리** — 이메일 인증 가입, 비밀번호 재설정/변경, 계정 전환
+  (새 계정 인증 성공 후 기존 세션 교체), 회원 탈퇴(데이터 선삭제 후 계정 삭제)
 
 ---
 
 ## 아키텍처
 
-정본은 Flutter 팀의
-[App architecture guide](https://docs.flutter.dev/app-architecture/guide)이고,
-그것을 실제 앱으로 구현한 참조물이
-[compass_app](https://github.com/flutter/samples/tree/main/compass_app)입니다.
-둘을 **재해석하지 않고 그대로 따라갔습니다.**
+[Flutter 공식 아키텍처 가이드](https://docs.flutter.dev/app-architecture/guide)와
+공식 참조 구현체인
+[compass_app](https://github.com/flutter/samples/tree/main/compass_app)의 구조를
+따릅니다.
 
-### 레이어는 둘, 선택적으로 셋
+### 레이어 구조
 
 ```
 ┌─ UI ─────────────────────────────────────────┐
-│  View  ──watch──▶  ViewModel                 │   화면이 보여줄 상태와
-│  (위젯)            (ChangeNotifier)           │   사용자 사건의 처리
+│  View  ──watch──▶  ViewModel                 │   화면 상태 관리 및
+│  (위젯)            (ChangeNotifier)           │   사용자 이벤트 처리
 └──────────────────────┬───────────────────────┘
                        │
          ┌─ Domain (선택) ───────────────┐
-         │  Model      순수 Dart 데이터  │   여러 Repository를 걸치거나
-         │  UseCase    걸치는 규칙       │   지나치게 복잡한 계산만
+         │  Model      순수 Dart 데이터  │   복수 Repository 조합 및
+         │  UseCase    비즈니스 규칙     │   복잡한 계산 로직 분리
          └─────────────┬─────────────────┘
                        │
 ┌─ Data ───────────────▼───────────────────────┐
-│  Repository   모델 데이터의 단일 진실        │
+│  Repository   모델 데이터의 단일 진실 원천    │
 │  Service      상태 없는 SDK/API 래퍼         │
 └──────────────────────────────────────────────┘
 ```
 
-가이드가 명문으로 못 박는 것 네 가지가 이 구조의 전부입니다.
+- **View와 ViewModel 1:1 매핑** — 각 화면은 독립된 하나의 ViewModel만 참조하며,
+  화면 간 직접 참조를 금지합니다.
+- **Repository 독립성** — 각 Repository는 담당 데이터의 단일 진실 원천(SSOT)
+  역할을 수행하며 서로를 참조하지 않습니다. 복수 Repository를 조율하는 작업은
+  UseCase가 담당합니다.
+- **Stateless Service** — 외부 SDK 및 로컬 JSON을 감싸는 상태 없는 계층으로
+  도메인 모델에 의존하지 않으며, 데이터 매핑은 Repository가 수행합니다.
+- **선택적 Domain 레이어** — 명확한 필요성이 있는 세 가지 로직
+  (`DeleteBoardWithTasksUseCase`, `CalendarRowsUseCase`, `VisibleTasksUseCase`)만
+  UseCase로 분리했습니다.
+- **오류 및 비동기 상태 처리** — `Result<T>`(`Ok`/`Error`)로 도메인 결과와
+  인프라 오류를 분리하고, `Command` 패턴으로 비동기 실행 상태 관리 및 중복 실행을
+  방지합니다.
 
-1. **View ↔ ViewModel은 1:1입니다.** 화면 하나에 ViewModel 하나. ViewModel이
-   화면 둘에 걸치면 생명주기의 소유자가 둘이 됩니다.
-2. **Repository는 모델 데이터의 단일 진실이고, 서로를 모릅니다**
-   ("Repositories should never be aware of each other"). 둘을 걸쳐야 하는
-   동작의 자리는 UseCase입니다.
-3. **Service는 상태가 없습니다.** SDK 하나를 감싸는 가장 얇은 층이고 도메인 모델을
-   모릅니다. Firestore 스냅샷을 도메인 모델로 바꾸는 것은 Repository의 일입니다.
-4. **Domain 레이어는 선택입니다.** 가이드 자신이 "optional"이라고 적습니다.
-   UseCase는 제 몫을 증명할 때만 만듭니다 — ViewModel 하나에서만 쓰이고 복잡하지도
-   않은 로직을 UseCase로 빼는 것은 파일만 늘리는 일입니다.
-
-### 실패를 값으로 다루기
-
-`Result<T>`(`Ok` / `Error`)와 `Command0`/`Command1`이 뼈대입니다.
-
-**핵심은 도메인 결과와 인프라 실패를 섞지 않는 것입니다.** "비밀번호가 틀렸다"는
-서버와 통신이 됐고 답을 받았다는 뜻이라 **실패가 아닙니다**. 네트워크 장애와 같은
-통에 넣으면 화면은 "다시 시도해 주세요"밖에 말할 수 없습니다. 그래서 자격 오류는
-`Result.ok(InvalidCredentials())`로 오고, 네트워크 장애만 `Result.error`로 옵니다.
-
-`Command`는 실행 중·실패 상태를 들고 **재진입을 막습니다**. 버튼이 try/catch 없이
-`command.execute()`를 부르고, 로딩 스피너는 `command.running`을 봅니다.
-
-### 적용
+### 디렉터리 구성
 
 ```
 lib/
-├─ main.dart                  Firebase 배선으로 띄운다                   1파일
-├─ main_demo.dart             메모리 배선으로 띄운다 (데모)              1파일
-├─ config/                                                              2파일
-│   ├─ dependencies.dart      단일 DI 지점. 구현체를 아는 유일한 파일
-│   └─ assets.dart            번들 자산의 경로 상수
-├─ data/                                                               21파일
-│   ├─ services/              상태 없는 SDK 래퍼 + model/ 매퍼
-│   │   └─ local/             번들 JSON을 도메인 모델로 읽는 Service
-│   ├─ repositories/{auth,board,task,settings}/   추상 + 구현
-│   └─ repositories/shared/   구현들이 함께 쓰는 조각(오류 분류·재시도)
-├─ domain/                                                             14파일
-│   ├─ models/{auth,board,calendar,filter,task}/   순수 Dart
-│   └─ use_cases/{board,calendar,task}/            셋뿐이다
-├─ routing/                   router.dart · routes.dart                 2파일
-├─ ui/                                                                 58파일
-│   ├─ core/localization/      ARB 두 벌 + 생성물 (번역 **데이터**)
-│   ├─ core/{themes,ui}/       테마 데이터 + 어느 화면이든 쓰는 **범용** 위젯
-│   ├─ account/{view_models,widgets}/   로그아웃·계정전환·비번변경·탈퇴
-│   ├─ settings/{view_models,widgets}/  테마·언어 (상태와 전환 UI)
-│   ├─ task/widgets/           칸반·달력이 함께 여는 태스크 편집 창
+├─ main.dart                  Firebase 연동 진입점 (providersFirebase)
+├─ main_demo.dart             인메모리 데모 진입점 (providersLocal)
+├─ config/
+│   ├─ dependencies.dart      단일 DI 설정 지점 (구현체를 참조하는 유일한 파일)
+│   └─ assets.dart            번들 에셋 경로 상수
+├─ data/
+│   ├─ services/              상태 없는 SDK 래퍼 및 model/ 매퍼
+│   │   └─ local/             데모용 로컬 JSON 파싱 서비스
+│   ├─ repositories/{auth,board,task,settings}/   추상 인터페이스 및 구현체
+│   └─ repositories/shared/   공통 오류 분류 및 재시도 유틸리티
+├─ domain/
+│   ├─ models/{auth,board,calendar,filter,task}/   순수 Dart 모델
+│   └─ use_cases/{board,calendar,task}/            3개 핵심 UseCase
+├─ routing/                   router.dart · routes.dart
+├─ ui/
+│   ├─ core/localization/     ko/en ARB 파일 및 생성 코드
+│   ├─ core/{themes,ui}/      테마 설정 및 전역 범용 위젯
+│   ├─ account/{view_models,widgets}/   로그아웃·계정전환·비밀번호변경·탈퇴
+│   ├─ settings/{view_models,widgets}/  테마·언어 상태 및 전환 UI
+│   ├─ task/widgets/          칸반·캘린더 공용 태스크 편집 시트
 │   └─ {board_list,calendar,kanban,login}/{view_models,widgets}/
-└─ utils/                     result · command · dates · app_error      5파일
-
-assets/demo/{boards,tasks}.json   데모 빌드의 초기 내용
-l10n.yaml                         ARB → Dart 생성 설정
+└─ utils/                     result · command · dates · app_error
 ```
 
-- **화면은 넷**(`board_list` · `calendar` · `kanban` · `login`)이고 각자 ViewModel
-  하나를 갖습니다. 라우트가 아닌 공유 단위가 셋 더 있습니다
-  (`account` · `settings` · `task`) — compass_app의 `ui/auth/logout/`과 같은
-  모양입니다. 화면끼리는 서로를 모르고, 이 셋과 `core`만 가져다 씁니다
-  (아키텍처 규칙 6). **`core`에는 데이터와 범용 위젯만 남깁니다** — 저장소를
-  물고 상태를 들고 있는 ViewModel은 `settings`로 나왔습니다. 한때 테마·언어
-  기능이 네 디렉터리에 흩어져 있었습니다.
-- **compass는 `ui/auth/` 아래에 `login/`과 `logout/`을 중첩하는데, 여기서는
-  `login`과 `account`를 나란히 둡니다.** 담는 것이 다르기도 하고(탈퇴는
-  `BoardRepository`·`TaskRepository`까지 씁니다 — 인증이 아니라 계정 관리입니다),
-  중첩하면 격리 규칙의 눈이 나빠지기 때문입니다: 단위를 `ui/` 바로 아래 첫
-  디렉터리로 보므로 `ui/auth/login/`과 `ui/auth/logout/`은 **한 단위**가 되고,
-  그러면 로그인 화면과 계정 위젯이 서로를 끌어와도 아무 말이 나오지 않습니다.
-- **앱 전체가 공유하는 `ThemeViewModel`·`LocaleViewModel`만** 화면이 아니라
-  `config/dependencies.dart`에서 만듭니다 — 둘 다 `lazy: false`입니다. 첫 프레임부터
-  올바른 테마·언어로 그려야 깜빡임이 없습니다.
-- **Repository는 넷**(`auth` · `board` · `task` · `settings`). 각각 추상 클래스와
-  구현으로 되어 있고, 소비자가 보는 타입은 추상 쪽뿐입니다. 테마·언어 설정만
-  Firebase가 아니라 로컬 저장소를 씁니다 — 계정이 아니라 기기에 묶이는 값입니다.
-  그 둘을 읽고 쓰는 ViewModel 둘이 `ui/settings/view_models/`에 있습니다.
-- **UseCase는 셋뿐입니다.** "선택"이라 한 레이어를 격식으로 채우지 않았습니다. 셋
-  각각이 제 몫을 적어 두고 있습니다 — `DeleteBoardWithTasksUseCase`(Repository 둘을
-  걸칩니다), `CalendarRowsUseCase`(계산이 지나치게 복잡합니다),
-  `VisibleTasksUseCase`(화면 둘이 같은 필터링을 씁니다).
-- **배선은 `config/dependencies.dart` 한 파일입니다.** 위젯 트리 어디에서도
-  `new`로 Repository를 만들지 않습니다. 두 배선(`providersFirebase` ·
-  `providersLocal`)이 공유하는 것은 `_sharedProviders`로 한 번만 적습니다 —
-  compass_app과 같은 모양이고, 복사해 두면 하나를 고치고 다른 쪽을 잊습니다.
-- **데모의 초기 데이터는 `assets/demo/*.json`에 있고 `LocalDataService`가
-  읽습니다.** 날짜는 절대값이 아니라 오프셋(`createdDaysAgo` 등)으로 적습니다 —
-  고정 날짜를 박으면 몇 달 뒤 달력이 과거만 가득한 채로 열립니다.
-
-### 데모는 어떻게 서버 없이 도는가
-
-위의 라이브 데모는 **이 구조가 장식이 아니라는 증거**입니다.
+### 진입점 분리를 통한 데모 환경 구성
 
 ```
 lib/main.dart        → providersFirebase()   → Firebase Auth + Firestore
-lib/main_demo.dart   → providersLocal()      → 메모리, 네트워크 0
+lib/main_demo.dart   → providersLocal()      → 인메모리 저장소 (네트워크 통신 0)
 ```
 
-두 진입점의 차이는 **배선 한 줄**입니다. 화면도 ViewModel도 라우터도 UseCase도
-그대로 씁니다 — 소비자가 보는 타입이 `BoardRepository`이지
-`BoardRepositoryFirebase`가 아니기 때문입니다. `*RepositoryMemory` 셋을 더하고
-`config/dependencies.dart`에 목록 하나를 추가한 것이 전부입니다.
-
-데모에는 **계정 관리 셋**(비밀번호 변경·계정 전환·탈퇴)**이 없습니다.** 메모리
-저장소에는 바꿀 비밀번호도, 옮겨 갈 계정도, 지울 계정도 없기 때문입니다 —
-눌러도 아무 일이 없는 버튼을 두면 "고장 났다"로 읽힙니다.
-
-**다만 화면이 "데모인가"를 묻지는 않습니다.** `AuthRepository`가
-`supportsAccountManagement`를 내고, 메모리 구현이 `false`를 돌려주고,
-`config/dependencies.dart`가 그것을 위젯에 내려보냅니다. 분기는 **배선**에
-있고 위젯에는 없습니다 — `if (demo)`가 운영 코드에 섞이기 시작하면 방문자가
-보는 앱과 실제 앱이 조용히 갈라집니다.
-
-로그인·로그아웃은 그대로 동작합니다. 로그아웃하면 정말 로그아웃되고, 다시
-들어오면 같은 작업 공간이 있습니다.
-
-영속하지 않는 것도 의도입니다. 서버에 데모 계정을 두는 길도 있었지만 그러면
-공개된 비밀번호와 "누구나 지울 수 있는 계정"이 따라옵니다 — **Auth 계정 삭제는
-Firestore 규칙으로 막을 수 없습니다.** 메모리로 내리면 그 문제 자체가 사라집니다.
-
-덤으로 데모의 CSP는 운영보다 좁습니다. Firebase를 전혀 쓰지 않아 인라인 스크립트가
-없으므로 `script-src`에서 **`'unsafe-inline'`을 뺐습니다** — 운영에서 그걸 못 뺀
-이유가 Flutter가 아니라 FlutterFire라는 것을 데모가 증명합니다.
+UI, ViewModel, 라우터, UseCase는 추상 Repository 인터페이스에만 의존합니다.
+`config/dependencies.dart`에서 진입점별로 의존성 배선만 교체하여 서버 통신 없는
+인메모리 데모 환경을 구성했습니다. 계정 관리 기능 노출 여부는
+`AuthRepository.supportsAccountManagement` 속성을 통해 제어합니다.
 
 ---
 
-## 규칙을 강제하는 테스트
+## 검증 및 보안
 
-**이 저장소에서 가장 중요한 파일은 `test/architecture/dependency_rule_test.dart`입니다.**
-아키텍처 규칙은 보통 README에 적히고 리뷰에서 잊힙니다. 그래서 `lib/` 전체의
-`import`/`export`를 파싱해 규칙을 검사하는 테스트를 직접 뒀습니다.
+### 자동화된 아키텍처 테스트 (`test/architecture/dependency_rule_test.dart`)
 
-### 방향·경계 규칙 열한 개
+`lib/` 전체 파일의 `import`/`export` 구문을 파싱하여 아키텍처 경계 규칙을 정적
+테스트로 강제합니다.
 
-| # | 규칙 | 막는 것 |
-|---|---|---|
-| 1 | `ui/`는 `data/services/`를 import하지 않는다 | ViewModel이 SDK의 모양을 직접 보는 것 |
-| 2 | `domain/`은 바깥 레이어를 import하지 않는다 | 도메인이 UI·라우팅·DI를 아는 것 |
-| 3 | Repository들은 서로를 모른다 | 두 Repository가 한 덩어리가 되는 것 |
-| 4 | `ui/`의 화면 단위는 서로를 모른다 (`core`·`account`·`settings`·`task`만 공유) | View ↔ ViewModel 1:1이 깨지는 것 |
-| 5 | 구현체를 아는 파일은 `config/dependencies.dart` 하나다 | 구현체를 직접 `new` 하는 자리가 생기는 것 |
-| 6 | `data/`와 `domain/`은 `package:provider`를 모른다 | 전송·도메인이 DI 컨테이너에 묶이는 것 |
-| 7 | `utils/`는 어느 레이어도 모른다 | 바닥이 천장을 참조하는 것 |
-| 8 | `domain/`은 Flutter에 **전이적으로도** 의존하지 않는다 | 한 파일만 끼워 우회하는 것 |
-| 9 | `domain/`은 Firebase SDK에 **전이적으로도** 닿지 않는다 | 예외를 타고 새는 것 |
-| 10 | Firebase SDK import는 `data/`에만 | 도메인·UI에 SDK가 침투하는 것 |
-| 11 | 오류 분류는 `data/`에서만 하고 UI는 문구로만 바꾼다 | 화면마다 SDK 코드를 제각기 해석하는 것 |
+- **의존성 규칙 11개** — 레이어 간 단방향 의존성, Repository 간 격리, 화면 단위
+  간 격리, `config/dependencies.dart` 외 구현체 직접 참조 금지, `domain/`의
+  Flutter 및 Firebase SDK 전이적(Transitive) 의존성 차단
+- **메타 규칙 7개** — 미사용 파일(Dead File) 검출, 분류기 무결성 검증, 규칙별
+  비공허성(Non-vacuity) 가드 적용
+- **환경 및 통합 검증** — 서머타임(DST) 경계 날짜 계산 검증을 위한
+  `TZ=America/New_York` 테스트 실행, 가짜 SDK 주입 후 전체 DI 그래프 런타임
+  조립 검증
 
-규칙 8·9가 **전이적**인 데는 사연이 있습니다. `dates.dart`가 `DateUtils.dateOnly`
-한 줄 때문에 `package:flutter/material.dart`를 import하고 있었고, 그래서
-`domain/`이 그 파일을 쓸 수 없었습니다. 결과는 주 시작 공식 `day - (weekday % 7)`의
-**삼중 복제**였습니다 — 세 식이 어긋나면 예외도 빨간 테스트도 없이 달력이 조용히
-틀린 주를 그립니다. 직접 import만 보는 규칙은 누군가 중간에 한 줄을 넣는 경로를
-못 보므로, import 간선을 따라가며 **닿는 파일 전부**를 봅니다.
+### Firestore 보안 규칙
 
-### 메타 규칙 일곱 개 — 공허한 초록 막기
+클라이언트의 `ownerId` 필터는 쿼리를 좁히는 역할만 하므로, 실제 접근 제어는
+`firestore.rules`가 담당합니다.
 
-위 규칙은 전부 "위반 0개면 통과"입니다. 그래서 **선택자가 아무것도 못 고르면 통과해
-버립니다.** 분류기가 조용히 고장 나거나 코드가 다른 디렉터리로 옮겨가면, 테스트는
-영원히 초록인데 규칙은 하나도 지켜지지 않는 상태가 됩니다.
+- **소유권 불변** — 문서 생성 시 확정된 `ownerId`는 수정할 수 없습니다. 이
+  제약이 없으면 자신의 문서를 수정하면서 소유자를 타인의 uid로 변경할 수
+  있습니다.
+- **이메일 인증 서버 재검증** — 클라이언트 검사와 별개로 규칙에서 다시
+  확인합니다. Auth REST API로 미인증 계정의 토큰을 직접 발급받는 경로를
+  차단합니다.
+- **탈퇴 시 삭제 순서 고정** — 데이터를 먼저 삭제한 뒤 계정을 삭제합니다. 순서가
+  바뀌면 토큰이 무효화되어 남은 문서를 삭제할 수 있는 주체가 사라집니다.
 
-- **`lib/`가 비어 있지 않습니다.**
-- **`lib/` 최상위 레이어가 알려진 집합을 벗어나지 않습니다.** 레이어가 늘어나는
-  것 자체를 실패로 만들어, 레이어를 추가할 때 그것을 검사하는 규칙도 같이
-  추가하게 합니다.
-- **`test/` 최상위가 `lib/` 최상위를 벗어나지 않습니다.** 테스트 트리가 코드
-  트리에서 조용히 떠내려가는 것을 막습니다.
-- **`lib/`의 모든 파일이 진입점에서 닿습니다.** 분석기는 죽은 파일을 잡지
-  못합니다 — 공개 선언은 "밖에서 쓸 수도 있다"고 보기 때문입니다. 이 규칙이
-  없는 동안 둘이 남아 있었고, 그중 `themes/texts.dart`는 단순한 낭비가
-  아니라 **경쟁하는 체계**였습니다: 140줄짜리 타이포그래피 토큰인데 앱은
-  `theme.textTheme`을 씁니다. 다음 사람이 `AppTexts.b5`를 쓰기 시작하면
-  타이포그래피가 두 벌로 갈라집니다.
-- **분류기 자체 테스트 셋.** 느슨한 `.dart` 파일을 화면 단위나 Repository로
-  오분류하지 않는지, `data/repositories/shared/`를 Repository로 세지 않는지
-  하드코딩된 경로 표로 검사합니다. 오분류하면 그 파일의 import
-  줄이 **존재하지 않는 간선**으로 둔갑해 격리 검사를 오염시킵니다.
-
-그리고 **열한 개 규칙 전부가 각자 비공허성 가드를 들고 있습니다.** 예컨대 규칙 3은
-"Repository 디렉터리가 둘 이상"을 먼저 단정합니다 — 하나면 "서로"가 없습니다. 규칙
-10은 **허용 목록의 모든 항목이 실제로 쓰이고 있는지**까지 봅니다. 가리키는 곳 없는
-예외는 다음 사람에게 "여기서는 SDK를 써도 된다"고 거짓으로 말하기 때문입니다.
-이 마지막 가드는 실제로 썩은 예외를 하나 잡았습니다.
-
-### 테스트가 실제로 잡은 것
-
-- **DST 구간에서 달력 줄이 하루를 잃는 단정.**
-  `end.difference(start).inDays`는 **경과 시간**을 세므로 일광절약시각 전환이
-  끼면 23시간이 나와 내림으로 하루를 잃습니다. 호스트 타임존이 `Asia/Seoul`(DST
-  없음)이라 기본 실행으로는 **구조적으로 영원히 안 보이던** 실패입니다. 그래서
-  `TZ=America/New_York`로도 전체 스위트를 돌립니다.
-- **DI 목록의 구멍.** 어느 시점에 UseCase 하나가 provider 목록에서 빠졌는데도
-  `analyze`·`test`가 전부 초록이었습니다 — 라우트의 `context.read()`는 타입 추론으로
-  조용히 컴파일되고, 화면 테스트는 ViewModel을 손으로 만들어 넣으니 DI 목록을
-  보지 않기 때문입니다. 지금은 가짜 SDK를 끼운 뒤 **그래프 전체가 실제로 풀리는지**
-  단정하는 테스트가 있습니다.
-- **소유권 재할당 취약점.** 아래 "보안" 참고.
-
----
-
-## 보안
-
-**`firestore.rules`가 이 앱의 유일한 방어선입니다.** 클라이언트의 `ownerId` 필터는
-쿼리를 좁힐 뿐이고, 누구든 REST로 직접 요청을 만들 수 있습니다.
-
-- **소유권은 만들 때 정해지고 그 뒤로 바뀌지 않습니다.** `allow write`는 update를
-  포함하는데 `resource.data`는 **쓰기 전** 문서라, 이 단정이 없으면 자기 문서를
-  수정하면서 `ownerId`를 **남의 uid로 바꿔 밀어 넣을 수 있었습니다.** 읽기가 막혀
-  있어 유출은 아니지만, 상대 uid만 알면 임의의 문서를 남의 보드에 넣을 수 있습니다.
-- **이메일 인증을 서버에서 다시 강제합니다.** 앱도 검사하지만 그건 클라이언트의
-  판단입니다. Auth REST로 미인증 계정의 토큰을 직접 받으면 앱을 거치지 않고
-  백엔드를 쓸 수 있으므로 같은 조건을 규칙에 한 번 더 겁니다.
-- **계정 탈퇴는 데이터를 계정보다 먼저 지웁니다.** 순서를 뒤집으면 토큰이 무효가
-  되고, 규칙이 모든 문서에 `ownerId == request.auth.uid`를 요구하므로 **남은
-  문서를 지울 수 있는 주체가 세상에서 사라집니다.** 읽을 수도 지울 수도 없는 문서가
-  과금 대상으로 영원히 남습니다. 그 순서를 테스트가 호출 순서로 못 박습니다.
-
-규칙은 **에뮬레이터에 실제 요청을 쏘는 테스트 34개**로 검증합니다. 단일 문서
-읽기/쓰기뿐 아니라, Firestore가 쿼리를 문서가 아니라 **필터**로 검증한다는
-성질까지 봅니다 — `ownerId` 동등 필터가 빠진 컬렉션 쿼리는 빈 결과가 아니라
-permission-denied로 거부됩니다. 돌리는 방법은
-[개발과 배포](docs/development.md)에 있습니다.
+규칙은 로컬 에뮬레이터에 실제 요청을 전송하는 테스트 34개로 검증합니다. 단일
+문서 접근뿐 아니라, Firestore가 쿼리를 문서가 아닌 **필터** 단위로 검증하는
+특성까지 포함합니다.
 
 ---
 
@@ -412,28 +204,26 @@ permission-denied로 거부됩니다. 돌리는 방법은
 - [Flutter App architecture guide](https://docs.flutter.dev/app-architecture/guide)
   — 레이어 정의, Repository·Service의 책임
 - [Architecture case study](https://docs.flutter.dev/app-architecture/case-study)
-  — compass_app을 따라가며 쓴 해설
+  — compass_app 구조 해설
 - [compass_app](https://github.com/flutter/samples/tree/main/compass_app)
-  — 참조 구현. `utils/result.dart`·`utils/command.dart`,
-  `config/dependencies.dart`, `routing/routes.dart`의 모양이 전부 여기서 왔습니다
-
-`lib/utils/result.dart`와 `lib/utils/command.dart`는 compass_app의 같은 파일을
-출처 주석과 함께 그대로 가져온 것입니다.
+  — 참조 구현. `utils/result.dart`, `utils/command.dart`,
+  `config/dependencies.dart`, `routing/routes.dart`의 구조가 여기서 비롯했습니다
 
 ### 결정 기록
 
-왜 그렇게 했는지를 측정값과 함께 남긴 문서들입니다.
+설계 판단의 근거와 측정값을 남긴 문서입니다.
 
 - [공식 아키텍처 적용](docs/decisions/2026-11-12-official-architecture-migration.md)
-  — 갈림길 셋, 적용 순서, 비용과 수익, 테스트 수 궤적
-- [캘린더 뷰](docs/decisions/2026-10-22-calendar-view.md) — 반응형 임계치,
-  색 대비 48조합 측정, AppBar 슬롯 공식 `W − 192`
-- [웹 CSP](docs/decisions/2026-11-16-web-csp.md) — `'unsafe-inline'`을 남긴
-  이유와 시도한 대안들
+  — 선택지 비교, 적용 순서, 비용과 효과, 테스트 수 변화
+- [캘린더 뷰](docs/decisions/2026-10-22-calendar-view.md) — 반응형 임계치, 색
+  대비 48조합 측정, AppBar 슬롯 공식
+- [웹 CSP](docs/decisions/2026-11-16-web-csp.md) — `'unsafe-inline'`을 유지한
+  이유와 검토한 대안
 
 ### 저장소 문서
 
 - [개발과 배포](docs/development.md) — 실행·검사 명령, Firestore 규칙 배포,
-  호스팅 두 사이트, 플랫폼별 서명과 스토어 제출
-- [스크린샷](docs/images/README.md) — 위 이미지들을 다시 찍는 방법
-- [스토어 등재정보](docs/store/play-listing.md) · [Android 서명](docs/store/android-signing.md)
+  호스팅 구성, 플랫폼별 서명과 스토어 제출
+- [스크린샷](docs/images/README.md) — 화면 이미지 재촬영 방법
+- [스토어 등재정보](docs/store/play-listing.md) ·
+  [Android 서명](docs/store/android-signing.md)
