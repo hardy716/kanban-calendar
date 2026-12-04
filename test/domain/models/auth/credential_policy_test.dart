@@ -50,7 +50,7 @@ void main() {
     const valid = [
       'hardy@test.com',
       'a@b.c',
-      // 별칭. 막으면 멀쩡한 주소를 거절한다 — 이 레포의 QA 계정이 이 꼴이다.
+      // 별칭. 막으면 멀쩡한 주소를 거절한다 — QA 계정이 이 꼴이다.
       'tester+qa3@gmail.com',
       'first.last@sub.example.co.kr',
       "o'brien!#\$%&*+/=?^_`{|}~-@example.com",
