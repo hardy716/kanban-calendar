@@ -56,3 +56,10 @@ android/.gradle/
 android/key.properties
 *.jks
 *.keystore
+
+# 내부 작업 문서 — 공개 저장소에 올리지 않는다(로컬에만 둔다).
+# README가 쓰는 스크린샷 PNG만 예외로 추적한다.
+docs/*
+!docs/images/
+docs/images/*
+!docs/images/*.png

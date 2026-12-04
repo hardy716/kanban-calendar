@@ -208,22 +208,3 @@ UI, ViewModel, 라우터, UseCase는 추상 Repository 인터페이스에만 의
 - [compass_app](https://github.com/flutter/samples/tree/main/compass_app)
   — 참조 구현. `utils/result.dart`, `utils/command.dart`,
   `config/dependencies.dart`, `routing/routes.dart`의 구조가 여기서 비롯했습니다
-
-### 결정 기록
-
-설계 판단의 근거와 측정값을 남긴 문서입니다.
-
-- [공식 아키텍처 적용](docs/decisions/2026-11-12-official-architecture-migration.md)
-  — 선택지 비교, 적용 순서, 비용과 효과, 테스트 수 변화
-- [캘린더 뷰](docs/decisions/2026-10-22-calendar-view.md) — 반응형 임계치, 색
-  대비 48조합 측정, AppBar 슬롯 공식
-- [웹 CSP](docs/decisions/2026-11-16-web-csp.md) — `'unsafe-inline'`을 유지한
-  이유와 검토한 대안
-
-### 저장소 문서
-
-- [개발과 배포](docs/development.md) — 실행·검사 명령, Firestore 규칙 배포,
-  호스팅 구성, 플랫폼별 서명과 스토어 제출
-- [스크린샷](docs/images/README.md) — 화면 이미지 재촬영 방법
-- [스토어 등재정보](docs/store/play-listing.md) ·
-  [Android 서명](docs/store/android-signing.md)

@@ -7,8 +7,7 @@ import 'package:kanban_board/ui/kanban/widgets/date_range_filter_bar.dart';
 
 import '../../helpers/localized.dart';
 
-/// 매뉴얼 QA 체크리스트(docs/superpowers/plans/2026-10-09-task-date-filter.md
-/// Task 9)의 "360px~1440px로 창을 드래그하며 RenderFlex overflow를 확인한다"
+/// 매뉴얼 QA 체크리스트 Task 9의 "360px~1440px로 창을 드래그하며 RenderFlex overflow를 확인한다"
 /// 단계를 자동화한다. 오버플로는 레이아웃 중 FlutterError로 보고되므로,
 /// 여러 폭 x 테마 조합으로 pump만 해도 리그레션을 잡는다.
 ///

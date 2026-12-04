@@ -7,8 +7,7 @@ import 'package:kanban_board/ui/task/widgets/task_dialog.dart';
 
 import '../../helpers/localized.dart';
 
-/// 매뉴얼 QA 체크리스트(docs/superpowers/plans/2026-10-09-task-date-filter.md
-/// Task 9)의 리사이즈/오버플로 확인 단계를 자동화한다. TaskDialog는
+/// 매뉴얼 QA 체크리스트 Task 9의 리사이즈/오버플로 확인 단계를 자동화한다. TaskDialog는
 /// LayoutBuilder로 좁은 폭에서 Column, 넓은 폭에서 Row로 날짜 필드를
 /// 배치하므로 양쪽 분기를 모두 넓힌다.
 void main() {
