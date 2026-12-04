@@ -118,13 +118,18 @@ void main() {
       // 바깥에서 읽을 수 없기 때문이다. 대신 폐기된 `ChangeNotifier`가
       // `notifyListeners()`에서 던진다는 성질을 쓴다 — `Command.execute`가
       // 시작하자마자 그걸 부르므로, 끊겼다면 여기서 터진다.
+      //
+      // 던지는 타입은 프레임워크 사정으로 바뀐다. Flutter 3.50에서
+      // `ChangeNotifier`가 `package:listen`으로 빠지면서 `FlutterError`가
+      // `StateError`가 됐다. 우리가 증명하려는 것은 "끊겼으면 터진다"이지
+      // 타입이 아니므로, 타입만 따라 맞춘다.
       final viewModel = LogoutViewModel(authRepository: FakeAuthRepository());
 
       viewModel.dispose();
 
       await expectLater(
         viewModel.logout.execute(),
-        throwsA(isA<FlutterError>()),
+        throwsA(isA<StateError>()),
       );
     });
   });

@@ -113,6 +113,6 @@ void main() {
     final command = Command0<void>(() async => const Result.ok(null));
     command.dispose();
 
-    await expectLater(command.execute(), throwsA(isA<FlutterError>()));
+    await expectLater(command.execute(), throwsA(isA<StateError>()));
   });
 }

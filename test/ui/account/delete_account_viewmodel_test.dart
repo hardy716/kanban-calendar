@@ -273,7 +273,7 @@ void main() {
 
     await expectLater(
       viewModel.deleteAccount.execute(_password),
-      throwsA(isA<FlutterError>()),
+      throwsA(isA<StateError>()),
     );
   });
 }
