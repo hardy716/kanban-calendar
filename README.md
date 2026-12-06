@@ -85,7 +85,7 @@ iOS와 macOS는 하나의 App Store 등재를 공유합니다.
 - [이용약관](https://hardy-kanban-board.web.app/terms.html)
 - [계정 및 데이터 삭제 요청](https://hardy-kanban-board.web.app/delete-account.html)
 
-버그 제보와 기능 제안은 [이슈](https://github.com/hardy716/kanban-board/issues)로
+버그 제보와 기능 제안은 [이슈](https://github.com/hardy716/kanban-calendar/issues)로
 남겨 주세요.
 
 ---
@@ -107,8 +107,8 @@ iOS와 macOS는 하나의 App Store 등재를 공유합니다.
 데모 모드는 Firebase 설정 없이 바로 실행됩니다.
 
 ```bash
-git clone https://github.com/hardy716/kanban-board.git
-cd kanban-board
+git clone https://github.com/hardy716/kanban-calendar.git
+cd kanban-calendar
 flutter pub get
 
 # 인메모리 데모 — 네트워크 통신 없음
