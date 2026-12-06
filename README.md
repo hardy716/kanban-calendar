@@ -1,92 +1,141 @@
-# Kanban Calendar
+<h1 align="center">Kanban Calendar</h1>
 
-칸반 보드와 캘린더가 하나의 태스크 데이터를 공유하는 할 일 관리 애플리케이션입니다.
-작업 단계를 관리하는 칸반 보드와 전체 일정을 확인하는 캘린더를 분리해 사용하던
-기존 워크플로우를 하나로 통합하기 위해 개발했습니다.
+<p align="center">
+  칸반 보드와 캘린더가 <b>하나의 태스크</b>를 공유하는 할 일 관리 앱
+</p>
 
-하나의 태스크를 저장하면 칸반 칼럼에는 현재 진행 상태로, 캘린더에는 시작일부터
-마감일까지의 기간 막대로 동시에 표시되며, 한쪽의 변경 사항이 다른 쪽에 즉시
-반영됩니다. 단일 Flutter 코드베이스로 Web, Android, iOS, macOS를 빌드하며,
-사용자별 데이터는 Firebase Firestore를 통해 실시간으로 동기화됩니다.
+<p align="center">
+  <a href="https://apps.apple.com/app/id6837627286"><img alt="App Store" src="https://img.shields.io/itunes/v/6837627286?label=App%20Store&color=0D96F6&logo=apple&logoColor=white"></a>
+  <img alt="Platform" src="https://img.shields.io/badge/platform-iOS%20%7C%20macOS%20%7C%20Android%20%7C%20Web-blue">
+  <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.50-02569B?logo=flutter&logoColor=white">
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-green"></a>
+</p>
 
-| 구분 | 링크 및 상태 |
-|---|---|
-| 스토어 | [App Store](https://apps.apple.com/app/id6837627286) (iOS 출시) · macOS 심사 중 · Android 비공개 테스트 중 |
-| 실행 | [라이브 데모](https://hardy-kanban-demo.web.app) (가입 없이 실행) · [웹 앱](https://hardy-kanban-board.web.app) (Firebase 연동) |
-| 소개 | [About 페이지](https://hardy-kanban-board.web.app/about.html) |
-
----
-
-## 프로젝트 개요
-
-| 항목 | 내용 |
-|---|---|
-| 기술 스택 | Flutter 3.41.8 / Dart 3.11.5 · provider(`ChangeNotifier`) · Firebase(Auth, Firestore) · go_router · freezed · `gen_l10n`(ko/en) |
-| 대상 플랫폼 | Web · iOS (출시) · macOS (심사 중) · Android (비공개 테스트) |
-| 코드 규모 | `lib/` 기준 104개 파일, 11,255줄 (자동 생성 코드 제외) |
-| 테스트 | 총 800개 통과 (skip 0) — 아키텍처 의존성 규칙 검증 18개 포함 |
-| 보안 검증 | Firestore 보안 규칙 테스트 34개 (로컬 에뮬레이터 검증) |
-| 정적 분석 | `flutter analyze` 경고 0개 |
+<p align="center">
+  <a href="https://apps.apple.com/app/id6837627286"><b>App Store에서 받기</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://hardy-kanban-board.web.app"><b>웹에서 바로 쓰기</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://hardy-kanban-demo.web.app"><b>가입 없이 체험</b></a>
+</p>
 
 ---
 
-## 라이브 데모
+작업 단계는 칸반 보드로, 전체 일정은 캘린더로 — 두 도구를 따로 쓰며 같은 일을
+두 번 적던 워크플로우를 하나로 합쳤습니다.
 
-[hardy-kanban-demo.web.app](https://hardy-kanban-demo.web.app)에서 별도 회원가입
-없이 초기 데이터가 채워진 상태로 기능을 확인할 수 있습니다. 서버와 통신하지 않는
-인메모리 구조로 동작하며, 새로고침 시 초기 상태로 복원됩니다.
+태스크를 한 번 저장하면 칸반 칼럼에는 **현재 진행 상태**로, 캘린더에는 시작일부터
+마감일까지의 **기간 막대**로 동시에 나타납니다. 한쪽에서 바꾼 내용은 다른 쪽에
+즉시 반영되고, 계정에 로그인한 모든 기기에서 실시간으로 동기화됩니다.
 
-- **칸반 드래그** — 카드를 다른 칼럼으로 이동 (데스크톱은 즉시 드래그, 터치
-  환경은 길게 누르기 지원)
-- **삭제 및 복구** — 카드 삭제 시 하단 Undo 스낵바를 통한 기존 ID 복원
-- **캘린더 전환** — 상단 달력 아이콘으로 월/주/일 뷰 전환 및 보드 색상별 필터링
-- **반응형 레이아웃** — 창 너비 축소 시 가로 칸반 보드가 접을 수 있는 세로
-  스택으로 전환
+## 화면
 
----
+### 칸반 보드
 
-## 화면 구성
+![칸반 보드](docs/images/desktop-kanban.png)
 
-하나의 위젯 트리가 화면 너비에 따라 레이아웃을 전환합니다.
-
-### 데스크톱 — 칸반 보드
-
-![데스크톱 칸반 보드](docs/images/desktop-kanban.png)
-
-### 데스크톱 — 캘린더 월간 뷰
+### 캘린더 — 월간 뷰
 
 ![캘린더 월간 뷰](docs/images/web-calendar.png)
 
-### 모바일 (최소 지원 너비 360px)
+### 모바일
 
 | 칸반 | 캘린더 · 일간 | 라이트 모드 |
 |:-:|:-:|:-:|
 | <img src="docs/images/mobile-kanban.png" width="260" alt="모바일 칸반"> | <img src="docs/images/mobile-calendar.png" width="260" alt="모바일 캘린더 일간"> | <img src="docs/images/mobile-light.png" width="260" alt="모바일 라이트 모드"> |
 
----
-
 ## 주요 기능
 
-- **칸반 보드** — 6단계 상태(`backlog`, `ready`, `inProgress`, `inReview`,
-  `done`, `fix`) 드래그 이동, 포인터(마우스/터치) 구분 제스처 인식, 가장자리
-  자동 스크롤, 삭제 취소(Undo)
-- **캘린더** — 월/주/일 뷰 전환, 다중 보드 통합 조회 및 색상 필터, 미배치 태스크
-  시트, 기간 막대 겹침 방지 배치(`CalendarRowsUseCase`)
-- **다국어 및 테마** — 한국어/영어 실시간 전환 및 기기별 영속화 (ARB 136개 키,
-  하드코딩 문자열 0개), 기기별 다크 모드 지원
-- **인증 및 계정 관리** — 이메일 인증 가입, 비밀번호 재설정/변경, 계정 전환
-  (새 계정 인증 성공 후 기존 세션 교체), 회원 탈퇴(데이터 선삭제 후 계정 삭제)
+- **하나의 태스크, 두 가지 시점** — 칸반 칼럼의 진행 상태와 캘린더의 기간 막대가
+  같은 데이터를 바라봅니다. 어느 쪽에서 수정해도 반대쪽에 바로 반영됩니다.
+- **6단계 칸반** — `백로그` · `준비` · `진행 중` · `리뷰 중` · `완료` · `수정`
+  칼럼 사이를 드래그로 옮깁니다. 데스크톱은 즉시 드래그, 터치 환경은 길게 누르기로
+  시작하며 보드 가장자리에서는 자동으로 스크롤됩니다.
+- **월 · 주 · 일 캘린더** — 여러 보드의 태스크를 한 화면에서 보고 보드 색상으로
+  필터링합니다. 기간이 겹치는 막대는 서로 가리지 않도록 자동 배치됩니다.
+- **실수 되돌리기** — 카드를 삭제하면 하단 스낵바에서 되돌릴 수 있고, 복구된
+  카드는 원래 ID를 그대로 유지합니다.
+- **반응형 레이아웃** — 창을 좁히면 가로 칸반 보드가 접을 수 있는 세로 스택으로
+  전환됩니다. 최소 360px 너비까지 지원합니다.
+- **한국어 · 영어, 다크 모드** — 앱 안에서 즉시 전환하고 기기에 저장됩니다.
+- **계정 관리** — 이메일 인증 가입, 비밀번호 재설정과 변경, 계정 전환,
+  회원 탈퇴를 앱 안에서 모두 처리합니다.
+
+## 설치
+
+| 플랫폼 | 상태 | 최소 버전 | 받는 곳 |
+|---|---|---|---|
+| iOS | 출시 | iOS 13.0 | [App Store](https://apps.apple.com/app/id6837627286) |
+| macOS | 출시 | macOS 12.0 | [App Store](https://apps.apple.com/app/id6837627286) |
+| Web | 운영 중 | 최신 브라우저 | [hardy-kanban-board.web.app](https://hardy-kanban-board.web.app) |
+| Android | 비공개 테스트 중 | Android 7.0 (API 24) | 출시 준비 중 |
+
+iOS와 macOS는 하나의 App Store 등재를 공유합니다.
+
+## 가입 없이 체험하기
+
+[hardy-kanban-demo.web.app](https://hardy-kanban-demo.web.app)에서 회원가입 없이
+초기 데이터가 채워진 상태로 모든 기능을 써 볼 수 있습니다. 서버와 통신하지 않는
+인메모리 모드로 동작하므로 새로고침하면 초기 상태로 돌아갑니다.
+
+## 지원 및 정책
+
+- [앱 소개](https://hardy-kanban-board.web.app/about.html)
+- [개인정보처리방침](https://hardy-kanban-board.web.app/privacy.html)
+- [이용약관](https://hardy-kanban-board.web.app/terms.html)
+- [계정 및 데이터 삭제 요청](https://hardy-kanban-board.web.app/delete-account.html)
+
+버그 제보와 기능 제안은 [이슈](https://github.com/hardy716/kanban-board/issues)로
+남겨 주세요.
 
 ---
+
+# 개발
+
+## 기술 스택
+
+| 구분 | 사용 기술 |
+|---|---|
+| 프레임워크 | Flutter 3.50.1 · Dart 3.14.0 (SDK 제약 `^3.10.4`) |
+| 상태 관리 | `provider` + `ChangeNotifier` (Flutter 공식 아키텍처 가이드) |
+| 백엔드 | Firebase Authentication · Cloud Firestore |
+| 라우팅 · 모델 | `go_router` · `freezed` |
+| 다국어 | `gen_l10n` (ko / en, ARB 140개 키) |
+
+## 로컬에서 실행하기
+
+데모 모드는 Firebase 설정 없이 바로 실행됩니다.
+
+```bash
+git clone https://github.com/hardy716/kanban-board.git
+cd kanban-board
+flutter pub get
+
+# 인메모리 데모 — 네트워크 통신 없음
+flutter run -t lib/main_demo.dart
+```
+
+Firebase 연동 버전(`lib/main.dart`)을 실행하려면 **자신의 Firebase 프로젝트로
+교체해야 합니다.**
+
+```bash
+dart pub global activate flutterfire_cli
+flutterfire configure          # google-services.json · GoogleService-Info.plist · firebase_options.dart 재생성
+firebase deploy --only firestore:rules,firestore:indexes
+flutter run
+```
+
+> 저장소에 포함된 Firebase 설정 파일은 운영 프로젝트를 가리킵니다. 그대로 빌드하면
+> 운영 백엔드에 접속하므로, 직접 쓰실 때는 반드시 자신의 프로젝트로 바꿔 주세요.
+> 릴리스 서명 키는 저장소에 없습니다 — `android/key.properties.example`을 참고해
+> 직접 만드셔야 합니다.
 
 ## 아키텍처
 
 [Flutter 공식 아키텍처 가이드](https://docs.flutter.dev/app-architecture/guide)와
-공식 참조 구현체인
+공식 참조 구현체
 [compass_app](https://github.com/flutter/samples/tree/main/compass_app)의 구조를
 따릅니다.
-
-### 레이어 구조
 
 ```
 ┌─ UI ─────────────────────────────────────────┐
@@ -110,14 +159,14 @@
 - **Repository 독립성** — 각 Repository는 담당 데이터의 단일 진실 원천(SSOT)
   역할을 수행하며 서로를 참조하지 않습니다. 복수 Repository를 조율하는 작업은
   UseCase가 담당합니다.
-- **Stateless Service** — 외부 SDK 및 로컬 JSON을 감싸는 상태 없는 계층으로
+- **Stateless Service** — 외부 SDK와 로컬 JSON을 감싸는 상태 없는 계층으로
   도메인 모델에 의존하지 않으며, 데이터 매핑은 Repository가 수행합니다.
 - **선택적 Domain 레이어** — 명확한 필요성이 있는 세 가지 로직
   (`DeleteBoardWithTasksUseCase`, `CalendarRowsUseCase`, `VisibleTasksUseCase`)만
   UseCase로 분리했습니다.
 - **오류 및 비동기 상태 처리** — `Result<T>`(`Ok`/`Error`)로 도메인 결과와
-  인프라 오류를 분리하고, `Command` 패턴으로 비동기 실행 상태 관리 및 중복 실행을
-  방지합니다.
+  인프라 오류를 분리하고, `Command` 패턴으로 비동기 실행 상태를 관리하며 중복
+  실행을 방지합니다.
 
 ### 디렉터리 구성
 
@@ -147,7 +196,7 @@ lib/
 └─ utils/                     result · command · dates · app_error
 ```
 
-### 진입점 분리를 통한 데모 환경 구성
+### 진입점 분리로 데모 환경 구성
 
 ```
 lib/main.dart        → providersFirebase()   → Firebase Auth + Firestore
@@ -155,56 +204,57 @@ lib/main_demo.dart   → providersLocal()      → 인메모리 저장소 (네�
 ```
 
 UI, ViewModel, 라우터, UseCase는 추상 Repository 인터페이스에만 의존합니다.
-`config/dependencies.dart`에서 진입점별로 의존성 배선만 교체하여 서버 통신 없는
-인메모리 데모 환경을 구성했습니다. 계정 관리 기능 노출 여부는
-`AuthRepository.supportsAccountManagement` 속성을 통해 제어합니다.
+`config/dependencies.dart`에서 진입점별로 의존성 배선만 교체해 서버 통신 없는
+인메모리 데모 환경을 구성했습니다. 계정 관리 기능의 노출 여부는
+`AuthRepository.supportsAccountManagement` 속성으로 제어합니다.
 
----
+## 검증
 
-## 검증 및 보안
+```bash
+flutter analyze                  # error 0 · warning 0
+flutter test                     # 800개
+cd firestore_rules_test && npm test   # Firestore 보안 규칙 34개 (에뮬레이터)
+```
 
-### 자동화된 아키텍처 테스트 (`test/architecture/dependency_rule_test.dart`)
+### 아키텍처 테스트 (`test/architecture/dependency_rule_test.dart`)
 
-`lib/` 전체 파일의 `import`/`export` 구문을 파싱하여 아키텍처 경계 규칙을 정적
-테스트로 강제합니다.
+`lib/` 전체 파일의 `import`/`export` 구문을 파싱해 아키텍처 경계를 정적 테스트로
+강제합니다.
 
 - **의존성 규칙 11개** — 레이어 간 단방향 의존성, Repository 간 격리, 화면 단위
   간 격리, `config/dependencies.dart` 외 구현체 직접 참조 금지, `domain/`의
-  Flutter 및 Firebase SDK 전이적(Transitive) 의존성 차단
-- **메타 규칙 7개** — 미사용 파일(Dead File) 검출, 분류기 무결성 검증, 규칙별
-  비공허성(Non-vacuity) 가드 적용
-- **환경 및 통합 검증** — 서머타임(DST) 경계 날짜 계산 검증을 위한
-  `TZ=America/New_York` 테스트 실행, 가짜 SDK 주입 후 전체 DI 그래프 런타임
-  조립 검증
+  Flutter 및 Firebase SDK 전이적(transitive) 의존성 차단
+- **메타 규칙 7개** — 미사용 파일(dead file) 검출, 분류기 무결성 검증, 규칙별
+  비공허성(non-vacuity) 가드
+- **환경 및 통합 검증** — 서머타임(DST) 경계 날짜 계산을 확인하기 위한
+  `TZ=America/New_York` 실행, 가짜 SDK 주입 후 전체 DI 그래프 런타임 조립 검증
 
 ### Firestore 보안 규칙
 
 클라이언트의 `ownerId` 필터는 쿼리를 좁히는 역할만 하므로, 실제 접근 제어는
-`firestore.rules`가 담당합니다.
+[`firestore.rules`](firestore.rules)가 담당합니다.
 
-- **소유권 불변** — 문서 생성 시 확정된 `ownerId`는 수정할 수 없습니다. 이
-  제약이 없으면 자신의 문서를 수정하면서 소유자를 타인의 uid로 변경할 수
-  있습니다.
-- **이메일 인증 서버 재검증** — 클라이언트 검사와 별개로 규칙에서 다시
-  확인합니다. Auth REST API로 미인증 계정의 토큰을 직접 발급받는 경로를
-  차단합니다.
+- **소유권 불변** — 문서 생성 시 확정된 `ownerId`는 수정할 수 없습니다. 이 제약이
+  없으면 자신의 문서를 수정하면서 소유자를 타인의 uid로 바꿀 수 있습니다.
+- **이메일 인증 서버 재검증** — 클라이언트 검사와 별개로 규칙에서 다시 확인해,
+  Auth REST API로 미인증 계정의 토큰을 직접 발급받는 경로를 차단합니다.
 - **탈퇴 시 삭제 순서 고정** — 데이터를 먼저 삭제한 뒤 계정을 삭제합니다. 순서가
-  바뀌면 토큰이 무효화되어 남은 문서를 삭제할 수 있는 주체가 사라집니다.
+  바뀌면 토큰이 무효화되어 남은 문서를 삭제할 주체가 사라집니다.
 
-규칙은 로컬 에뮬레이터에 실제 요청을 전송하는 테스트 34개로 검증합니다. 단일
-문서 접근뿐 아니라, Firestore가 쿼리를 문서가 아닌 **필터** 단위로 검증하는
-특성까지 포함합니다.
+규칙은 로컬 에뮬레이터에 실제 요청을 보내는 테스트 34개로 검증합니다. 단일 문서
+접근뿐 아니라 Firestore가 쿼리를 문서가 아닌 **필터** 단위로 검증하는 특성까지
+포함합니다.
 
----
-
-## 참고 링크
-
-### 설계 출처
+## 설계 출처
 
 - [Flutter App architecture guide](https://docs.flutter.dev/app-architecture/guide)
-  — 레이어 정의, Repository·Service의 책임
+  — 레이어 정의, Repository · Service의 책임
 - [Architecture case study](https://docs.flutter.dev/app-architecture/case-study)
   — compass_app 구조 해설
 - [compass_app](https://github.com/flutter/samples/tree/main/compass_app)
   — 참조 구현. `utils/result.dart`, `utils/command.dart`,
   `config/dependencies.dart`, `routing/routes.dart`의 구조가 여기서 비롯했습니다
+
+## 라이선스
+
+[Apache License 2.0](LICENSE) · Copyright 2025-2026 hardy716
