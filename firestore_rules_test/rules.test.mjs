@@ -14,7 +14,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc,
-  collection, query, where, getDocs, writeBatch,
+  collection, query, where, getDocs, writeBatch, serverTimestamp,
 } from 'firebase/firestore';
 
 const ALICE = 'alice-uid';
@@ -187,12 +187,49 @@ describe('boards', () => {
 });
 
 describe('users — 계정 부트스트랩', () => {
+  /** _ensureUserDocument가 실제로 쓰는 모양. serverTimestamp를 그대로 쓴다. */
+  const bootstrapDoc = (over = {}) => ({
+    email: 'a@b.co',
+    createdAt: serverTimestamp(),
+    ...over,
+  });
+
   test('가입 직후(미인증)에도 자기 문서를 만들 수 있다', async () => {
     // signUp()이 _ensureUserDocument를 부르는 시점은 아직 미인증이다.
     // 여기에 verified()를 걸면 가입이 깨진다.
+    //
+    // serverTimestamp()가 규칙의 `createdAt is timestamp`를 통과한다는 것도
+    // 여기서 확인된다 — 쓰기 시점에 해석되므로 timestamp로 보인다.
     await assertSucceeds(
-      setDoc(doc(unverified(ALICE), `users/${ALICE}`), { email: 'a@b.co' }),
+      setDoc(doc(unverified(ALICE), `users/${ALICE}`), bootstrapDoc()),
     );
+  });
+
+  test('email·createdAt 외의 필드가 섞이면 거절한다', async () => {
+    await assertFails(
+      setDoc(doc(verified(ALICE), `users/${ALICE}`),
+        bootstrapDoc({ role: 'admin' })),
+    );
+  });
+
+  test('createdAt이 없으면 거절한다', async () => {
+    await assertFails(
+      setDoc(doc(verified(ALICE), `users/${ALICE}`), { email: 'a@b.co' }),
+    );
+  });
+
+  test('거대한 문자열은 거절한다 — 문서를 쓰레기통으로 쓰는 경로를 막는다', async () => {
+    await assertFails(
+      setDoc(doc(unverified(ALICE), `users/${ALICE}`),
+        bootstrapDoc({ email: 'x'.repeat(100000) })),
+    );
+  });
+
+  test('모양 제약은 쓰기에만 걸린다 — 옛 형식 문서도 읽고 지운다', async () => {
+    // 이 규칙보다 먼저 만들어진 문서가 운영에 있다. 탈퇴가 깨지면 안 된다.
+    await seed(`users/${ALICE}`, { email: 'a@b.co', nickname: '옛 필드' });
+    await assertSucceeds(getDoc(doc(verified(ALICE), `users/${ALICE}`)));
+    await assertSucceeds(deleteDoc(doc(verified(ALICE), `users/${ALICE}`)));
   });
 
   test('남의 사용자 문서는 읽지 못한다', async () => {

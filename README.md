@@ -213,7 +213,7 @@ UI, ViewModel, 라우터, UseCase는 추상 Repository 인터페이스에만 의
 ```bash
 flutter analyze                  # error 0 · warning 0
 flutter test                     # 800개
-cd firestore_rules_test && npm test   # Firestore 보안 규칙 34개 (에뮬레이터)
+cd firestore_rules_test && npm test   # Firestore 보안 규칙 38개 (에뮬레이터)
 ```
 
 ### 아키텍처 테스트 (`test/architecture/dependency_rule_test.dart`)
@@ -241,7 +241,7 @@ cd firestore_rules_test && npm test   # Firestore 보안 규칙 34개 (에뮬레
 - **탈퇴 시 삭제 순서 고정** — 데이터를 먼저 삭제한 뒤 계정을 삭제합니다. 순서가
   바뀌면 토큰이 무효화되어 남은 문서를 삭제할 주체가 사라집니다.
 
-규칙은 로컬 에뮬레이터에 실제 요청을 보내는 테스트 34개로 검증합니다. 단일 문서
+규칙은 로컬 에뮬레이터에 실제 요청을 보내는 테스트 38개로 검증합니다. 단일 문서
 접근뿐 아니라 Firestore가 쿼리를 문서가 아닌 **필터** 단위로 검증하는 특성까지
 포함합니다.
 
