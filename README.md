@@ -229,22 +229,6 @@ cd firestore_rules_test && npm test   # Firestore 보안 규칙 38개 (에뮬레
 - **환경 및 통합 검증** — 서머타임(DST) 경계 날짜 계산을 확인하기 위한
   `TZ=America/New_York` 실행, 가짜 SDK 주입 후 전체 DI 그래프 런타임 조립 검증
 
-### Firestore 보안 규칙
-
-클라이언트의 `ownerId` 필터는 쿼리를 좁히는 역할만 하므로, 실제 접근 제어는
-[`firestore.rules`](firestore.rules)가 담당합니다.
-
-- **소유권 불변** — 문서 생성 시 확정된 `ownerId`는 수정할 수 없습니다. 이 제약이
-  없으면 자신의 문서를 수정하면서 소유자를 타인의 uid로 바꿀 수 있습니다.
-- **이메일 인증 서버 재검증** — 클라이언트 검사와 별개로 규칙에서 다시 확인해,
-  Auth REST API로 미인증 계정의 토큰을 직접 발급받는 경로를 차단합니다.
-- **탈퇴 시 삭제 순서 고정** — 데이터를 먼저 삭제한 뒤 계정을 삭제합니다. 순서가
-  바뀌면 토큰이 무효화되어 남은 문서를 삭제할 주체가 사라집니다.
-
-규칙은 로컬 에뮬레이터에 실제 요청을 보내는 테스트 38개로 검증합니다. 단일 문서
-접근뿐 아니라 Firestore가 쿼리를 문서가 아닌 **필터** 단위로 검증하는 특성까지
-포함합니다.
-
 ## 설계 출처
 
 - [Flutter App architecture guide](https://docs.flutter.dev/app-architecture/guide)
