@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/ui/account/view_models/logout_viewmodel.dart';
 import 'package:kanban_board/utils/result.dart';

@@ -6,7 +6,6 @@
 // 지울 수 있는 주체가 세상에서 사라진다 — 콘솔로 손수 지우기 전까지 과금
 // 대상으로 영원히 남는다. 그래서 "성공했다"가 아니라 **호출 순서**를 본다.
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/domain/models/auth/auth_outcome.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
