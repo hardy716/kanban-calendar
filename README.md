@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://apps.apple.com/app/id6837627286"><img alt="App Store" src="https://img.shields.io/itunes/v/6837627286?label=App%20Store&color=0D96F6&logo=apple&logoColor=white"></a>
   <a href="https://play.google.com/store/apps/details?id=com.hardy.kanbanboard"><img alt="Google Play" src="https://img.shields.io/badge/Google%20Play-%EC%84%A4%EC%B9%98-01875F?logo=googleplay&logoColor=white"></a>
-  <img alt="Platform" src="https://img.shields.io/badge/platform-iOS%20%7C%20macOS%20%7C%20Android%20%7C%20Windows%20%7C%20Web-blue">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-iOS%20%7C%20macOS%20%7C%20Android%20%7C%20Web-blue">
   <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.50-02569B?logo=flutter&logoColor=white">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-green"></a>
 </p>
@@ -72,12 +72,9 @@
 | macOS | 출시 | macOS 12.0 | [App Store](https://apps.apple.com/app/id6837627286) |
 | Web | 운영 중 | 최신 브라우저 | [hardy-kanban-board.web.app](https://hardy-kanban-board.web.app) |
 | Android | 출시 | Android 7.0 (API 24) | [Google Play](https://play.google.com/store/apps/details?id=com.hardy.kanbanboard) |
-| Windows | 출시 준비 | Windows 10 (64비트) | 첫 릴리스 대기 |
 
-iOS와 macOS는 하나의 App Store 등재를 공유합니다. Windows는 스토어를 거치지 않는
-직접 배포라 코드 서명이 없어 첫 실행에서 SmartScreen 경고가 뜹니다 — zip을 푸는
-위치부터 경고를 넘기는 방법까지 [설치 안내](https://hardy-kanban-board.web.app/install.html)에
-정리해 뒀습니다.
+iOS와 macOS는 하나의 App Store 등재를 공유합니다. 플랫폼별 설치 단계는
+[설치 안내](https://hardy-kanban-board.web.app/install.html)에 정리해 뒀습니다.
 
 ## 가입 없이 체험하기
 
