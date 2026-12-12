@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install — Kanban Calendar</title>
+<meta name="description" content="How to install Kanban Calendar on iOS, iPadOS, macOS, and Android, or run it in a browser. One task on a kanban board and a calendar at the same time.">
+<link rel="canonical" href="https://hardy-kanban-board.web.app/install-en.html">
+<link rel="alternate" hreflang="en" href="https://hardy-kanban-board.web.app/install-en.html">
+<link rel="alternate" hreflang="ko" href="https://hardy-kanban-board.web.app/install-ko.html">
+<link rel="alternate" hreflang="x-default" href="https://hardy-kanban-board.web.app/install-en.html">
+<style>
+  :root {
+    --bg: #0d1117; --surface: #161b22; --text: #e6edf3; --muted: #9198a1;
+    --accent: #2ea043; --border: #30363d; --warn: #d29922;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #ffffff; --surface: #f6f8fa; --text: #1f2328; --muted: #59636e;
+            --accent: #1a7f37; --border: #d1d9e0; --warn: #9a6700; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 48px 20px 96px;
+    background: var(--bg); color: var(--text);
+    font: 16px/1.75 -apple-system, BlinkMacSystemFont, "Segoe UI",
+          "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  }
+  main { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 1.9rem; margin: 0 0 4px; letter-spacing: -0.02em; }
+  h2 { font-size: 1.15rem; margin: 40px 0 10px; letter-spacing: -0.01em; }
+  h3 { font-size: 1rem; margin: 26px 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 8px; }
+  .updated { color: var(--muted); font-size: .9rem; margin: 0 0 36px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: .95rem; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border);
+           vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  ul, ol { padding-left: 22px; }
+  li { margin: 5px 0; }
+  a { color: var(--accent); }
+  code { background: var(--surface); padding: 1px 6px; border-radius: 5px;
+         font-size: .9em; }
+  hr { border: 0; border-top: 1px solid var(--border); margin: 56px 0 40px; }
+  .lang { display: inline-block; padding: 3px 10px; border: 1px solid var(--border);
+          border-radius: 999px; font-size: .78rem; color: var(--muted);
+          margin-bottom: 20px; }
+
+  header { text-align: center; padding: 8px 0 4px; }
+  .icon { width: 84px; height: 84px; border-radius: 19px; display: block;
+          margin: 0 auto 18px; }
+  .tagline { font-size: 1.1rem; color: var(--muted); margin: 0 0 28px; }
+  .badge { display: inline-block; padding: 10px 18px; border-radius: 9px;
+           background: var(--accent); color: #fff; text-decoration: none;
+           font-weight: 600; font-size: .95rem; margin: 6px 8px 0 0; }
+  .badge.ghost { background: transparent; color: var(--text);
+                 border: 1px solid var(--border); }
+  .plat { border: 1px solid var(--border); border-radius: 11px; padding: 18px 20px;
+          margin: 0 0 16px; background: var(--surface); }
+  .plat h3 { margin: 0 0 2px; font-size: 1.05rem; }
+  .plat .req { color: var(--muted); font-size: .88rem; margin: 0 0 12px; }
+  .plat ol, .plat ul { margin: 0; }
+  .note { border-left: 3px solid var(--warn); padding: 2px 0 2px 14px;
+          margin: 14px 0; color: var(--muted); font-size: .94rem; }
+  footer { margin-top: 64px; padding-top: 28px; border-top: 1px solid var(--border);
+           color: var(--muted); font-size: .92rem; }
+  footer nav { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 14px; }
+  .langbar { display: flex; gap: 8px; margin: 0 0 26px; }
+  .langbar .lang { margin-bottom: 0; text-decoration: none; }
+  .langbar .lang.current { color: var(--text); border-color: var(--text); }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <img class="icon" src="/icons/Icon-192.png" alt="Kanban Calendar icon">
+  <h1>Kanban Calendar</h1>
+  <p class="tagline">Plan on a board. See it on a calendar.</p>
+</header>
+
+<hr style="margin:32px 0 40px">
+
+<p class="langbar"><span class="lang current">English</span> <a class="lang" href="/install-ko.html">한국어</a></p>
+<h1>Installing Kanban Calendar</h1>
+<p class="sub">Four ways to run it. Your boards and tasks sync across every one of
+them through the same account.</p>
+<p class="updated">Last updated 12 December 2026 · app version 1.0.0</p>
+
+<h2>Pick your platform</h2>
+<table>
+  <tr><th>Platform</th><th>Where to get it</th><th>Minimum version</th></tr>
+  <tr><td>iOS · iPadOS</td><td><a href="https://apps.apple.com/app/id6837627286">App Store</a></td><td>iOS 13.0</td></tr>
+  <tr><td>macOS</td><td><a href="https://apps.apple.com/app/id6837627286">App Store</a></td><td>macOS 12.0</td></tr>
+  <tr><td>Android</td><td><a href="https://play.google.com/store/apps/details?id=com.hardy.kanbanboard">Google Play</a></td><td>Android 7.0 (API 24)</td></tr>
+  <tr><td>Web</td><td><a href="https://hardy-kanban-board.web.app">hardy-kanban-board.web.app</a></td><td>Any current browser</td></tr>
+</table>
+<p>iOS and macOS share a single App Store listing, so one purchase-free download
+covers both.</p>
+
+<div class="plat">
+  <h3>iOS and iPadOS</h3>
+  <p class="req">iOS 13.0 or later · App Store</p>
+  <ol>
+    <li>Open the <a href="https://apps.apple.com/app/id6837627286">App Store listing</a> on your iPhone or iPad.</li>
+    <li>Tap <b>Get</b>, then confirm with Face ID, Touch ID, or your Apple Account password.</li>
+    <li>Launch the app and sign in, or create an account with your email address.</li>
+  </ol>
+</div>
+
+<div class="plat">
+  <h3>macOS</h3>
+  <p class="req">macOS 12.0 or later · App Store</p>
+  <ol>
+    <li>Open the <a href="https://apps.apple.com/app/id6837627286">same App Store listing</a> on your Mac.</li>
+    <li>Click <b>Get</b> — the Mac app is part of the listing you may already own on iPhone.</li>
+    <li>Launch it from Launchpad or your Applications folder.</li>
+  </ol>
+  <p class="note">On the first launch macOS may ask for permission to store your
+  login in the keychain. Allow it, or you will be signed out every time you quit.</p>
+</div>
+
+<div class="plat">
+  <h3>Android</h3>
+  <p class="req">Android 7.0 (API 24) or later · Google Play</p>
+  <ol>
+    <li>Open the <a href="https://play.google.com/store/apps/details?id=com.hardy.kanbanboard">Google Play listing</a> on your phone or tablet.</li>
+    <li>Tap <b>Install</b> and wait for the download to finish.</li>
+    <li>Open the app and sign in with the same account you use elsewhere.</li>
+  </ol>
+</div>
+
+<div class="plat">
+  <h3>Web — nothing to install</h3>
+  <p class="req">Any current browser · works on Windows, macOS, Linux, ChromeOS</p>
+  <ol>
+    <li>Open <a href="https://hardy-kanban-board.web.app">hardy-kanban-board.web.app</a> and sign in.</li>
+    <li>To get an app-like window, install it as a web app: in Chrome or Edge click
+    the install icon in the address bar, and in Safari choose
+    <b>File&nbsp;→&nbsp;Add to Dock</b>. It then opens without browser tabs and
+    keeps its own icon.</li>
+  </ol>
+  <p class="note">Want to look around before making an account? <a href="https://hardy-kanban-demo.web.app">The demo</a>
+  comes pre-filled with sample data and asks for no sign-up. It runs entirely in
+  memory, so refreshing the page resets it.</p>
+</div>
+
+<h2>After you install</h2>
+<p>Signing up takes an email address and a password. We send a verification link
+to that address — until you open it, the account cannot create boards. Check your
+spam folder if it does not arrive within a few minutes.</p>
+<p>Once you are signed in, every device showing that account stays in step. Move
+a card on your desktop and the phone in your pocket has already moved it too.
+There is nothing to export, import, or back up by hand.</p>
+<p>You can reset a forgotten password from the sign-in screen, and change your
+password, switch accounts, or delete your account from the account menu inside
+the app.</p>
+
+<h2>What you get</h2>
+<h3>One task, two views</h3>
+<p>A board column says what stage a task is in. The calendar shows that same task
+as a bar spanning its start and due dates. Edit it in one view and the other has
+already changed — there is no second copy to keep in sync.</p>
+
+<h3>A six-stage board</h3>
+<p>Backlog, Ready, In Progress, In Review, Done, and Fix. Drag cards between
+columns: a mouse drags instantly, a finger presses and holds first, and the board
+scrolls on its own when you reach an edge. Scrolling a column never drags a card
+by accident.</p>
+
+<h3>Month, week, and day calendars</h3>
+<p>Tasks from every board in one place, filtered by board colour with a tap.
+Overlapping bars are laid out so they never hide each other, and overdue tasks
+turn red.</p>
+
+<h3>Undo that actually restores</h3>
+<p>Delete a card and a snackbar offers to undo it. The restored card keeps its
+original identity rather than coming back as a copy.</p>
+
+<h3>A layout that follows the window</h3>
+<p>Widen the window and the kanban columns sit side by side; narrow it and they
+fold into a collapsible vertical stack. It stays usable down to 360&nbsp;px wide,
+so the same build works on a phone and on a desktop monitor.</p>
+
+<h3>Your language, your theme</h3>
+<p>Korean and English, dark and light, switched inside the app and remembered on
+the device.</p>
+
+<h2>Private by default</h2>
+<p>No ads, no analytics, no tracking. Your boards and tasks are visible only to
+you, and the database rejects any request coming from another account — enforced
+on the server, not just in the app.</p>
+
+<footer>
+  <nav>
+    <a href="/about.html">About</a>
+    <a href="/install-ko.html">한국어</a>
+    <a href="/terms.html">Terms of Service</a>
+    <a href="/privacy.html">Privacy Policy</a>
+    <a href="/delete-account.html">Delete your data</a>
+    <a href="mailto:dev.hardy716@gmail.com">Contact</a>
+  </nav>
+  <p>Kanban Calendar — published by hardy<br>
+  <a href="mailto:dev.hardy716@gmail.com">dev.hardy716@gmail.com</a></p>
+</footer>
+
+</main>
+</body>
+</html>

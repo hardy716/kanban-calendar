@@ -74,7 +74,7 @@
 | Android | 출시 | Android 7.0 (API 24) | [Google Play](https://play.google.com/store/apps/details?id=com.hardy.kanbanboard) |
 
 iOS와 macOS는 하나의 App Store 등재를 공유합니다. 플랫폼별 설치 단계는
-[설치 안내](https://hardy-kanban-board.web.app/install.html)에 정리해 뒀습니다.
+[설치 안내](https://hardy-kanban-board.web.app/install-ko.html)에 정리해 뒀습니다.
 
 ## 가입 없이 체험하기
 
