@@ -6,6 +6,7 @@
 
 <p align="center">
   <a href="https://apps.apple.com/app/id6837627286"><img alt="App Store" src="https://img.shields.io/itunes/v/6837627286?label=App%20Store&color=0D96F6&logo=apple&logoColor=white"></a>
+  <a href="https://play.google.com/store/apps/details?id=com.hardy.kanbanboard"><img alt="Google Play" src="https://img.shields.io/badge/Google%20Play-%EC%84%A4%EC%B9%98-01875F?logo=googleplay&logoColor=white"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-iOS%20%7C%20macOS%20%7C%20Android%20%7C%20Web-blue">
   <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.50-02569B?logo=flutter&logoColor=white">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-green"></a>
@@ -13,6 +14,8 @@
 
 <p align="center">
   <a href="https://apps.apple.com/app/id6837627286"><b>App Store에서 받기</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://play.google.com/store/apps/details?id=com.hardy.kanbanboard"><b>Google Play에서 받기</b></a>
   &nbsp;·&nbsp;
   <a href="https://hardy-kanban-board.web.app"><b>웹에서 바로 쓰기</b></a>
   &nbsp;·&nbsp;
@@ -68,7 +71,7 @@
 | iOS | 출시 | iOS 13.0 | [App Store](https://apps.apple.com/app/id6837627286) |
 | macOS | 출시 | macOS 12.0 | [App Store](https://apps.apple.com/app/id6837627286) |
 | Web | 운영 중 | 최신 브라우저 | [hardy-kanban-board.web.app](https://hardy-kanban-board.web.app) |
-| Android | 비공개 테스트 중 | Android 7.0 (API 24) | 출시 준비 중 |
+| Android | 출시 | Android 7.0 (API 24) | [Google Play](https://play.google.com/store/apps/details?id=com.hardy.kanbanboard) |
 
 iOS와 macOS는 하나의 App Store 등재를 공유합니다.
 
