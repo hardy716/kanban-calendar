@@ -33,8 +33,16 @@ jobs:
       - run: flutter pub get
 
       # firebase_core의 CMake가 Firebase C++ SDK 12.7.0을 여기서 내려받는다.
-      # 첫 빌드가 느린 건 그 때문이고, 실패하면 거의 항상 이 다운로드다.
+      # 첫 빌드가 느린 건 그 때문이다.
+      #
+      # 그 SDK에 들어 있는 CMakeLists.txt가 cmake_minimum_required를 3.5보다
+      # 낮게 선언하는데, CMake 4부터는 그 호환이 빠져서 configure가 깨진다.
+      # Flutter는 PATH의 cmake가 아니라 Visual Studio에 딸린 cmake.exe를 쓰므로
+      # (visual_studio.dart의 cmakePath) 러너에 구버전 CMake를 깔아도 소용없다.
+      # 환경변수로 정책 최소 버전을 낮춰 주는 게 유일하게 먹히는 경로다.
       - run: flutter build windows --release
+        env:
+          CMAKE_POLICY_VERSION_MINIMUM: '3.5'
 
       - name: Package
         shell: pwsh
