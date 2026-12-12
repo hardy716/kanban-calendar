@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.hardy" "\0"
-            VALUE "FileDescription", "template" "\0"
+            VALUE "FileDescription", "Kanban Calendar" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "template" "\0"
+            VALUE "InternalName", "kanban_calendar" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2025 com.hardy. All rights reserved." "\0"
-            VALUE "OriginalFilename", "template.exe" "\0"
-            VALUE "ProductName", "template" "\0"
+            VALUE "OriginalFilename", "kanban_calendar.exe" "\0"
+            VALUE "ProductName", "Kanban Calendar" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
