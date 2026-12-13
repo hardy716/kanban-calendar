@@ -408,6 +408,66 @@ describe('규칙 조회 제한 스파이크 — 쿼리 안의 get() 합산 여�
     assert.equal(snap.size, 20, '20개 전부 돌아와야 한다');
   });
 
+  // 대조군. 원래 제안받은 모양은 `where('ownerId', 'in', [...])`뿐이었는데,
+  // 그건 **minRole 필터가 없다**. 격리해보니 minRole 필터가 없으면 문서가
+  // 몇 개든, 심지어 1개든 무조건 거부됐다 — 이유는 호출 예산이 아니라
+  // 다른 메커니즘이다: Firestore는 list 쿼리를 "쿼리 필터만으로 모든 가능한
+  // 문서에 대해 규칙이 안전한지" 구조적으로 증명하려 하고, minRole 필터가
+  // 없으면 (minRole이 없거나 깨진 기형 문서가 섞여 들어올 수 있다는 가능성
+  // 때문에) 그 증명이 실패해 쿼리 전체를 막는다 — 바로 아래
+  // "권한 밖 보드가 섞이면..." 테스트, 그리고 규칙 파일 74-81행 주석이
+  // 말하는 바로 그 메커니즘이다. 그래서 그 모양은 호출 예산과는 무관하게
+  // 항상 거부였고, 예산을 재는 대조군으로 쓸 수 없었다.
+  //
+  // 그 확인 결과 바로 아래, 진짜 대조군. `groupId in [서로 다른 값들]` +
+  // `minRole in [...]`로 바꿔 membershipPath(gid)가 문서마다 달라지게
+  // 하면서도 그 구조적 증명은 통과하게 만든다. 이 모양으로 실측한 임계값은
+  // **정확히 10개(성공)/11개(실패)**였다 — 추정했던 5~6개가 아니다.
+  // 그 차이가 말해주는 것: 같은 문서 안에서 exists()+get()을 같은 경로에
+  // 두 번 부르는 것도 **합산되지 않고 캐시된다**(실질 1회) — 그래서 서로
+  // 다른 경로 하나당 1회씩 쌓이고, 정확히 10개에서 예산이 바닥난다.
+  //
+  // 즉 "합산되지 않는다"는 틀렸다: 서로 다른 경로는 분명히 쌓인다(대조군이
+  // 거부됨으로써 입증). 다만 우리가 가정한 "문서당 2회"가 아니라 "문서당
+  // (같은 경로 내에서는) 1회"였다 — 그래서 원 판정 테스트의 20개 동일
+  // groupId 쿼리가 통과한 것은 **합산 자체가 없어서가 아니라, 모든 문서가
+  // 가리키는 경로가 하나뿐이라 캐시가 그 하나의 경로에 대해서만 작동했기
+  // 때문**이다. 설계가 기대한 바로 그 메커니즘이고, 대조군이 그것을
+  // 입증한다.
+  test('대조군: 서로 다른 그룹 10개는 통과한다 — 예산 경계 바로 안쪽', async () => {
+    for (let i = 0; i < 10; i++) {
+      await seed(`groups/c10_${i}/members/${ALICE}`, membership(ALICE, `c10_${i}`, 'editor'));
+      await seed(`boards/cb10_${i}`, groupBoard(`c10_${i}`));
+    }
+    const db = verified(ALICE);
+    const groupIds = Array.from({ length: 10 }, (_, i) => `c10_${i}`);
+    const snap = await assertSucceeds(getDocs(query(
+      collection(db, 'boards'),
+      where('groupId', 'in', groupIds),
+      where('minRole', 'in', ['viewer', 'editor']),
+    )));
+    assert.equal(snap.size, 10);
+  });
+
+  test('대조군: 서로 다른 그룹 11개는 거부된다 — 예산이 실제로 강제된다', async () => {
+    // 10개(위)는 통과하고 11개(여기)는 거부된다. 문서 수가 하나 늘었을
+    // 뿐인데 갈린다는 것 자체가, 에뮬레이터가 "제한이 아예 없는" 것이
+    // 아니라 실제로 호출 수를 세고 있다는 증거다. 그리고 그 경계가
+    // 정확히 10이라는 것은, 서로 다른 경로 각각이 1회씩 예산을 쓴다는
+    // 뜻이다(경로당 exists()+get() 두 콜은 그 경로 안에서 캐시된다).
+    for (let i = 0; i < 11; i++) {
+      await seed(`groups/c11_${i}/members/${ALICE}`, membership(ALICE, `c11_${i}`, 'editor'));
+      await seed(`boards/cb11_${i}`, groupBoard(`c11_${i}`));
+    }
+    const db = verified(ALICE);
+    const groupIds = Array.from({ length: 11 }, (_, i) => `c11_${i}`);
+    await assertFails(getDocs(query(
+      collection(db, 'boards'),
+      where('groupId', 'in', groupIds),
+      where('minRole', 'in', ['viewer', 'editor']),
+    )));
+  });
+
   test('권한 밖 보드가 결과에 섞이면 쿼리 전체가 거부된다', async () => {
     // editor인 사람이 minRole:'admin' 보드까지 긁으려 하면, 그 한 건 때문에
     // 쿼리 전체가 막힌다. 클라이언트가 minRole 필터를 반드시 걸어야 하는
