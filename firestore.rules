@@ -31,6 +31,32 @@ service cloud.firestore {
       return request.resource.data.ownerId == resource.data.ownerId;
     }
 
+    // --- 여기부터 그룹 공유 보드(1.1.0) ---
+    //
+    // 스파이크 중인 최소판이다. 이 세 함수가 쿼리 안에서 몇 번의 문서
+    // 조회로 계산되는지가 설계 전체를 가른다 —
+    // docs/superpowers/plans/2026-12-13-00-rules-get-limit-spike.md 참고.
+
+    function membershipPath(gid) {
+      return /databases/$(database)/documents/groups/$(gid)/members/$(request.auth.uid);
+    }
+
+    function roleRank(r) {
+      return r == 'admin' ? 3 : (r == 'editor' ? 2 : (r == 'viewer' ? 1 : 0));
+    }
+
+    // exists() + get()으로 **2회**다. 회수보다 중요한 것은 경로가 하나뿐이라는
+    // 점이다 — where('groupId', '==', G) 쿼리가 반환하는 모든 문서가 같은 멤버
+    // 문서를 가리킨다.
+    function hasRole(gid, min) {
+      return exists(membershipPath(gid))
+             && roleRank(get(membershipPath(gid)).data.role) >= roleRank(min);
+    }
+
+    function isGroupDoc(d) {
+      return 'groupId' in d && d.groupId is string;
+    }
+
     // 제목/이름 길이만 본다. 깊은 형식 검증을 하지 않는 이유는 둘이다:
     // 소유권이 고정된 뒤로 잘못된 데이터는 **자기 자신에게만** 영향을 주고,
     // 필수 필드를 늘리면 그 필드가 없는 기존 문서의 수정이 조용히 막힌다.
@@ -56,6 +82,11 @@ service cloud.firestore {
 
     match /boards/{boardId} {
       allow read, delete: if verified() && isOwner(resource.data.ownerId);
+
+      // 추가 — 그룹 보드 읽기. 기존 개인 경로는 한 글자도 바꾸지 않는다.
+      allow read: if verified()
+                  && isGroupDoc(resource.data)
+                  && hasRole(resource.data.groupId, resource.data.minRole);
 
       allow create: if verified()
                     && isOwner(request.resource.data.ownerId)
@@ -96,6 +127,11 @@ service cloud.firestore {
       allow create, update: if request.auth != null
                             && request.auth.uid == userId
                             && bootstrapDocOnly();
+    }
+
+    // 스파이크용 최소판. 쓰기 규칙은 Plan 03에서 채운다.
+    match /groups/{gid}/members/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
     }
   }
 }
