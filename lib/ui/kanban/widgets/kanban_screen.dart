@@ -8,6 +8,7 @@ import '../../settings/widgets/app_settings_menu.dart';
 import '../view_models/kanban_viewmodel.dart';
 import 'filter_bar_slot.dart';
 import 'kanban_board_view.dart';
+import 'milestone_add_button.dart';
 import 'task_add_button.dart';
 
 /// 칸반 보드 라우트의 화면. Scaffold 조립만 한다.
@@ -96,6 +97,18 @@ class _KanbanScreenState extends State<KanbanScreen> {
           bottom: false,
           child: KanbanBoardView(viewModel: widget.viewModel),
         ),
-        floatingActionButton: TaskAddButton(viewModel: widget.viewModel),
+        // 마일스톤 버튼을 TaskAddButton 바로 곁(위)에 둔다 — 계획서가
+        // "TaskAddButton 근처에서 연다"고 말하는 자리다. Column으로 쌓으면
+        // 둘 다 같은 화면 모서리에 붙어 있어 사용자가 "태스크 추가"
+        // 옆이라는 것을 바로 알 수 있다.
+        floatingActionButton: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            MilestoneAddButton(viewModel: widget.viewModel),
+            const SizedBox(height: 12),
+            TaskAddButton(viewModel: widget.viewModel),
+          ],
+        ),
       );
 }

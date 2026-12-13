@@ -257,5 +257,9 @@
   "milestoneAnchor": "Start date",
   "milestoneOffsets": "Days after",
   "milestoneAdd": "Add",
-  "milestoneEmpty": "Add at least one day"
+  "milestoneEmpty": "Add at least one day",
+  "milestoneOffsetChip": "D+{offset}",
+  "@milestoneOffsetChip": {
+    "placeholders": { "offset": { "type": "int" } }
+  }
 }

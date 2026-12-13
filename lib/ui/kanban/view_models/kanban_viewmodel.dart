@@ -9,6 +9,7 @@ import '../../../domain/models/filter/board_filter.dart';
 import '../../../domain/models/filter/date_range_filter.dart';
 import '../../../domain/models/task/task.dart';
 import '../../../domain/models/task/task_status.dart';
+import '../../../domain/use_cases/task/milestone_tasks_use_case.dart';
 import '../../../domain/use_cases/task/visible_tasks_use_case.dart';
 import '../../../utils/command.dart';
 import '../../../utils/result.dart';
@@ -26,6 +27,28 @@ class MoveTaskArgs {
   final TaskStatus status;
 }
 
+/// [KanbanViewModel.createMilestones]의 인자 묶음. [MoveTaskArgs]와 같은
+/// 이유로 레코드가 아니라 이름 붙은 클래스다.
+///
+/// `MilestoneDialog`가 돌려주는 값과 모양이 같지만 **그 타입을 그대로
+/// 쓰지 않는다** — `MilestoneDialog`는 `ui/task/widgets/`에 있고,
+/// `dependency_rule_test.dart`의 "ui/의 화면 단위는 서로를 모른다" 규칙상
+/// `ui/task`는 공유 단위라 다른 화면이 끌어와도 되지만, 이 ViewModel이 굳이
+/// 다른 화면의 위젯 타입에 묶일 이유가 없다 — 호출부(위젯)가 그 레코드를
+/// 이 클래스로 옮겨 담는다.
+@immutable
+class MilestoneArgs {
+  const MilestoneArgs({
+    required this.title,
+    required this.anchor,
+    required this.offsets,
+  });
+
+  final String title;
+  final DateTime anchor;
+  final List<int> offsets;
+}
+
 /// 칸반 보드 화면의 상태와 명령.
 ///
 /// Riverpod 없이 도는 첫 화면 모델이다. 예전에는 화면이 네 provider를
@@ -40,11 +63,13 @@ class KanbanViewModel extends ChangeNotifier {
     required TaskRepository taskRepository,
     required BoardRepository boardRepository,
     required VisibleTasksUseCase visibleTasksUseCase,
+    required MilestoneTasksUseCase milestoneTasksUseCase,
     required String ownerId,
     required this.boardId,
   })  : _taskRepository = taskRepository,
         _boardRepository = boardRepository,
         _visibleTasksUseCase = visibleTasksUseCase,
+        _milestoneTasksUseCase = milestoneTasksUseCase,
         _ownerId = ownerId {
     load = Command0(_load);
     addTask = Command1(_addTask);
@@ -52,6 +77,7 @@ class KanbanViewModel extends ChangeNotifier {
     deleteTask = Command1(_deleteTask);
     restoreTask = Command1(_restoreTask);
     moveTask = Command1(_moveTask);
+    createMilestones = Command1(_createMilestones);
 
     // 구독은 생성자에서 시작한다 — 쓰기 결과가 스트림으로 돌아오므로,
     // load가 끝나기 전에 끊겨 있으면 첫 쓰기의 결과를 놓친다.
@@ -67,6 +93,7 @@ class KanbanViewModel extends ChangeNotifier {
   final TaskRepository _taskRepository;
   final BoardRepository _boardRepository;
   final VisibleTasksUseCase _visibleTasksUseCase;
+  final MilestoneTasksUseCase _milestoneTasksUseCase;
   final String _ownerId;
   final Logger _log = Logger('KanbanViewModel');
 
@@ -84,6 +111,11 @@ class KanbanViewModel extends ChangeNotifier {
   /// 만들 수 없다(지워진 뒤에는 어디서도 다시 읽을 수 없다).
   late final Command1<void, Task> restoreTask;
   late final Command1<void, MoveTaskArgs> moveTask;
+
+  /// `D+N` 기념일 마일스톤을 만든다. 만들어진 것들은 평범한 태스크라
+  /// 결과를 기다리지 않아도 [_taskRepository]의 스트림이 알아서 목록에
+  /// 올린다 — [addTask]가 "만들어진 태스크는 버린다"고 적어 둔 것과 같다.
+  late final Command1<void, MilestoneArgs> createMilestones;
 
   List<Task> _tasks = const [];
   DateRangeFilter _dateFilter = const DateRangeFilter();
@@ -211,4 +243,18 @@ class KanbanViewModel extends ChangeNotifier {
   /// 기기에서 지워진 태스크를 놓는 경우가 그렇다.
   Future<Result<void>> _moveTask(MoveTaskArgs args) =>
       _taskRepository.move(taskId: args.taskId, status: args.status);
+
+  /// `MilestoneTasksUseCase.call`은 개별 생성 실패를 로그로만 남기고
+  /// 예외를 던지지 않는다 — 그래서 여기도 항상 Ok를 돌려준다. 일부만
+  /// 실패해도 나머지는 이미 만들어졌으니 "실패했다"고 보고할 것이 없다.
+  Future<Result<void>> _createMilestones(MilestoneArgs args) async {
+    await _milestoneTasksUseCase(
+      ownerId: _ownerId,
+      boardId: boardId,
+      title: args.title,
+      anchor: args.anchor,
+      offsets: args.offsets,
+    );
+    return const Result.ok(null);
+  }
 }

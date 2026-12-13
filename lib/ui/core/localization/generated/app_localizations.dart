@@ -1033,6 +1033,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add at least one day'**
   String get milestoneEmpty;
+
+  /// No description provided for @milestoneOffsetChip.
+  ///
+  /// In en, this message translates to:
+  /// **'D+{offset}'**
+  String milestoneOffsetChip(int offset);
 }
 
 class _AppLocalizationsDelegate

@@ -524,4 +524,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get milestoneEmpty => '날짜를 하나 이상 더하세요';
+
+  @override
+  String milestoneOffsetChip(int offset) {
+    return 'D+$offset';
+  }
 }

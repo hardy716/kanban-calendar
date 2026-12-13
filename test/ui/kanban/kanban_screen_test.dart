@@ -13,6 +13,7 @@ import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/models/filter/date_range_filter.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
+import 'package:kanban_board/domain/use_cases/task/milestone_tasks_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
 import 'package:kanban_board/ui/kanban/view_models/kanban_viewmodel.dart';
@@ -86,6 +87,7 @@ void main() {
         taskRepository: tasks,
         boardRepository: boards,
         visibleTasksUseCase: const VisibleTasksUseCase(),
+        milestoneTasksUseCase: MilestoneTasksUseCase(taskRepository: tasks),
         ownerId: ownerId,
         boardId: boardId,
       );

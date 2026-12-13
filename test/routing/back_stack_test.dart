@@ -28,6 +28,7 @@ import 'package:kanban_board/data/repositories/history/task_history_repository.d
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
 import 'package:kanban_board/domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
+import 'package:kanban_board/domain/use_cases/task/milestone_tasks_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/routing/router.dart';
 import 'package:kanban_board/routing/routes.dart';
@@ -89,6 +90,9 @@ Future<GoRouter> _mount(WidgetTester tester, AuthRepository auth) async {
           ),
         ),
         Provider.value(value: const VisibleTasksUseCase()),
+        Provider.value(
+          value: MilestoneTasksUseCase(taskRepository: tasks),
+        ),
         Provider<TaskHistoryRepository>.value(value: TaskHistoryRepositoryMemory()),
         Provider.value(value: const CalendarRowsUseCase()),
         Provider.value(value: const RecurrenceGhostsUseCase()),

@@ -30,6 +30,7 @@ import 'package:kanban_board/data/repositories/task/task_repository.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
+import 'package:kanban_board/domain/use_cases/task/milestone_tasks_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/routing/router.dart';
 import 'package:kanban_board/ui/account/widgets/account_menu_button.dart';
@@ -105,6 +106,7 @@ Future<InMemoryBoardRepository> _mount(
           ),
         ),
         Provider.value(value: const VisibleTasksUseCase()),
+        Provider.value(value: MilestoneTasksUseCase(taskRepository: tasks)),
         Provider.value(value: const CalendarRowsUseCase()),
         ChangeNotifierProvider(
           create: (_) =>

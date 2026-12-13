@@ -110,6 +110,7 @@ GoRouter router(AuthRepository authRepository) => GoRouter(
                     taskRepository: context.read(),
                     boardRepository: context.read(),
                     visibleTasksUseCase: context.read(),
+                    milestoneTasksUseCase: context.read(),
                     // 세션이 없으면 위의 redirect가 이미 /login으로 보냈다.
                     ownerId: context.read<AuthRepository>().userId ?? '',
                     boardId: boardId,

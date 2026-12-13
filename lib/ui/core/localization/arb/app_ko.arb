@@ -159,5 +159,9 @@
   "milestoneAnchor": "기준일",
   "milestoneOffsets": "며칠 뒤",
   "milestoneAdd": "추가",
-  "milestoneEmpty": "날짜를 하나 이상 더하세요"
+  "milestoneEmpty": "날짜를 하나 이상 더하세요",
+  "milestoneOffsetChip": "D+{offset}",
+  "@milestoneOffsetChip": {
+    "placeholders": { "offset": { "type": "int" } }
+  }
 }

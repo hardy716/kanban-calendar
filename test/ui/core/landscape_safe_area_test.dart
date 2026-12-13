@@ -24,6 +24,7 @@ import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
 import 'package:kanban_board/domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
+import 'package:kanban_board/domain/use_cases/task/milestone_tasks_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/data/repositories/auth/auth_repository.dart';
 import 'package:kanban_board/ui/account/view_models/change_password_viewmodel.dart';
@@ -115,6 +116,7 @@ void main() {
           taskRepository: tasks,
           boardRepository: boards,
           visibleTasksUseCase: const VisibleTasksUseCase(),
+          milestoneTasksUseCase: MilestoneTasksUseCase(taskRepository: tasks),
           ownerId: _ownerId,
           boardId: _boardId,
         ),

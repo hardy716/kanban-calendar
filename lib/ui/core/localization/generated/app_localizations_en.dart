@@ -540,4 +540,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get milestoneEmpty => 'Add at least one day';
+
+  @override
+  String milestoneOffsetChip(int offset) {
+    return 'D+$offset';
+  }
 }
