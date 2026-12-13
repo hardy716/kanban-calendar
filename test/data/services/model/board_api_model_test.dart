@@ -68,6 +68,25 @@ void main() {
 
       expect(board.colorValue, isNull);
     });
+
+    // createdAt·updatedAt이 Timestamp가 아니면 `as Timestamp?` 캐스트가
+    // 던진다 — 이 함수는 보드 목록의 스냅샷 스트림이 문서마다 도는 자리에서
+    // 불리므로, 깨진 문서 하나가 보드 목록 전체를 날린다. `firestoreDate`를
+    // 거쳐 던지지 않아야 한다.
+    test('createdAt·updatedAt이 Timestamp가 아니어도 던지지 않는다', () {
+      final data = <String, dynamic>{
+        'name': 'Sprint 1',
+        'ownerId': 'u1',
+        'createdAt': 'not-a-timestamp',
+        'updatedAt': 'not-a-timestamp',
+      };
+
+      expect(() => boardFromData('b1', data), returnsNormally);
+      // firestoreDate가 날짜가 아닌 값을 null로 떨어뜨리므로, createdAt은
+      // `?? DateTime.now()` 폴백을 그대로 탄다.
+      final board = boardFromData('b1', data);
+      expect(board.updatedAt, isNull);
+    });
   });
 
   group('Board.toFirestore', () {

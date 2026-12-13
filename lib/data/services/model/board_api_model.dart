@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../domain/models/board/board.dart';
+import 'firestore_value.dart';
 import 'group_api_model.dart';
 
 /// 그룹 소유 문서(`boards`·`tasks`·`taskHistory`)의 `ownerId`에 쓰는 접두사.
@@ -36,8 +37,13 @@ Board boardFromData(String id, Map<String, dynamic> data) {
     id: id,
     name: data['name'] as String,
     ownerId: data['ownerId'] as String,
-    createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
-    updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+    // `firestoreDate`를 거친다 — `as Timestamp?`는 값이 Timestamp가
+    // 아니면(깨진 문서) CastError를 던진다. 이 함수는 보드 목록 화면의
+    // 스냅샷 스트림이 문서마다 도는 자리에서 불리므로, 깨진 문서 하나가
+    // 던지면 보드 목록 전체가 날아간다 — `task_api_model.dart`·
+    // `history_api_model.dart`가 이미 같은 이유로 거치는 길이다.
+    createdAt: firestoreDate(data['createdAt']) ?? DateTime.now(),
+    updatedAt: firestoreDate(data['updatedAt']),
     colorValue: data['colorValue'] as int?,
     // 개인 보드는 키가 아예 없다 — `as String?`이 그대로 null이 된다.
     groupId: data['groupId'] as String?,
