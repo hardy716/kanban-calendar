@@ -30,4 +30,34 @@ void main() {
   test('weekdays가 비어 있으면 null로 읽는다', () {
     expect(recurrenceFromMap({'type': 'weekly', 'weekdays': <int>[]}), isNull);
   });
+
+  test('dayOfMonth가 숫자가 아니면 null로 읽는다 — 던지지 않는다', () {
+    // weekly 분기에는 타입 가드가 있었는데 monthly·yearly에는 없어서,
+    // 문자열 하나가 스트림 안에서 화면 전체를 날릴 수 있었다.
+    expect(recurrenceFromMap({'type': 'monthly', 'dayOfMonth': '10'}), isNull);
+    expect(recurrenceFromMap({'type': 'monthly', 'dayOfMonth': true}), isNull);
+  });
+
+  test('yearly의 month·day가 숫자가 아니면 null로 읽는다', () {
+    expect(
+      recurrenceFromMap({'type': 'yearly', 'month': '7', 'day': 16}),
+      isNull,
+    );
+    expect(
+      recurrenceFromMap({'type': 'yearly', 'month': 7, 'day': '16'}),
+      isNull,
+    );
+  });
+
+  test('범위를 벗어난 요일은 버리고 유효한 것만 남긴다', () {
+    // 부분 손상을 전부 버리는 것보다 쓸 수 있는 만큼 살리는 쪽이 낫다.
+    // 이 선택이 의도였음을 테스트로 못 박는다.
+    expect(
+      recurrenceFromMap({
+        'type': 'weekly',
+        'weekdays': [1, 3, 5, 99, -2],
+      }),
+      const Recurrence.weekly(weekdays: {1, 3, 5}),
+    );
+  });
 }

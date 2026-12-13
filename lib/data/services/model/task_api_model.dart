@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../domain/models/task/task.dart';
 import '../../../domain/models/task/task_status.dart';
+import 'firestore_value.dart';
 import 'recurrence_api_model.dart';
 
 Task taskFromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -20,14 +21,14 @@ Task taskFromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
       orElse: () => TaskStatus.backlog,
     ),
     boardId: data['boardId'] as String? ?? '',
-    startDate: (data['startDate'] as Timestamp?)?.toDate(),
-    dueDate: (data['dueDate'] as Timestamp?)?.toDate(),
-    createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
-    updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+    startDate: firestoreDate(data['startDate']),
+    dueDate: firestoreDate(data['dueDate']),
+    createdAt: firestoreDate(data['createdAt']) ?? DateTime.now(),
+    updatedAt: firestoreDate(data['updatedAt']),
     recurrence: recurrenceFromMap(
       rawRecurrence is Map ? rawRecurrence.cast<String, dynamic>() : null,
     ),
-    recurrenceUntil: (data['recurrenceUntil'] as Timestamp?)?.toDate(),
+    recurrenceUntil: firestoreDate(data['recurrenceUntil']),
   );
 }
 

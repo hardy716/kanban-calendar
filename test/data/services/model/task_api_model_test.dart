@@ -101,6 +101,23 @@ void main() {
 
       expect(taskFromFirestore(doc).recurrence, const Recurrence.daily());
     });
+
+    test('recurrenceUntil이 Timestamp가 아니어도 던지지 않는다', () async {
+      // 날짜 변환을 firestoreDate 한 곳으로 모은 이유다. 이 필드만 막으면
+      // dueDate 하나로 똑같이 화면이 죽으므로 거짓 안심이 된다.
+      await fake.collection('tasks').doc('t4').set({
+        'title': 'Corrupt date',
+        'description': '',
+        'status': 'backlog',
+        'boardId': 'b1',
+        'createdAt': Timestamp.fromDate(DateTime(2026, 1, 1)),
+        'recurrenceUntil': 'not-a-timestamp',
+      });
+      final doc = await fake.collection('tasks').doc('t4').get();
+
+      expect(() => taskFromFirestore(doc), returnsNormally);
+      expect(taskFromFirestore(doc).recurrenceUntil, isNull);
+    });
   });
 
   group('Task.isOverdueOn', () {
