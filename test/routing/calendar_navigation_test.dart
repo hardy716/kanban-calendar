@@ -4,7 +4,10 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:kanban_board/data/repositories/auth/auth_repository.dart';
 import 'package:kanban_board/data/repositories/auth/auth_repository_memory.dart';
+import 'package:kanban_board/data/repositories/group/group_repository.dart';
 import 'package:kanban_board/data/repositories/group/group_repository_memory.dart';
+import 'package:kanban_board/data/repositories/group/invite_repository_memory.dart';
+import 'package:kanban_board/domain/use_cases/group/join_group_use_case.dart';
 import 'package:kanban_board/domain/models/filter/period_scope.dart';
 import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
@@ -194,6 +197,12 @@ Widget _withDeps(Widget child) => MultiProvider(
         // 보드 목록 AppBar의 그룹 드롭다운이 읽는다 — `_boardListRoute`의
         // 인스턴스와 같아야 한다(머리말 참고).
         ChangeNotifierProvider.value(value: _boardListRoute.groupViewModel),
+        // `GroupDropdown`의 "그룹 만들기"·"코드로 참여" 생성자 인자
+        // (Task 10) — 심지 않으면 BoardListScreen 자체가 뜨지 않는다.
+        Provider<GroupRepository>.value(value: _boardListRoute.groupRepository),
+        Provider.value(
+          value: JoinGroupUseCase(inviteRepository: InviteRepositoryMemory()),
+        ),
       ],
       child: child,
     );

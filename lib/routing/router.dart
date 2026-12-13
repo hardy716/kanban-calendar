@@ -3,6 +3,9 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../data/repositories/auth/auth_repository.dart';
+import '../data/repositories/group/group_repository.dart';
+import '../data/repositories/group/invite_repository.dart';
+import '../domain/models/group/group.dart';
 import '../ui/board_list/view_models/board_list_viewmodel.dart';
 import '../ui/board_list/widgets/board_list_screen.dart';
 import '../ui/calendar/view_models/calendar_viewmodel.dart';
@@ -12,11 +15,29 @@ import '../ui/account/view_models/change_password_viewmodel.dart';
 import '../ui/account/view_models/delete_account_viewmodel.dart';
 import '../ui/account/view_models/switch_account_viewmodel.dart';
 import '../ui/account/view_models/logout_viewmodel.dart';
+import '../ui/group/view_models/group_members_viewmodel.dart';
+import '../ui/group/view_models/group_viewmodel.dart';
+import '../ui/group/widgets/group_members_screen.dart';
 import '../ui/kanban/view_models/kanban_viewmodel.dart';
 import '../ui/kanban/widgets/kanban_screen.dart';
 import '../ui/login/view_models/login_viewmodel.dart';
 import '../ui/login/widgets/login_screen.dart';
 import 'routes.dart';
+
+/// [groups] 안에서 [groupId]를 찾는다. 찾지 못하면 null이다.
+///
+/// `GroupMembersScreen`의 라우트 빌더가 쓴다 — `GroupRepository`에는 "id로
+/// 그룹 1건 읽기"가 없으므로(`GroupRepository`의 머리말), 이미 구독 중인
+/// `GroupViewModel.myGroups`에서 찾는다. 못 찾으면(내가 그 사이 추방됐거나,
+/// 애초에 내 그룹이 아니었거나, 목록이 아직 로딩 중이었거나) 오류 화면으로
+/// 떨어뜨린다 — 이 라우트는 지금은 "보고 있던 그룹을 관리한다"는 진입점
+/// 하나뿐이라 깊은 링크를 아직 지원하지 않는다.
+Group? _findGroup(List<Group> groups, String groupId) {
+  for (final group in groups) {
+    if (group.id == groupId) return group;
+  }
+  return null;
+}
 
 /// 앱의 라우터.
 ///
@@ -146,6 +167,32 @@ GoRouter router(AuthRepository authRepository) => GoRouter(
               ownerId: context.read<AuthRepository>().userId ?? '',
             ),
           ),
+        ),
+        GoRoute(
+          path: Routes.groupMembersPath,
+          name: Routes.groupMembersName,
+          builder: (context, state) {
+            final groupId = state.pathParameters['groupId']!;
+            // 그룹 드롭다운이 "관리" 진입점을 보여주는 것은 그 그룹이 내
+            // `myGroups`에 있을 때뿐이라(`BoardListScreen`의 AppBar 조립
+            // 참고), 정상 경로에서는 여기서 찾지 못할 일이 없다. 그래도
+            // 못 찾으면(그 사이 추방됐거나 목록이 비었거나) 오류 화면으로
+            // 떨어뜨린다 — 이 화면이 멤버가 아닌 그룹을 그리려 드는 것보다
+            // 안전하다.
+            final groupViewModel = context.read<GroupViewModel>();
+            final group = _findGroup(groupViewModel.myGroups, groupId);
+            if (group == null) return const ErrorScreen();
+
+            return GroupMembersScreen(
+              viewModel: GroupMembersViewModel(
+                groupRepository: context.read<GroupRepository>(),
+                inviteRepository: context.read<InviteRepository>(),
+                group: group,
+                // 세션이 없으면 위의 redirect가 이미 /login으로 보냈다.
+                myUid: context.read<AuthRepository>().userId ?? '',
+              ),
+            );
+          },
         ),
         GoRoute(
           path: Routes.errorPath,

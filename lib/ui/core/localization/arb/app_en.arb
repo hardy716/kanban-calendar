@@ -272,5 +272,46 @@
   "nothingInPeriod": "Nothing to show in this period",
   "switchGroup": "Switch group",
   "createGroup": "Create group",
-  "joinGroupByCode": "Join with code"
+  "joinGroupByCode": "Join with code",
+  "groupName": "Group Name",
+  "enterGroupName": "Enter group name",
+  "join": "Join",
+  "inviteCode": "Invite Code",
+  "enterInviteCode": "Enter invite code",
+  "invalidOrExpiredInviteCode": "This code is invalid or has expired.",
+  "manageMembers": "Manage members",
+  "groupMembersTitle": "Members",
+  "roleAdmin": "Admin",
+  "roleEditor": "Editor",
+  "roleViewer": "Viewer",
+  "ownerBadge": "Owner",
+  "removeMemberAction": "Remove",
+  "leaveGroupAction": "Leave group",
+  "inviteCodesSectionTitle": "Invite codes",
+  "inviteAsEditor": "Invite as editor",
+  "inviteAsViewer": "Invite as viewer",
+  "revokeInviteCode": "Revoke",
+  "codeCopied": "Code copied",
+  "copyCode": "Copy code",
+  "inviteCodeExpiresOn": "Expires {date}",
+  "@inviteCodeExpiresOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "inviteCodeUsesLeft": "{remaining} of {max} uses left",
+  "@inviteCodeUsesLeft": {
+    "placeholders": {
+      "remaining": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "inviteCodeRevokedLabel": "Revoked",
+  "noActiveInviteCode": "No active invite code yet"
 }

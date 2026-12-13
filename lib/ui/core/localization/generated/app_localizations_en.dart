@@ -578,4 +578,81 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get joinGroupByCode => 'Join with code';
+
+  @override
+  String get groupName => 'Group Name';
+
+  @override
+  String get enterGroupName => 'Enter group name';
+
+  @override
+  String get join => 'Join';
+
+  @override
+  String get inviteCode => 'Invite Code';
+
+  @override
+  String get enterInviteCode => 'Enter invite code';
+
+  @override
+  String get invalidOrExpiredInviteCode =>
+      'This code is invalid or has expired.';
+
+  @override
+  String get manageMembers => 'Manage members';
+
+  @override
+  String get groupMembersTitle => 'Members';
+
+  @override
+  String get roleAdmin => 'Admin';
+
+  @override
+  String get roleEditor => 'Editor';
+
+  @override
+  String get roleViewer => 'Viewer';
+
+  @override
+  String get ownerBadge => 'Owner';
+
+  @override
+  String get removeMemberAction => 'Remove';
+
+  @override
+  String get leaveGroupAction => 'Leave group';
+
+  @override
+  String get inviteCodesSectionTitle => 'Invite codes';
+
+  @override
+  String get inviteAsEditor => 'Invite as editor';
+
+  @override
+  String get inviteAsViewer => 'Invite as viewer';
+
+  @override
+  String get revokeInviteCode => 'Revoke';
+
+  @override
+  String get codeCopied => 'Code copied';
+
+  @override
+  String get copyCode => 'Copy code';
+
+  @override
+  String inviteCodeExpiresOn(String date) {
+    return 'Expires $date';
+  }
+
+  @override
+  String inviteCodeUsesLeft(int remaining, int max) {
+    return '$remaining of $max uses left';
+  }
+
+  @override
+  String get inviteCodeRevokedLabel => 'Revoked';
+
+  @override
+  String get noActiveInviteCode => 'No active invite code yet';
 }

@@ -4,6 +4,7 @@ import '../../../domain/models/group/group.dart';
 import '../../../domain/models/group/group_member.dart';
 import '../../../domain/models/group/group_role.dart';
 import '../../../utils/result.dart';
+import '../../services/local/local_data_service.dart';
 import 'group_repository.dart';
 
 /// 메모리에만 사는 [GroupRepository]. **데모 빌드가 쓴다.**
@@ -20,25 +21,40 @@ import 'group_repository.dart';
 /// **도메인 객체를 그대로 저장한다** — `BoardRepositoryMemory`·
 /// `TaskHistoryRepositoryMemory`와 같은 선택이다. 메모리 구현이 전송
 /// 형태(Map)로 왕복할 이유가 없다: 저장소가 바뀐 적도, 바뀔 계획도 없다.
+///
+/// **상태는 [LocalDataService]에 산다 — 이 클래스가 직접 들고 있지
+/// 않는다.** `InviteRepositoryMemory.join()`이 실제 멤버 문서를 만들려면
+/// 그 상태를 읽고 쓸 수 있어야 하는데, 두 Repository는 서로를 import할 수
+/// 없다(`LocalDataService`의 클래스 dartdoc 참고). [localDataService]를
+/// 넘기지 않으면 이 인스턴스 전용의 새 [LocalDataService]를 만든다 — 대부분의
+/// 테스트(`GroupRepositoryMemory()`)가 그 기본값에 기대어 서로 격리된
+/// 상태로 돈다. **데모 배선**(`config/dependencies.dart`)만 명시적으로
+/// `InviteRepositoryMemory`와 같은 인스턴스를 나눠 가져 공유를 일으킨다.
 class GroupRepositoryMemory implements GroupRepository {
-  /// 그룹 id → 그룹.
-  final Map<String, Group> _groups = {};
+  GroupRepositoryMemory({LocalDataService? localDataService})
+      : _local =
+            localDataService ?? LocalDataService(ownerId: _unusedOwnerId);
 
-  /// 그룹 id → (uid → 멤버). 바깥 맵이 그룹별 격리를, 안쪽 맵이 "멤버당
-  /// 문서 하나"(uid가 문서 id)를 맡는다.
-  final Map<String, Map<String, GroupMember>> _membersByGroup = {};
+  /// 그룹 상태는 uid별 소유자 필터가 없으므로 [LocalDataService.ownerId]를
+  /// 쓰지 않는다 — 이 기본값은 그 필드를 채우기 위한 자리 채움일 뿐이다.
+  static const String _unusedOwnerId = 'group-repository-memory-unused-owner';
 
-  /// 쓰기가 일어날 때마다 흘려 두 watch 스트림을 다시 내보낸다.
-  /// `BoardRepositoryMemory`의 `_changes`와 같은 자리다.
-  final StreamController<void> _changes = StreamController<void>.broadcast(
-    sync: true,
-  );
+  final LocalDataService _local;
 
-  int _nextId = 1;
+  Map<String, Group> get _groups => _local.groupsById;
+  Map<String, Map<String, GroupMember>> get _membersByGroup =>
+      _local.groupMembersByGroupId;
 
   List<Group> _myGroups(String uid) =>
       _groups.keys
           .where((id) => _membersByGroup[id]?.containsKey(uid) ?? false)
+          // 멤버 문서는 있는데 그룹 문서가 없는 경우를 건너뛴다 — 예를
+          // 들어 InviteRepositoryMemory가 (이 그룹을 만든 적 없는) 테스트
+          // 전용 groupId로 멤버를 만들었을 수 있다. Firestore 구현은 그런
+          // 멤버 문서를 `doc.exists`로 걸러내므로(`GroupRepositoryFirebase.
+          // watchMyGroups`) 여기서도 같게 맞춘다 — `_groups[id]!`로 바로
+          // 단정하면 그 경우 예외가 터진다.
+          .where((id) => _groups.containsKey(id))
           .map((id) => _groups[id]!)
           .toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
@@ -49,13 +65,13 @@ class GroupRepositoryMemory implements GroupRepository {
   @override
   Stream<List<Group>> watchMyGroups({required String uid}) async* {
     yield _myGroups(uid);
-    yield* _changes.stream.map((_) => _myGroups(uid));
+    yield* _local.groupChanges.stream.map((_) => _myGroups(uid));
   }
 
   @override
   Stream<List<GroupMember>> watchMembers({required String groupId}) async* {
     yield _members(groupId);
-    yield* _changes.stream.map((_) => _members(groupId));
+    yield* _local.groupChanges.stream.map((_) => _members(groupId));
   }
 
   @override
@@ -73,8 +89,10 @@ class GroupRepositoryMemory implements GroupRepository {
     required String name,
   }) async {
     // Firestore가 id를 발급하는 것과 같은 자리다 — `BoardRepositoryMemory.add`
-    // 참고.
-    final id = 'mem-group-${_nextId++}';
+    // 참고. 카운터는 [LocalDataService]가 들고 있다 — 공유 인스턴스를 쓰는
+    // 경우에도(지금은 이 Repository만 그룹 id를 발급하므로 아직 충돌할
+    // 일은 없지만) id 발급 자리를 하나로 묶어 둔다.
+    final id = _local.nextGroupId();
     final group = Group(
       id: id,
       name: name,
@@ -93,7 +111,7 @@ class GroupRepositoryMemory implements GroupRepository {
     );
     (_membersByGroup[id] ??= {})[ownerId] = admin;
 
-    _changes.add(null);
+    _local.groupChanges.add(null);
     return Result.ok(group);
   }
 
@@ -107,7 +125,7 @@ class GroupRepositoryMemory implements GroupRepository {
       return Result.error(Exception('no group $groupId'));
     }
     _groups[groupId] = group.copyWith(name: name, updatedAt: DateTime.now());
-    _changes.add(null);
+    _local.groupChanges.add(null);
     return const Result.ok(null);
   }
 
@@ -117,7 +135,7 @@ class GroupRepositoryMemory implements GroupRepository {
     // 연쇄 삭제는 UseCase의 몫이다(`GroupRepository`의 dartdoc 참고).
     _groups.remove(groupId);
     _membersByGroup.remove(groupId);
-    _changes.add(null);
+    _local.groupChanges.add(null);
     return const Result.ok(null);
   }
 
@@ -133,7 +151,7 @@ class GroupRepositoryMemory implements GroupRepository {
       return Result.error(Exception('no member $uid in group $groupId'));
     }
     members[uid] = member.copyWith(role: role);
-    _changes.add(null);
+    _local.groupChanges.add(null);
     return const Result.ok(null);
   }
 
@@ -143,7 +161,7 @@ class GroupRepositoryMemory implements GroupRepository {
     required String uid,
   }) async {
     _membersByGroup[groupId]?.remove(uid);
-    _changes.add(null);
+    _local.groupChanges.add(null);
     return const Result.ok(null);
   }
 
@@ -153,9 +171,12 @@ class GroupRepositoryMemory implements GroupRepository {
     required String uid,
   }) async {
     _membersByGroup[groupId]?.remove(uid);
-    _changes.add(null);
+    _local.groupChanges.add(null);
     return const Result.ok(null);
   }
 
-  void dispose() => _changes.close();
+  /// [_local]이 이 인스턴스 전용 기본값일 때만 실질적으로 끊는다 — 공유
+  /// 인스턴스라면 `StreamController.close()`가 멱등이라 두 번 불러도
+  /// 안전하다(`LocalDataService.dispose`의 dartdoc 참고).
+  void dispose() => _local.dispose();
 }

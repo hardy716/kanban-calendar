@@ -30,6 +30,16 @@ abstract final class Routes {
   static const calendarPath = '/calendar';
   static const calendarName = 'calendar';
 
+  /// 그룹 멤버·역할·초대 코드 관리 화면(Task 11). `:groupId`는 [kanbanSubPath]와
+  /// 같은 이유로 경로 파라미터다.
+  ///
+  /// [boardListPath]의 자식이 아니라 [calendarPath]처럼 **최상위**다 — 이
+  /// 화면은 보드 목록을 아래에 깔아 둘 이유가 없다(칸반처럼 뒤로 가기가
+  /// "그 보드가 속한 목록으로 돌아간다"는 의미를 가지지 않는다).
+  static const groupMembersSubPath = ':groupId';
+  static const groupMembersPath = '/groups/$groupMembersSubPath/members';
+  static const groupMembersName = 'groupMembers';
+
   static const errorPath = '/error';
   static const errorName = 'error';
 
@@ -40,4 +50,7 @@ abstract final class Routes {
   /// 위치 하나를 가리킬 때). `:boardId`를 손으로 치환하는 코드가 여기
   /// 한 곳에만 있게 한다.
   static String kanbanOf(String boardId) => '$boardListPath/$boardId';
+
+  /// 그룹 id를 박은 멤버 관리 경로. [kanbanOf]와 같은 이유로 존재한다.
+  static String groupMembersOf(String groupId) => '/groups/$groupId/members';
 }

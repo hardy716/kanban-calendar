@@ -16,10 +16,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:kanban_board/data/repositories/auth/auth_repository.dart';
 import 'package:kanban_board/data/repositories/auth/auth_repository_memory.dart';
+import 'package:kanban_board/data/repositories/group/group_repository.dart';
 import 'package:kanban_board/data/repositories/group/group_repository_memory.dart';
+import 'package:kanban_board/data/repositories/group/invite_repository_memory.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
+import 'package:kanban_board/domain/use_cases/group/join_group_use_case.dart';
 import 'package:kanban_board/ui/board_list/view_models/board_list_viewmodel.dart';
 import 'package:kanban_board/ui/board_list/widgets/board_list_screen.dart';
 import 'package:kanban_board/ui/account/view_models/change_password_viewmodel.dart';
@@ -117,6 +120,16 @@ Future<void> _mount(
         ChangeNotifierProvider(create: (_) => _themeViewModel()),
         ChangeNotifierProvider(create: (_) => localeViewModelForTest()),
         ChangeNotifierProvider.value(value: groupViewModel),
+        // 그룹 드롭다운의 "그룹 만들기"·"코드로 참여"가 읽는다(Task 10) —
+        // 이 파일은 그 둘을 열지 않지만, `BoardListScreen`이 빌드 시점에
+        // `GroupDropdown`을 **생성자 인자까지** 조립하므로 심지 않으면
+        // ProviderNotFoundException으로 화면 자체가 뜨지 않는다.
+        Provider<GroupRepository>.value(value: groupRepository),
+        Provider.value(
+          value: JoinGroupUseCase(
+            inviteRepository: InviteRepositoryMemory(),
+          ),
+        ),
       ],
       child: MaterialApp(
       localizationsDelegates: appLocalizationsDelegatesForTest,

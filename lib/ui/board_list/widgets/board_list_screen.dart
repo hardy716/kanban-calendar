@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../../data/repositories/auth/auth_repository.dart';
 import '../../../routing/routes.dart';
 import '../../settings/view_models/theme_viewmodel.dart';
 import '../../account/view_models/change_password_viewmodel.dart';
@@ -97,14 +98,48 @@ class _BoardListScreenState extends State<BoardListScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
+  Widget build(BuildContext context) {
+    final groupViewModel = context.read<GroupViewModel>();
+
+    return Scaffold(
+      appBar: AppBar(
           // 옛 `Text(l10n.myBoards)` 타이틀의 자리 — 이제 My와 내 그룹
           // 사이를 고르는 드롭다운이다(Task 9). `GroupViewModel`은 앱
           // 전역이라 여기서 만들지 않고 읽기만 한다 — `AppSettingsMenu`가
           // `ThemeViewModel`·`LocaleViewModel`을 받는 것과 같은 자리다.
-          title: GroupDropdown(viewModel: context.read<GroupViewModel>()),
+          title: GroupDropdown(
+            viewModel: groupViewModel,
+            // Task 10의 그룹 만들기·코드로 참여 다이얼로그가 쓴다 —
+            // `GroupDropdown`의 머리말 참고(조립 지점이 읽어 내려보낸다).
+            groupRepository: context.read(),
+            joinGroupUseCase: context.read(),
+            // 세션이 없으면 이 라우트에 닿기 전에 이미 /login으로
+            // 리다이렉트됐다(router.dart) — 다른 AppBar 조립부의 ownerId와
+            // 같은 자리 채움이다.
+            uid: context.read<AuthRepository>().userId ?? '',
+          ),
           actions: [
+            // 그룹 멤버 관리 진입점(Task 11). **그룹을 보고 있을 때만**
+            // 보인다 — My(개인)에는 역할 개념이 없어 관리할 멤버가 없다.
+            // `groupViewModel`을 직접 듣는다 — 그룹을 바꾸면 이 버튼이
+            // 그 자리에서 나타나거나 사라져야 하는데, `AppBar.actions`는
+            // 한 번 지어지면 다시 빌드되지 않으니(이 build 메서드가 통째로
+            // 다시 불리지 않는 한) 별도의 `ListenableBuilder`가 필요하다.
+            ListenableBuilder(
+              listenable: groupViewModel,
+              builder: (context, _) {
+                final groupId = groupViewModel.selectedGroupId;
+                if (groupId == null) return const SizedBox.shrink();
+                return IconButton(
+                  icon: const Icon(Icons.group),
+                  tooltip: AppLocalizations.of(context).manageMembers,
+                  onPressed: () => context.goNamed(
+                    Routes.groupMembersName,
+                    pathParameters: {'groupId': groupId},
+                  ),
+                );
+              },
+            ),
             IconButton(
               icon: const Icon(Icons.calendar_month),
               tooltip: AppLocalizations.of(context).calendar,
@@ -148,4 +183,5 @@ class _BoardListScreenState extends State<BoardListScreen> {
               : const SizedBox.shrink(),
         ),
       );
+  }
 }

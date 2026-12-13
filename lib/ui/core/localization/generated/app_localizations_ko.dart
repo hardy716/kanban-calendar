@@ -562,4 +562,80 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get joinGroupByCode => '코드로 참여';
+
+  @override
+  String get groupName => '그룹 이름';
+
+  @override
+  String get enterGroupName => '그룹 이름을 입력하세요';
+
+  @override
+  String get join => '참여';
+
+  @override
+  String get inviteCode => '초대 코드';
+
+  @override
+  String get enterInviteCode => '초대 코드를 입력하세요';
+
+  @override
+  String get invalidOrExpiredInviteCode => '유효하지 않거나 만료된 코드입니다.';
+
+  @override
+  String get manageMembers => '멤버 관리';
+
+  @override
+  String get groupMembersTitle => '멤버';
+
+  @override
+  String get roleAdmin => '관리자';
+
+  @override
+  String get roleEditor => '편집자';
+
+  @override
+  String get roleViewer => '뷰어';
+
+  @override
+  String get ownerBadge => '소유자';
+
+  @override
+  String get removeMemberAction => '추방';
+
+  @override
+  String get leaveGroupAction => '그룹 나가기';
+
+  @override
+  String get inviteCodesSectionTitle => '초대 코드';
+
+  @override
+  String get inviteAsEditor => '편집자로 초대';
+
+  @override
+  String get inviteAsViewer => '뷰어로 초대';
+
+  @override
+  String get revokeInviteCode => '폐기';
+
+  @override
+  String get codeCopied => '코드를 복사했습니다';
+
+  @override
+  String get copyCode => '코드 복사';
+
+  @override
+  String inviteCodeExpiresOn(String date) {
+    return '$date에 만료';
+  }
+
+  @override
+  String inviteCodeUsesLeft(int remaining, int max) {
+    return '$max회 중 $remaining회 남음';
+  }
+
+  @override
+  String get inviteCodeRevokedLabel => '폐기됨';
+
+  @override
+  String get noActiveInviteCode => '아직 활성 초대 코드가 없습니다';
 }

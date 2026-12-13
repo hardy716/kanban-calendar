@@ -19,7 +19,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:kanban_board/data/repositories/auth/auth_repository_memory.dart';
+import 'package:kanban_board/data/repositories/group/group_repository.dart';
 import 'package:kanban_board/data/repositories/group/group_repository_memory.dart';
+import 'package:kanban_board/data/repositories/group/invite_repository_memory.dart';
+import 'package:kanban_board/domain/use_cases/group/join_group_use_case.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
@@ -171,7 +174,15 @@ void main() {
           historyRepository: TaskHistoryRepositoryMemory(),
         ),
       ),
-      extraProviders: [ChangeNotifierProvider.value(value: groupViewModel)],
+      extraProviders: [
+        ChangeNotifierProvider.value(value: groupViewModel),
+        // `GroupDropdown`의 "그룹 만들기"·"코드로 참여" 생성자 인자
+        // (Task 10) — 심지 않으면 BoardListScreen 자체가 뜨지 않는다.
+        Provider<GroupRepository>.value(value: groupRepository),
+        Provider.value(
+          value: JoinGroupUseCase(inviteRepository: InviteRepositoryMemory()),
+        ),
+      ],
     );
   }
 

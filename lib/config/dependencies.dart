@@ -143,14 +143,20 @@ List<SingleChildWidget> providersLocal({
     ),
     // 데모 빌드는 영속하지 않는 메모리 구현을 쓴다 — 위 TaskRepository와
     // 같은 이유다.
+    //
+    // **`local`을 `InviteRepositoryMemory`와 나눠 가진다.** 둘이 같은
+    // `LocalDataService` 인스턴스를 받아야 "코드로 참여"가 만든 멤버
+    // 문서를 이 Repository의 `watchMyGroups`/`watchMembers`가 실제로 본다
+    // — 두 Repository가 서로를 import할 수 없는 대신(`LocalDataService`의
+    // 클래스 dartdoc 참고) 공유 Service 하나로 같은 상태를 보는 자리다.
     Provider<GroupRepository>(
-      create: (_) => GroupRepositoryMemory(),
+      create: (_) => GroupRepositoryMemory(localDataService: local),
     ),
-    // 데모 빌드는 영속하지 않는 메모리 구현을 쓴다 — 위 GroupRepository와
-    // 같은 이유다. `InviteRepositoryMemory`의 한계(실제 멤버 문서와
-    // 연동되지 않음)는 그 클래스의 dartdoc 참고.
+    // 위 GroupRepository와 **같은 `local` 인스턴스**를 받는다 — 이것이
+    // 데모 빌드에서 "코드로 참여하면 아무 일도 안 일어난다"는 구멍을
+    // 메우는 한 줄이다(`InviteRepositoryMemory.join`의 dartdoc 참고).
     Provider<InviteRepository>(
-      create: (_) => InviteRepositoryMemory(),
+      create: (_) => InviteRepositoryMemory(localDataService: local),
     ),
 
     ..._sharedProviders(sharedPreferencesService),

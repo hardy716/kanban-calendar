@@ -1105,6 +1105,150 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Join with code'**
   String get joinGroupByCode;
+
+  /// No description provided for @groupName.
+  ///
+  /// In en, this message translates to:
+  /// **'Group Name'**
+  String get groupName;
+
+  /// No description provided for @enterGroupName.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter group name'**
+  String get enterGroupName;
+
+  /// No description provided for @join.
+  ///
+  /// In en, this message translates to:
+  /// **'Join'**
+  String get join;
+
+  /// No description provided for @inviteCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite Code'**
+  String get inviteCode;
+
+  /// No description provided for @enterInviteCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter invite code'**
+  String get enterInviteCode;
+
+  /// No description provided for @invalidOrExpiredInviteCode.
+  ///
+  /// In en, this message translates to:
+  /// **'This code is invalid or has expired.'**
+  String get invalidOrExpiredInviteCode;
+
+  /// No description provided for @manageMembers.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage members'**
+  String get manageMembers;
+
+  /// No description provided for @groupMembersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Members'**
+  String get groupMembersTitle;
+
+  /// No description provided for @roleAdmin.
+  ///
+  /// In en, this message translates to:
+  /// **'Admin'**
+  String get roleAdmin;
+
+  /// No description provided for @roleEditor.
+  ///
+  /// In en, this message translates to:
+  /// **'Editor'**
+  String get roleEditor;
+
+  /// No description provided for @roleViewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Viewer'**
+  String get roleViewer;
+
+  /// No description provided for @ownerBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Owner'**
+  String get ownerBadge;
+
+  /// No description provided for @removeMemberAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get removeMemberAction;
+
+  /// No description provided for @leaveGroupAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave group'**
+  String get leaveGroupAction;
+
+  /// No description provided for @inviteCodesSectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite codes'**
+  String get inviteCodesSectionTitle;
+
+  /// No description provided for @inviteAsEditor.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite as editor'**
+  String get inviteAsEditor;
+
+  /// No description provided for @inviteAsViewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite as viewer'**
+  String get inviteAsViewer;
+
+  /// No description provided for @revokeInviteCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke'**
+  String get revokeInviteCode;
+
+  /// No description provided for @codeCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Code copied'**
+  String get codeCopied;
+
+  /// No description provided for @copyCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy code'**
+  String get copyCode;
+
+  /// No description provided for @inviteCodeExpiresOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Expires {date}'**
+  String inviteCodeExpiresOn(String date);
+
+  /// No description provided for @inviteCodeUsesLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{remaining} of {max} uses left'**
+  String inviteCodeUsesLeft(int remaining, int max);
+
+  /// No description provided for @inviteCodeRevokedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoked'**
+  String get inviteCodeRevokedLabel;
+
+  /// No description provided for @noActiveInviteCode.
+  ///
+  /// In en, this message translates to:
+  /// **'No active invite code yet'**
+  String get noActiveInviteCode;
 }
 
 class _AppLocalizationsDelegate

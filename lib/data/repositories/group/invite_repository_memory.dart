@@ -1,29 +1,36 @@
+import '../../../domain/models/group/group_member.dart';
 import '../../../domain/models/group/group_role.dart';
 import '../../../domain/models/group/invite_code.dart';
 import '../../../utils/result.dart';
+import '../../services/local/local_data_service.dart';
 import 'invite_repository.dart';
 
 /// 메모리에만 사는 [InviteRepository]. **데모 빌드가 쓴다.**
 ///
 /// `GroupRepositoryMemory`와 같은 자리다 — 영속하지 않는다.
 ///
-/// **[join]이 실제 멤버 문서를 만들지 않는다.** `GroupRepositoryMemory`의
-/// 멤버 맵은 그 클래스의 private 상태라 여기서 손댈 수 없다 — 손대려면
-/// 그 클래스를 import해야 하는데, 그러면 두 Repository가 서로를 알게 되어
-/// `test/architecture/dependency_rule_test.dart`의 "Repository들은 서로를
-/// 모른다"를 어긴다. 그래서 이 구현은 "이미 가입했는가"를 **자기 안의
-/// 기록**([_joinedBy])으로만 판정한다 — `InviteRepositoryFirebase`처럼
-/// 실제 `groups/{gid}/members/{uid}` 문서와 연동되지는 않는다.
-///
-/// 지금은 이 간극이 눈에 띄지 않는다 — 데모 빌드는 아직 그룹 보드를
-/// 보여주지 않는다(`GroupRepositoryMemory`의 dartdoc 참고). 코드로
-/// 참여하는 화면(Task 10, 이 계획 밖)을 데모에 연결할 때는 이 한계를
-/// 다시 봐야 한다.
+/// **[join]이 실제 멤버 문서를 만든다.** `GroupRepositoryMemory`의 멤버
+/// 맵은 그 클래스의 private 상태였지만, 이제 둘 다 [LocalDataService]가
+/// 들고 있는 상태를 가리킨다 — 그 클래스를 import하지 않고도(두 Repository가
+/// 서로를 알면 `test/architecture/dependency_rule_test.dart`의 "Repository
+/// 구현체를 아는 파일은 `config/dependencies.dart` 하나" 규칙을 어긴다)
+/// 같은 멤버십을 본다. [localDataService]를 넘기지 않으면 이 인스턴스
+/// 전용의 새 [LocalDataService]를 만든다 — 그러면 `GroupRepositoryMemory`와
+/// 상태가 섞이지 않는다(대부분의 단위 테스트가 그 경우다). **데모
+/// 배선**만 명시적으로 같은 인스턴스를 나눠 가져, 코드로 참여하면 그
+/// 그룹이 드롭다운에 실제로 나타난다.
 class InviteRepositoryMemory implements InviteRepository {
-  final Map<String, InviteCode> _codes = {};
+  InviteRepositoryMemory({LocalDataService? localDataService})
+      : _local =
+            localDataService ?? LocalDataService(ownerId: _unusedOwnerId);
 
-  /// code -> 그 코드로 가입한 uid 집합. [join]의 멱등성 판정에만 쓰인다.
-  final Map<String, Set<String>> _joinedBy = {};
+  /// [GroupRepositoryMemory._unusedOwnerId]와 같은 이유의 자리 채움 —
+  /// 초대 코드 상태는 uid별 소유자 필터를 쓰지 않는다.
+  static const String _unusedOwnerId = 'invite-repository-memory-unused-owner';
+
+  final LocalDataService _local;
+
+  final Map<String, InviteCode> _codes = {};
 
   @override
   Future<Result<InviteCode>> create({
@@ -79,9 +86,13 @@ class InviteRepositoryMemory implements InviteRepository {
       return Result.error(const InviteCodeNotFoundException());
     }
 
-    // 멱등: 이미 이 코드로 들어온 uid면 성공시키되 useCount는 또 올리지
-    // 않는다.
-    if (_joinedBy[code]?.contains(uid) ?? false) {
+    // 멱등: 이미 **이 그룹의** 멤버면(어느 코드로 들어왔든) 성공시키되
+    // useCount는 또 올리지 않는다 — `InviteRepositoryFirebase.join`의
+    // `memberSnap.exists` 분기와 같은 기준이다. 코드별로 가입 이력을 따로
+    // 추적하던 옛 구현(`_joinedBy`)은 같은 그룹에 다른 코드로 이미 들어와
+    // 있는 사람을 멤버가 아닌 것으로 오판했다 — 이 기준이 더 정확하다.
+    final members = _local.groupMembersByGroupId[invite.groupId];
+    if (members?.containsKey(uid) ?? false) {
       return Result.ok(invite.groupId);
     }
 
@@ -93,7 +104,16 @@ class InviteRepositoryMemory implements InviteRepository {
     }
 
     _codes[code] = invite.copyWith(useCount: invite.useCount + 1);
-    (_joinedBy[code] ??= {}).add(uid);
+    // 실제 멤버 문서를 만든다 — `GroupRepositoryMemory`가 같은
+    // [LocalDataService]를 공유하고 있다면(데모 배선) 이 한 줄이 바로
+    // 그 Repository의 `watchMyGroups`/`watchMembers`에도 비친다.
+    (_local.groupMembersByGroupId[invite.groupId] ??= {})[uid] = GroupMember(
+      uid: uid,
+      groupId: invite.groupId,
+      role: invite.role,
+      joinedAt: now,
+    );
+    _local.groupChanges.add(null);
     return Result.ok(invite.groupId);
   }
 }
