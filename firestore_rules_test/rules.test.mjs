@@ -46,6 +46,23 @@ const board = (ownerId, over = {}) => ({
   ...over,
 });
 
+const GID = 'g1';
+
+/** 그룹 보드. ownerId가 uid가 아니라 "group:<gid>"다 — 1.0.0의 개인 쿼리와
+ *  구조적으로 불일치시키는 장치다. */
+const groupBoard = (gid, over = {}) => ({
+  ownerId: `group:${gid}`,
+  groupId: gid,
+  minRole: 'viewer',
+  name: 'a group board',
+  createdAt: new Date(),
+  ...over,
+});
+
+const membership = (uid, gid, role) => ({
+  uid, groupId: gid, role, joinedAt: new Date(),
+});
+
 before(async () => {
   env = await initializeTestEnvironment({
     projectId: 'kanban-rules-test',
@@ -354,4 +371,61 @@ test('비로그인은 아무것도 못 한다', async () => {
   const anon = env.unauthenticatedContext().firestore();
   await assertFails(getDoc(doc(anon, 'tasks/t1')));
   await assertFails(setDoc(doc(anon, 'tasks/t2'), task(ALICE)));
+});
+
+describe('규칙 조회 제한 스파이크 — 쿼리 안의 get() 합산 여부', () => {
+  test('기준선: 문서 1개짜리 그룹 쿼리는 통과한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('boards/gb1', groupBoard(GID));
+
+    const db = verified(ALICE);
+    const q = query(
+      collection(db, 'boards'),
+      where('groupId', '==', GID),
+      where('minRole', 'in', ['viewer', 'editor']),
+    );
+    await assertSucceeds(getDocs(q));
+  });
+
+  test('판정: 문서 20개짜리 그룹 쿼리도 통과한다', async () => {
+    // 합산되지 않으면 문서당 exists()+get() = 2회이므로 20개면 40회다.
+    // 쿼리당 상한은 10회이므로 permission-denied가 된다.
+    //
+    // 이 테스트가 실패하면 스펙 7.4의 비정규화 설계를 버리고 폴백으로 간다 —
+    // docs/superpowers/specs/2026-12-13-recurring-tasks-and-groups-design.md §11
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    for (let i = 0; i < 20; i++) {
+      await seed(`boards/gb${i}`, groupBoard(GID));
+    }
+
+    const db = verified(ALICE);
+    const q = query(
+      collection(db, 'boards'),
+      where('groupId', '==', GID),
+      where('minRole', 'in', ['viewer', 'editor']),
+    );
+    const snap = await assertSucceeds(getDocs(q));
+    assert.equal(snap.size, 20, '20개 전부 돌아와야 한다');
+  });
+
+  test('권한 밖 보드가 결과에 섞이면 쿼리 전체가 거부된다', async () => {
+    // editor인 사람이 minRole:'admin' 보드까지 긁으려 하면, 그 한 건 때문에
+    // 쿼리 전체가 막힌다. 클라이언트가 minRole 필터를 반드시 걸어야 하는
+    // 이유이고, 그래서 minRole을 문서에 비정규화한다.
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('boards/gb1', groupBoard(GID, { minRole: 'viewer' }));
+    await seed('boards/gb2', groupBoard(GID, { minRole: 'admin' }));
+
+    const db = verified(ALICE);
+    await assertFails(getDocs(query(
+      collection(db, 'boards'),
+      where('groupId', '==', GID),
+    )));
+    // 필터를 제대로 걸면 통과한다.
+    await assertSucceeds(getDocs(query(
+      collection(db, 'boards'),
+      where('groupId', '==', GID),
+      where('minRole', 'in', ['viewer', 'editor']),
+    )));
+  });
 });
