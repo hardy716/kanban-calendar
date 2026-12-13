@@ -259,10 +259,10 @@ void main() {
   // `board_list_viewmodel_test.dart`의 `canManageBoards는 My이거나 그룹
   // admin일 때만 true다`가 본다 — 이 위젯이 가리는 조건은 그 getter
   // 하나뿐이라, ViewModel 단위 테스트가 그 getter의 모든 역할 분기를
-  // 이미 증명한다. 같은 역할을 이 화면에서 "실시간으로 내려가는" 경로로
-  // 또 보려면 `GroupViewModel._refreshRole`의 의도된 캐시(같은
-  // groupId로는 역할을 다시 조회하지 않는다 — Task 8)부터 우회해야 하는데,
-  // 그건 이 Task의 범위 밖이다(보고서의 self-review 참고).
+  // 이미 증명한다. "같은 그룹을 보는 동안 역할만 바뀌어도 즉시 반영되는가"
+  // (Task 13 Part 1 — `GroupViewModel.myRole`이 이제 `_myGroups`에서 직접
+  // 유도되므로, 캐시가 따로 없어 이 질문 자체가 성립한다)는
+  // `group_viewmodel_test.dart`가 증명한다.
   testWidgets('Task 12 — 그룹 admin에게는 FAB이 보인다', (tester) async {
     await _mount(
       tester,

@@ -74,13 +74,6 @@ class GroupViewModel extends ChangeNotifier {
   /// 확인되기 전까지는 후보일 뿐이다 — 실제로 쓰는 값은 [selectedGroupId].
   String? _candidateGroupId;
 
-  GroupRole? _selectedRole;
-
-  /// [_selectedRole]이 지금 가리키는(또는 조회 중인) groupId. 그룹을
-  /// 연달아 바꾸면 먼저 보낸 `myRole` 조회가 나중에 끝나 역할을 덮어쓸 수
-  /// 있다 — 이 값과 조회 당시의 groupId를 비교해 더 최근 요청만 반영한다.
-  String? _roleForGroupId;
-
   bool _disposed = false;
 
   /// 그룹 목록의 첫 스냅샷이 아직 안 왔다.
@@ -103,24 +96,48 @@ class GroupViewModel extends ChangeNotifier {
     return stillMember ? candidate : null;
   }
 
-  /// [selectedGroupId]에서 내 역할. 그룹이 막 바뀐 직후 조회가 끝나기
-  /// 전에는 null이다 — My일 때도 null이다(역할 개념이 없다).
-  GroupRole? get myRole => _selectedRole;
+  /// [selectedGroupId]에서 내 역할. My일 때는 null이다(역할 개념이 없다).
+  ///
+  /// **별도 조회가 아니라 [_myGroups]에서 직접 찾는다.** 예전에는 그룹이
+  /// 바뀔 때만 `GroupRepository.myRole` Future를 한 번 불러 그 결과를
+  /// `_selectedRole`에 캐싱했다 — 그런데 `watchMyGroups`는
+  /// `groups/*/members` collectionGroup을 구독하는 스트림이라, 다른
+  /// 관리자가 **지금 보고 있는 그룹에서 내 역할을 바꾸면**(강등·승격) 그
+  /// 멤버 문서 자체가 다시 쓰여 이 스트림이 즉시 다시 흐른다 — 정보는
+  /// 이미 도착해 있는데, 그룹을 다시 선택하기 전까지는 캐시가 그것을
+  /// 버렸다. 역할이 중요해지는 화면(Task 13의 드래그·추가·수정 게이트)이
+  /// 생기면 이 캐시가 "강등된 admin이 계속 admin 버튼을 보는" 버그의
+  /// 근원이 된다.
+  ///
+  /// 그래서 `Group.role`(`watchMyGroups`가 멤버 문서에서 이미 읽은 값을
+  /// 실어 보낸다 — 그 모델의 dartdoc 참고)에서 직접 찾는다. [_onGroups]가
+  /// 매 스냅샷마다 `notifyListeners`를 부르므로, 이 getter는 구독을
+  /// 하나도 더 열지 않고 **다음 스냅샷에서 바로** 최신 값을 돌려준다 —
+  /// 신선도가 "설계로" 보장된다(기억해서 다시 조회하는 쪽이 아니라).
+  /// `GroupMembersViewModel.myRole`이 이미 같은 방식(멤버 목록 스트림에서
+  /// 직접 찾기)으로 신선도를 보장하고 있다.
+  GroupRole? get myRole {
+    final groupId = selectedGroupId;
+    if (groupId == null) return null;
+    for (final group in _myGroups) {
+      if (group.id == groupId) return group.role;
+    }
+    return null;
+  }
 
   /// 드롭다운이 그룹을 고르거나 My로 되돌릴 때 부른다. 상태를 갖지 않는
   /// 드롭다운을 모델링하므로(Task 9 계약) 유효성 확인은 하지 않는다 — 이
   /// 메서드의 유일한 호출부는 [myGroups]에서 고른 값만 넘긴다.
+  ///
+  /// [myRole]이 [_myGroups]에서 직접 유도되므로(머리말 참고) 여기서 따로
+  /// 역할을 비우거나 다시 조회할 필요가 없다 — `_candidateGroupId`를
+  /// 바꾸고 알리면 [selectedGroupId]와 [myRole] 둘 다 같은 스냅샷에서
+  /// 일관되게 새 값을 돌려준다. 예전처럼 "역할을 먼저 null로 비웠다가
+  /// 비동기로 채우는" 중간 상태 자체가 없다.
   Future<void> selectGroup(String? groupId) async {
     if (_candidateGroupId == groupId) return;
     _candidateGroupId = groupId;
-    // 역할은 그룹이 바뀌는 순간 **즉시** 비운다. 비우지 않으면 옛 그룹의
-    // 역할이 한 프레임 동안 새 groupId와 짝지어진 것처럼 보여, 그 값을
-    // 보고 구독을 다시 여는 화면(보드 목록)이 새 그룹을 옛 역할의
-    // `minRole` 필터로 잘못 구독할 수 있다.
-    _selectedRole = null;
-    _roleForGroupId = null;
     _notify();
-    unawaited(_refreshRole());
 
     final result = await _settings.setSelectedGroupId(groupId);
     if (result case Error(:final error)) {
@@ -146,8 +163,6 @@ class GroupViewModel extends ChangeNotifier {
     _subscribedUid = uid;
     _myGroups = const [];
     _loaded = false;
-    _selectedRole = null;
-    _roleForGroupId = null;
     // 기기에 남은 "마지막으로 골랐던" 그룹을 후보로 다시 집는다. 아직
     // **확정이 아니다** — 바로 위에서 `_loaded = false`로 둔 채라
     // [selectedGroupId] getter가 로딩 중에는 이 값을 쓰지 않고 null만
@@ -174,49 +189,15 @@ class GroupViewModel extends ChangeNotifier {
     _myGroups = groups;
     _loaded = true;
     _notify();
-    unawaited(_refreshRole());
   }
 
   void _onStreamError(Object error, StackTrace stackTrace) {
     _log.warning('그룹 목록 구독이 실패했다', error, stackTrace);
   }
 
-  /// [selectedGroupId]가 가리키는 그룹에서 내 역할을 다시 읽는다.
-  Future<void> _refreshRole() async {
-    final groupId = selectedGroupId;
-    if (groupId == _roleForGroupId) return;
-
-    _roleForGroupId = groupId;
-    if (groupId == null) {
-      _selectedRole = null;
-      _notify();
-      return;
-    }
-
-    _selectedRole = null;
-    _notify();
-
-    final uid = _auth.userId;
-    if (uid == null) return; // 조회 사이 로그아웃됐다 — _subscribeGroups가 이미 정리했다.
-
-    final result = await _groupRepository.myRole(groupId: groupId, uid: uid);
-    // 그 사이 더 최근 요청(다른 그룹 선택, 또는 계정 전환)이 있었으면
-    // 이 결과는 낡았다 — 버린다.
-    if (groupId != _roleForGroupId) return;
-
-    switch (result) {
-      case Ok(:final value):
-        _selectedRole = value;
-      case Error(:final error):
-        _log.warning('선택된 그룹의 내 역할을 읽지 못했다', error);
-        _selectedRole = null;
-    }
-    _notify();
-  }
-
   /// dispose 뒤에는 알리지 않는다 — `BoardListViewModel._notify`와 같은
-  /// 이유다. 비동기 콜백(`_refreshRole`의 await 뒤)이 dispose보다 늦게
-  /// 끝날 수 있다.
+  /// 이유다. 진행 중인 `selectGroup`의 await(기기 저장) 뒤가 dispose보다
+  /// 늦게 끝날 수 있다.
   void _notify() {
     if (_disposed) return;
     notifyListeners();

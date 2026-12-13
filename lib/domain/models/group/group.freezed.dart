@@ -14,7 +14,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$Group {
 
- String get id; String get name; String get ownerId; DateTime get createdAt; DateTime? get updatedAt;
+ String get id; String get name; String get ownerId; DateTime get createdAt; DateTime? get updatedAt; GroupRole? get role;
 /// Create a copy of Group
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -25,16 +25,16 @@ $GroupCopyWith<Group> get copyWith => _$GroupCopyWithImpl<Group>(this as Group, 
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Group&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.ownerId, ownerId) || other.ownerId == ownerId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Group&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.ownerId, ownerId) || other.ownerId == ownerId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.role, role) || other.role == role));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,id,name,ownerId,createdAt,updatedAt);
+int get hashCode => Object.hash(runtimeType,id,name,ownerId,createdAt,updatedAt,role);
 
 @override
 String toString() {
-  return 'Group(id: $id, name: $name, ownerId: $ownerId, createdAt: $createdAt, updatedAt: $updatedAt)';
+  return 'Group(id: $id, name: $name, ownerId: $ownerId, createdAt: $createdAt, updatedAt: $updatedAt, role: $role)';
 }
 
 
@@ -45,7 +45,7 @@ abstract mixin class $GroupCopyWith<$Res>  {
   factory $GroupCopyWith(Group value, $Res Function(Group) _then) = _$GroupCopyWithImpl;
 @useResult
 $Res call({
- String id, String name, String ownerId, DateTime createdAt, DateTime? updatedAt
+ String id, String name, String ownerId, DateTime createdAt, DateTime? updatedAt, GroupRole? role
 });
 
 
@@ -62,14 +62,15 @@ class _$GroupCopyWithImpl<$Res>
 
 /// Create a copy of Group
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? ownerId = null,Object? createdAt = null,Object? updatedAt = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? ownerId = null,Object? createdAt = null,Object? updatedAt = freezed,Object? role = freezed,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,ownerId: null == ownerId ? _self.ownerId : ownerId // ignore: cast_nullable_to_non_nullable
 as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime,updatedAt: freezed == updatedAt ? _self.updatedAt : updatedAt // ignore: cast_nullable_to_non_nullable
-as DateTime?,
+as DateTime?,role: freezed == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
+as GroupRole?,
   ));
 }
 
@@ -151,10 +152,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String name,  String ownerId,  DateTime createdAt,  DateTime? updatedAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String name,  String ownerId,  DateTime createdAt,  DateTime? updatedAt,  GroupRole? role)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _Group() when $default != null:
-return $default(_that.id,_that.name,_that.ownerId,_that.createdAt,_that.updatedAt);case _:
+return $default(_that.id,_that.name,_that.ownerId,_that.createdAt,_that.updatedAt,_that.role);case _:
   return orElse();
 
 }
@@ -172,10 +173,10 @@ return $default(_that.id,_that.name,_that.ownerId,_that.createdAt,_that.updatedA
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String name,  String ownerId,  DateTime createdAt,  DateTime? updatedAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String name,  String ownerId,  DateTime createdAt,  DateTime? updatedAt,  GroupRole? role)  $default,) {final _that = this;
 switch (_that) {
 case _Group():
-return $default(_that.id,_that.name,_that.ownerId,_that.createdAt,_that.updatedAt);}
+return $default(_that.id,_that.name,_that.ownerId,_that.createdAt,_that.updatedAt,_that.role);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -189,10 +190,10 @@ return $default(_that.id,_that.name,_that.ownerId,_that.createdAt,_that.updatedA
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String name,  String ownerId,  DateTime createdAt,  DateTime? updatedAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String name,  String ownerId,  DateTime createdAt,  DateTime? updatedAt,  GroupRole? role)?  $default,) {final _that = this;
 switch (_that) {
 case _Group() when $default != null:
-return $default(_that.id,_that.name,_that.ownerId,_that.createdAt,_that.updatedAt);case _:
+return $default(_that.id,_that.name,_that.ownerId,_that.createdAt,_that.updatedAt,_that.role);case _:
   return null;
 
 }
@@ -204,7 +205,7 @@ return $default(_that.id,_that.name,_that.ownerId,_that.createdAt,_that.updatedA
 
 
 class _Group implements Group {
-  const _Group({required this.id, required this.name, required this.ownerId, required this.createdAt, this.updatedAt});
+  const _Group({required this.id, required this.name, required this.ownerId, required this.createdAt, this.updatedAt, this.role});
   
 
 @override final  String id;
@@ -212,6 +213,7 @@ class _Group implements Group {
 @override final  String ownerId;
 @override final  DateTime createdAt;
 @override final  DateTime? updatedAt;
+@override final  GroupRole? role;
 
 /// Create a copy of Group
 /// with the given fields replaced by the non-null parameter values.
@@ -223,16 +225,16 @@ _$GroupCopyWith<_Group> get copyWith => __$GroupCopyWithImpl<_Group>(this, _$ide
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Group&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.ownerId, ownerId) || other.ownerId == ownerId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Group&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.ownerId, ownerId) || other.ownerId == ownerId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.role, role) || other.role == role));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,id,name,ownerId,createdAt,updatedAt);
+int get hashCode => Object.hash(runtimeType,id,name,ownerId,createdAt,updatedAt,role);
 
 @override
 String toString() {
-  return 'Group(id: $id, name: $name, ownerId: $ownerId, createdAt: $createdAt, updatedAt: $updatedAt)';
+  return 'Group(id: $id, name: $name, ownerId: $ownerId, createdAt: $createdAt, updatedAt: $updatedAt, role: $role)';
 }
 
 
@@ -243,7 +245,7 @@ abstract mixin class _$GroupCopyWith<$Res> implements $GroupCopyWith<$Res> {
   factory _$GroupCopyWith(_Group value, $Res Function(_Group) _then) = __$GroupCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String name, String ownerId, DateTime createdAt, DateTime? updatedAt
+ String id, String name, String ownerId, DateTime createdAt, DateTime? updatedAt, GroupRole? role
 });
 
 
@@ -260,14 +262,15 @@ class __$GroupCopyWithImpl<$Res>
 
 /// Create a copy of Group
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? ownerId = null,Object? createdAt = null,Object? updatedAt = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? ownerId = null,Object? createdAt = null,Object? updatedAt = freezed,Object? role = freezed,}) {
   return _then(_Group(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,ownerId: null == ownerId ? _self.ownerId : ownerId // ignore: cast_nullable_to_non_nullable
 as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime,updatedAt: freezed == updatedAt ? _self.updatedAt : updatedAt // ignore: cast_nullable_to_non_nullable
-as DateTime?,
+as DateTime?,role: freezed == role ? _self.role : role // ignore: cast_nullable_to_non_nullable
+as GroupRole?,
   ));
 }
 

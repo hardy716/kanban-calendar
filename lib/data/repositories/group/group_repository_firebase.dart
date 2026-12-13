@@ -81,15 +81,24 @@ class GroupRepositoryFirebase implements GroupRepository {
     // 단건 읽기 N번은 스파이크가 측정한 "쿼리 하나 안에서 서로 다른 경로가
     // 쌓이는" 예산과 무관하다 — 그 예산은 **하나의 list 쿼리** 안에서만
     // 적용된다.
+    //
+    // **멤버 문서에서 읽은 role을 버리지 않고 결과에 함께 실어 보낸다**
+    // (`Group.role`의 dartdoc 참고). 이 쿼리는 `where('uid', isEqualTo: uid)`로
+    // 이미 "내 멤버 문서"만 보고 있으므로, 각 문서의 `role`이 곧 그
+    // 그룹에서의 내 역할이다 — role이 바뀌면 그 문서 자체가 다시 쓰여
+    // 이 스트림이 다시 흐르므로, 선택된 그룹을 바꾸지 않아도 역할
+    // 변경이 그 자리에서 전달된다.
     return _allMembers.where('uid', isEqualTo: uid).snapshots().asyncMap((
       snapshot,
     ) async {
-      final groupIds =
-          snapshot.docs
-              .map((doc) => groupMemberFromFirestore(doc).groupId)
-              .where((id) => id.isNotEmpty)
-              .toSet()
-              .toList();
+      final roleByGroupId = <String, GroupRole>{};
+      for (final doc in snapshot.docs) {
+        final member = groupMemberFromFirestore(doc);
+        if (member.groupId.isNotEmpty) {
+          roleByGroupId[member.groupId] = member.role;
+        }
+      }
+      final groupIds = roleByGroupId.keys.toList();
       if (groupIds.isEmpty) return const <Group>[];
 
       final docs = await Future.wait(
@@ -99,6 +108,7 @@ class GroupRepositoryFirebase implements GroupRepository {
           docs
               .where((doc) => doc.exists)
               .map(groupFromFirestore)
+              .map((group) => group.copyWith(role: roleByGroupId[group.id]))
               .toList();
       groups.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return groups;

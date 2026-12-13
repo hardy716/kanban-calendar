@@ -33,7 +33,14 @@ import '../../data/repositories/task_repository_test.dart'
 /// `GroupRepositoryMemory`·`AuthRepository`로 검증한다. 여기서까지 그걸
 /// 다시 움직이면 비동기 타이밍이 두 파일에서 같은 것을 두 번 증명하면서도
 /// 서로 다르게 깨질 수 있다.
-class _FakeGroupViewModel extends ChangeNotifier implements GroupViewModel {
+///
+/// **밑줄 없이 공개한다.** Task 13의 칸반·태스크 다이얼로그 테스트도
+/// 똑같은 대역이 필요하다 — "역할만 바뀌고 그룹은 그대로"인 상황
+/// ([pushState])을 실제 `GroupRepositoryMemory`·스트림 타이밍 없이
+/// 재현해야 하는 요구가 같기 때문이다. `InMemoryBoardRepository` 등을
+/// `show`로 가져오는 이 저장소의 기존 관례를 그대로 따른다 — 가짜를
+/// 두 번 짓지 않고, 그 가짜를 소유한 파일에서 `show`로 가져온다.
+class FakeGroupViewModel extends ChangeNotifier implements GroupViewModel {
   @override
   bool isLoading = false;
 
@@ -154,7 +161,7 @@ void main() {
 
   late InMemoryBoardRepository boards;
   late InMemoryTaskRepository tasks;
-  late _FakeGroupViewModel groupViewModel;
+  late FakeGroupViewModel groupViewModel;
 
   BoardListViewModel buildViewModel({
     BoardRepository? boardRepository,
@@ -184,7 +191,7 @@ void main() {
     tasks = InMemoryTaskRepository();
     // 기본은 My — 대부분의 기존 테스트가 그룹을 전혀 모른 채 짠 것들이라,
     // 여기서 My로 고정해 두면 그 테스트들의 주장이 그대로 유지된다.
-    groupViewModel = _FakeGroupViewModel();
+    groupViewModel = FakeGroupViewModel();
     boards.boardsByOwner[ownerId] = [board(id: 'b1', name: 'Sprint 1')];
   });
 

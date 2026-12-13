@@ -109,6 +109,40 @@ void main() {
     },
   );
 
+  // Task 13 Part 1 — GroupViewModel.myRole이 별도 조회 없이 이 스트림에서
+  // 바로 역할을 찾을 수 있으려면, watchMyGroups가 멤버 문서에서 읽은
+  // role을 Group.role로 실어 보내야 한다(Group.role의 dartdoc 참고).
+  test('watchMyGroups는 각 그룹에 내 role을 함께 실어 보낸다', () async {
+    _value(
+      await repository.create(ownerId: 'u1', name: '내 그룹'),
+    );
+
+    final groups = await repository.watchMyGroups(uid: 'u1').first;
+
+    expect(groups.single.role, GroupRole.admin);
+  });
+
+  test('setRole로 역할이 바뀌면 watchMyGroups가 새 role을 돌려준다', () async {
+    final group = _value(
+      await repository.create(ownerId: 'u1', name: '내 그룹'),
+    );
+    await repository.setRole(
+      groupId: group.id,
+      uid: 'u1',
+      role: GroupRole.viewer,
+    );
+
+    // setRole이 끝난 **뒤에** 구독을 새로 연다 — collectionGroup 스트림이
+    // 변경을 실시간으로 밀어주는지는 FakeFirebaseFirestore의 한계 때문에
+    // 여기서 증명할 수 없다(바로 위 기존 주석 참고). 이 테스트가 고정하는
+    // 것은 그것과 다르다: watchMyGroups의 한 스냅샷이 멤버 문서의 **지금**
+    // role을 그대로 반영한다는 것 — GroupViewModel.myRole이 이 값을 바로
+    // 쓸 수 있다는 전제가 여기서 성립한다.
+    final groups = await repository.watchMyGroups(uid: 'u1').first;
+
+    expect(groups.single.role, GroupRole.viewer);
+  });
+
   // "변경이 생기면 다시 흘린다"는 `watchAll`류와 달리 여기서는 못 고정한다
   // — FakeFirebaseFirestore의 collectionGroup 스트림은 구독을 시작한
   // **시점에 이미 있던** 하위 컬렉션만 추적한다. 구독 뒤에 새로 생긴

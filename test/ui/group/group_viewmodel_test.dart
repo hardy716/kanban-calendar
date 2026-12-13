@@ -5,8 +5,11 @@
 // 계정에 묶인 데이터를 보므로 한 가지가 다르다 — AuthRepository를 직접
 // 듣는다(lib/ui/group/view_models/group_viewmodel.dart의 머리말 참고). 그래서
 // 로그인 전/후·계정 전환 시나리오도 여기서 함께 본다.
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/group/group_repository_memory.dart';
+import 'package:kanban_board/domain/models/group/group.dart';
 import 'package:kanban_board/domain/models/group/group_role.dart';
 import 'package:kanban_board/ui/group/view_models/group_viewmodel.dart';
 import 'package:kanban_board/utils/result.dart';
@@ -14,6 +17,30 @@ import 'package:kanban_board/utils/result.dart';
 import '../../data/repositories/auth_repository_test.dart' show FakeAuthRepository;
 import '../../data/repositories/settings_repository_test.dart'
     show InMemorySettingsRepository;
+
+/// `watchMyGroups` 호출 횟수와 그 스트림의 리스너 존재 여부를 테스트가
+/// 직접 쥐는 대역.
+///
+/// **호출 횟수를 센다** — "그룹을 여러 번 바꿔도 구독이 늘지 않는다"는
+/// Task 13 Part 1의 필수 검증은 notifyListeners 관찰로는 증명할 수 없다.
+/// `watchMyGroups`를 몇 번 불렀는지, 그 자체를 봐야 한다.
+///
+/// **`controller.hasListener`로 dispose를 본다** — `_ControlledTaskRepository`
+/// (`kanban_viewmodel_test.dart`)·`_ControlledBoardRepository`
+/// (`board_list_viewmodel_test.dart`)와 같은 자리다. `ChangeNotifier`가
+/// 아니라 평범한 `Stream`이라 리스너 수를 셀 수는 없지만, `hasListener`가
+/// 같은 질문("구독자가 아직 남아 있는가")에 같은 방식으로 답한다.
+class _ControlledGroupRepository extends GroupRepositoryMemory {
+  int watchMyGroupsCallCount = 0;
+  final StreamController<List<Group>> controller =
+      StreamController<List<Group>>.broadcast();
+
+  @override
+  Stream<List<Group>> watchMyGroups({required String uid}) {
+    watchMyGroupsCallCount++;
+    return controller.stream;
+  }
+}
 
 /// `Result`에는 `asOkOrNull` 같은 접근자가 없다 — switch로 꺼낸다.
 T _ok<T>(Result<T> result) => switch (result) {
@@ -218,5 +245,155 @@ void main() {
     // ChangeNotifier의 notifyListeners가 단정을 깬다. 그 예외가 터지지
     // 않고 정상 완료되는 것 자체가 증거다.
     await expectLater(signIn('c@test.com'), completes);
+  });
+
+  // ─────────────────────────────────────────────────────────────────
+  // Task 13 Part 1 — myRole이 더는 별도 조회가 아니라 스트림에서 직접
+  // 유도된다는 것을 "시나리오로" 고정한다. 단위 테스트(getter 호출)가
+  // 아니라 실제로 그룹을 선택해 둔 채로 스트림이 같은 그룹을 다른
+  // role로 다시 흘리는 상황을 재현한다 — 이것이 강등된 admin이 admin
+  // 버튼을 계속 보는 버그의 정확한 재현 조건이다.
+  // ─────────────────────────────────────────────────────────────────
+
+  test('필수 검증(Part 1)-1 — 그룹을 바꾸지 않아도 강등이 즉시 반영된다', () async {
+    await signIn('a@test.com');
+    final uid = authRepository.userId!;
+    final repo = _ControlledGroupRepository();
+    addTearDown(repo.controller.close);
+
+    final viewModel = GroupViewModel(
+      groupRepository: repo,
+      settingsRepository: settings,
+      authRepository: authRepository,
+    );
+    addTearDown(viewModel.dispose);
+
+    repo.controller.add([
+      Group(
+        id: 'g1',
+        name: '우리 팀',
+        ownerId: uid,
+        createdAt: DateTime(2026, 12, 1),
+        role: GroupRole.admin,
+      ),
+    ]);
+    await pumpEventQueue();
+
+    await viewModel.selectGroup('g1');
+    expect(viewModel.myRole, GroupRole.admin);
+
+    // **그룹을 바꾸지 않은 채로** 같은 멤버 문서가 강등된 상황을
+    // 재현한다 — 같은 groupId, role만 editor로 바뀐 스냅샷.
+    repo.controller.add([
+      Group(
+        id: 'g1',
+        name: '우리 팀',
+        ownerId: uid,
+        createdAt: DateTime(2026, 12, 1),
+        role: GroupRole.editor,
+      ),
+    ]);
+    await pumpEventQueue();
+
+    expect(viewModel.myRole, GroupRole.editor,
+        reason: 'selectGroup을 다시 부르지 않아도 역할이 갱신돼야 한다 — '
+            '그래야 admin 전용 UI가 그 자리에서 사라진다');
+    expect(viewModel.selectedGroupId, 'g1',
+        reason: '역할만 바뀌었을 뿐 그룹 선택 자체는 그대로다');
+  });
+
+  test('필수 검증(Part 1)-2 — 승격도 같은 방식으로 즉시 반영된다', () async {
+    await signIn('a@test.com');
+    final uid = authRepository.userId!;
+    final repo = _ControlledGroupRepository();
+    addTearDown(repo.controller.close);
+
+    final viewModel = GroupViewModel(
+      groupRepository: repo,
+      settingsRepository: settings,
+      authRepository: authRepository,
+    );
+    addTearDown(viewModel.dispose);
+
+    Group group(GroupRole role) => Group(
+          id: 'g1',
+          name: '우리 팀',
+          ownerId: uid,
+          createdAt: DateTime(2026, 12, 1),
+          role: role,
+        );
+
+    repo.controller.add([group(GroupRole.editor)]);
+    await pumpEventQueue();
+    await viewModel.selectGroup('g1');
+    expect(viewModel.myRole, GroupRole.editor);
+
+    repo.controller.add([group(GroupRole.admin)]);
+    await pumpEventQueue();
+
+    expect(viewModel.myRole, GroupRole.admin,
+        reason: '승격도 그룹 전환 없이 그 자리에서 반영돼야 한다');
+  });
+
+  test('필수 검증(Part 1)-3 — 그룹을 여러 번 바꿔도 watchMyGroups 구독은 '
+      '한 번만 연다', () async {
+    await signIn('a@test.com');
+    final uid = authRepository.userId!;
+    final repo = _ControlledGroupRepository();
+    addTearDown(repo.controller.close);
+
+    final viewModel = GroupViewModel(
+      groupRepository: repo,
+      settingsRepository: settings,
+      authRepository: authRepository,
+    );
+    addTearDown(viewModel.dispose);
+
+    repo.controller.add([
+      Group(id: 'g1', name: 'G1', ownerId: uid, createdAt: DateTime(2026, 1, 1), role: GroupRole.admin),
+      Group(id: 'g2', name: 'G2', ownerId: uid, createdAt: DateTime(2026, 1, 2), role: GroupRole.viewer),
+    ]);
+    await pumpEventQueue();
+
+    // 로그인 시점에 이미 한 번 열렸다 — 그룹을 몇 번을 오가도 늘지 않아야
+    // 한다는 것이 이 테스트의 핵심이라, 전환 전의 값을 먼저 확인해 둔다.
+    expect(repo.watchMyGroupsCallCount, 1);
+
+    await viewModel.selectGroup('g1');
+    await viewModel.selectGroup('g2');
+    await viewModel.selectGroup(null);
+    await viewModel.selectGroup('g1');
+    await pumpEventQueue();
+
+    expect(repo.watchMyGroupsCallCount, 1,
+        reason: '그룹 전환은 selectedGroupId만 바꿀 뿐, 그룹마다 새 '
+            'watchMyGroups 구독을 열지 않는다 — 리스너 수가 그룹 수에 '
+            '비례해 느는 누수 유형을 이 값이 바로 잡아낸다');
+  });
+
+  test('필수 검증(Part 1)-4 — dispose는 그룹 스트림 구독을 실제로 끊는다'
+      '(유발 실패로 증명됨)', () async {
+    await signIn('a@test.com');
+    final repo = _ControlledGroupRepository();
+    addTearDown(repo.controller.close);
+
+    final viewModel = GroupViewModel(
+      groupRepository: repo,
+      settingsRepository: settings,
+      authRepository: authRepository,
+    );
+    await pumpEventQueue();
+
+    expect(repo.controller.hasListener, isTrue,
+        reason: '구독이 걸려 있어야 다음 단정이 "원래 없었다"는 공허한 통과가 '
+            '아니다');
+
+    viewModel.dispose();
+
+    // dispose에서 `_groupsSubscription?.cancel()`을 지우고 이 단정을
+    // 돌리면 실제로 레드가 뜨는 것을 확인했다(유발 실패) — 그 뒤 원복했다.
+    expect(repo.controller.hasListener, isFalse,
+        reason: 'dispose가 구독을 끊지 않으면 떠난 화면의 리스너가 계속 '
+            '살아남는다 — 이 Task가 두 번 잡았던 누수와 같은 모양이다');
   });
 }

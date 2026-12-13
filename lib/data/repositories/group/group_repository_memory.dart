@@ -55,7 +55,10 @@ class GroupRepositoryMemory implements GroupRepository {
           // watchMyGroups`) 여기서도 같게 맞춘다 — `_groups[id]!`로 바로
           // 단정하면 그 경우 예외가 터진다.
           .where((id) => _groups.containsKey(id))
-          .map((id) => _groups[id]!)
+          // 내 역할을 함께 싣는다(`Group.role`의 dartdoc 참고) — Firebase
+          // 구현과 같은 계약이다. `_membersByGroup[id]![uid]!`는 위의
+          // `where`가 이미 "uid가 이 그룹의 멤버"임을 확인했으므로 안전하다.
+          .map((id) => _groups[id]!.copyWith(role: _membersByGroup[id]![uid]!.role))
           .toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 

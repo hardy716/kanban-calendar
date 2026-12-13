@@ -32,6 +32,35 @@ void main() {
     expect(groups.map((g) => g.id), [mine.id]);
   });
 
+  // Task 13 Part 1 — Firebase 구현과 같은 계약: watchMyGroups는 멤버
+  // 문서에서 읽은 role을 Group.role로 함께 실어 보낸다(Group.role의
+  // dartdoc 참고). GroupViewModel.myRole이 별도 조회 없이 이 값을 쓴다.
+  test('watchMyGroups는 각 그룹에 내 role을 함께 실어 보낸다', () async {
+    _ok(await repo.create(ownerId: 'u1', name: '내 그룹'));
+
+    final groups = await repo.watchMyGroups(uid: 'u1').first;
+
+    expect(groups.single.role, GroupRole.admin);
+  });
+
+  test('setRole로 역할이 바뀌면 watchMyGroups 스트림이 새 role로 다시 흐른다', () async {
+    final group = _ok(await repo.create(ownerId: 'u1', name: '내 그룹'));
+
+    final roles = <GroupRole?>[];
+    final subscription = repo
+        .watchMyGroups(uid: 'u1')
+        .listen((groups) => roles.add(groups.single.role));
+    addTearDown(subscription.cancel);
+    await Future<void>.delayed(Duration.zero);
+
+    await repo.setRole(groupId: group.id, uid: 'u1', role: GroupRole.editor);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(roles.last, GroupRole.editor,
+        reason: '그룹을 바꾸지 않아도 같은 구독이 새 role을 흘려야 한다 — '
+            'GroupViewModel이 그룹 전환 없이 역할 변화를 따라가는 전제다');
+  });
+
   test('멤버가 아닌 그룹에서 myRole은 null이다', () async {
     final group = _ok(await repo.create(ownerId: 'u1', name: '그룹'));
 
