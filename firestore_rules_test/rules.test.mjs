@@ -772,13 +772,32 @@ describe('groups/{gid}/members/{uid} — 가입(create)', () => {
     );
   });
 
-  test('초대장과 일치하는 역할로는 가입한다', async () => {
+  test('초대장과 일치하는 역할로는 가입한다 — 단, 사용 횟수를 함께 올려야 한다', async () => {
+    // 한때 이 테스트는 맨 setDoc 하나로 통과했다. 그게 구멍이었다 —
+    // 규칙이 `useCount` 증가를 요구하지 않으니 1회용 코드로 무제한 가입이
+    // 됐다. 앱은 트랜잭션으로 둘을 묶으므로 정상 경로는 그대로다.
     await seed(`groups/${GID}`, groupDoc(ALICE));
     await seed('inviteCodes/EDITOR2', inviteCode(GID, 'editor'));
-    await assertSucceeds(
-      setDoc(doc(verified(BOB), `groups/${GID}/members/${BOB}`), {
+
+    const db = verified(BOB);
+    await assertSucceeds(runTransaction(db, async (tx) => {
+      const inviteRef = doc(db, 'inviteCodes/EDITOR2');
+      const snap = await tx.get(inviteRef);
+      tx.set(doc(db, `groups/${GID}/members/${BOB}`), {
         ...membership(BOB, GID, 'editor'),
         code: 'EDITOR2',
+      });
+      tx.update(inviteRef, { useCount: snap.data().useCount + 1 });
+    }));
+  });
+
+  test('사용 횟수를 올리지 않는 맨 가입 쓰기는 거부된다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed('inviteCodes/EDITOR3', inviteCode(GID, 'editor'));
+    await assertFails(
+      setDoc(doc(verified(BOB), `groups/${GID}/members/${BOB}`), {
+        ...membership(BOB, GID, 'editor'),
+        code: 'EDITOR3',
       }),
     );
   });
@@ -2170,4 +2189,127 @@ describe('그룹 삭제·계정 탈퇴의 연쇄 (Task 15)', () => {
       )));
     },
   );
+});
+
+
+// ── 최종 보안 리뷰가 찾은 구멍 두 개 (2026-12-14) ──
+//
+// 둘 다 규칙과 테스트를 같은 작업에서 같은 가정으로 쓴 탓에 170개
+// 테스트가 전부 비껴갔다. 헬퍼(`groupTask`·`groupBoard`)가 언제나 올바른
+// `ownerId`를 넣었고, 개인 문서 테스트는 `groupId`를 넣은 적이 없어서
+// **두 경로의 이음매**가 한 번도 밟히지 않았다.
+describe('최종 리뷰 — 개인 경로로 그룹 문서를 위조하지 못한다', () => {
+  // 보호는 **쓰기**에 있다. 읽기에서 소유 표시를 함께 보려 했더니 모든 그룹
+  // 쿼리가 터졌다 — Firestore는 list 쿼리를 쿼리의 필터로 구성한 가상 문서에
+  // 돌려 검증하고, 그 문서에는 필터가 제약한 필드만 있다. ownerId는 거기
+  // 없다. 그래서 위조를 "못 읽게" 하는 대신 "못 만들게" 한다.
+  test('남의 그룹 id를 단 개인 소유 태스크는 아예 만들 수 없다', async () => {
+    // 공격자는 그 그룹과 아무 관계가 없다 — 멤버 문서도, 초대 코드도 없다.
+    // 개인 create가 isOwner만 보던 시절에는 이 쓰기가 통과했고, 그 문서가
+    // 그룹의 진짜 멤버들에게 보였다.
+    await assertFails(setDoc(doc(verified(BOB), 'tasks/forged'), {
+      ownerId: BOB,
+      groupId: GID,
+      minRole: 'viewer',
+      title: 'forged',
+      description: '',
+      status: 'backlog',
+      boardId: 'gb1',
+      createdAt: new Date(),
+    }));
+  });
+
+  test('보드도 같다', async () => {
+    await assertFails(setDoc(doc(verified(BOB), 'boards/forged'), {
+      ownerId: BOB,
+      groupId: GID,
+      minRole: 'viewer',
+      name: 'forged board',
+      createdAt: new Date(),
+    }));
+  });
+
+  test('히스토리도 같다', async () => {
+    await assertFails(setDoc(doc(verified(BOB), 'taskHistory/forged'), {
+      ownerId: BOB,
+      groupId: GID,
+      minRole: 'viewer',
+      seriesId: 's1',
+      boardId: 'gb1',
+      title: 'forged',
+      occurrenceDate: new Date(),
+      done: false,
+    }));
+  });
+
+  test('이미 가진 개인 태스크에 나중에 그룹 꼬리표를 붙일 수도 없다', async () => {
+    await seed('tasks/mine', task(BOB));
+    await assertFails(updateDoc(doc(verified(BOB), 'tasks/mine'), {
+      groupId: GID,
+      minRole: 'viewer',
+    }));
+  });
+
+  test('평범한 개인 태스크는 그대로 만들어진다 — 과잉 차단이 아니다', async () => {
+    // 1.0.0 문서는 groupId 키가 아예 없고, 1.1의 개인 문서는 명시적 null이다.
+    // 둘 다 통과해야 한다 — `is string`을 보는 이유다.
+    await assertSucceeds(
+      setDoc(doc(verified(BOB), 'tasks/plain'), task(BOB)),
+    );
+    await assertSucceeds(
+      setDoc(doc(verified(BOB), 'tasks/explicit-null'),
+             task(BOB, { groupId: null, minRole: null })),
+    );
+  });
+});
+
+describe('최종 리뷰 — 초대 사용 횟수를 올리지 않는 가입은 거부된다', () => {
+  test('사용 횟수를 함께 올리지 않는 맨 가입 쓰기는 거부된다', async () => {
+    // 이 모양이 1회용 코드로 무제한 가입을 가능하게 했던 구멍이다.
+    // 앱은 트랜잭션으로 둘을 묶지만, REST로 직접 쏘면 증가를 생략할 수 있었다.
+    await seed('inviteCodes/ONESHOT1', {
+      groupId: GID, role: 'editor', createdBy: ALICE,
+      expiresAt: new Date(Date.now() + 7 * 864e5),
+      maxUses: 1, useCount: 0, revoked: false,
+    });
+
+    await assertFails(setDoc(
+      doc(verified(BOB), `groups/${GID}/members/${BOB}`),
+      { ...membership(BOB, GID, 'editor'), code: 'ONESHOT1' },
+    ));
+  });
+
+  test('사용 횟수를 함께 올리는 트랜잭션은 통과한다 — 정상 경로는 막히지 않는다', async () => {
+    await seed('inviteCodes/ONESHOT2', {
+      groupId: GID, role: 'editor', createdBy: ALICE,
+      expiresAt: new Date(Date.now() + 7 * 864e5),
+      maxUses: 1, useCount: 0, revoked: false,
+    });
+
+    const db = verified(BOB);
+    await assertSucceeds(runTransaction(db, async (tx) => {
+      const inviteRef = doc(db, 'inviteCodes/ONESHOT2');
+      const snap = await tx.get(inviteRef);
+      tx.set(doc(db, `groups/${GID}/members/${BOB}`),
+             { ...membership(BOB, GID, 'editor'), code: 'ONESHOT2' });
+      tx.update(inviteRef, { useCount: snap.data().useCount + 1 });
+    }));
+  });
+});
+
+describe('최종 리뷰 — 멤버 문서의 groupId는 불변이다', () => {
+  test('관리자가 역할을 바꾸면서 groupId까지 바꿀 수는 없다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await seed(`groups/${GID}/members/${BOB}`, membership(BOB, GID, 'viewer'));
+
+    await assertFails(updateDoc(
+      doc(verified(ALICE), `groups/${GID}/members/${BOB}`),
+      { role: 'editor', groupId: 'other-group' },
+    ));
+    // groupId를 그대로 둔 역할 변경은 된다.
+    await assertSucceeds(updateDoc(
+      doc(verified(ALICE), `groups/${GID}/members/${BOB}`),
+      { role: 'editor' },
+    ));
+  });
 });
