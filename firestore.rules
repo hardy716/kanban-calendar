@@ -41,18 +41,44 @@ service cloud.firestore {
       return /databases/$(database)/documents/groups/$(gid)/members/$(request.auth.uid);
     }
 
+    function validRole(r) {
+      return r == 'admin' || r == 'editor' || r == 'viewer';
+    }
+
     function roleRank(r) {
       return r == 'admin' ? 3 : (r == 'editor' ? 2 : (r == 'viewer' ? 1 : 0));
     }
 
-    // exists() + get()으로 **2회**다. 회수보다 중요한 것은 경로가 하나뿐이라는
-    // 점이다 — where('groupId', '==', G) 쿼리가 반환하는 모든 문서가 같은 멤버
+    // 조회 호출은 exists()와 get() 둘이지만, **그 둘이 예산에서 몇 번으로
+    // 세어지는지는 아직 모른다** — 공식 문서는 "some document access calls
+    // may be cached"라고만 하고 보장하지 않는다. 최악이 문서당 2회이고,
+    // 합산된다면 쿼리 전체에서 2회다. 그것을 재는 것이 이 스파이크다.
+    //
+    // 회수보다 중요한 것은 경로가 하나뿐이라는 점이다 —
+    // where('groupId', '==', G) 쿼리가 반환하는 모든 문서가 같은 멤버
     // 문서를 가리킨다.
+    //
+    // **실패는 닫히는 쪽으로 한다.** 멤버의 role도, 보드가 요구하는 min도
+    // 아는 값일 때만 통과시킨다 — roleRank가 모르는 값을 0으로 떨어뜨리는데,
+    // 0은 비교의 바닥이기도 해서 `X >= 0`이 늘 참이 된다. minRole에 'Admin'
+    // 같은 오타가 하나 있으면 관리자 전용 보드가 그룹 전원에게 열린다.
+    //
+    // 멤버 문서에 role이 아예 없을 수도 있다. 없는 키를 그냥 읽으면 규칙
+    // 평가가 오류로 끝나므로 기본값을 주는 get(key, default)로 읽는다.
     function hasRole(gid, min) {
-      return exists(membershipPath(gid))
-             && roleRank(get(membershipPath(gid)).data.role) >= roleRank(min);
+      let path = membershipPath(gid);
+      let role = exists(path) ? get(path).data.get('role', '') : '';
+      return validRole(role) && validRole(min) && roleRank(role) >= roleRank(min);
     }
 
+    // minRole의 유효성을 여기서 보지 않는다. 봐도 소용이 없기 때문이다 —
+    // 오류를 깔끔한 거부로 바꿀 뿐이고, 거부도 쿼리 전체를 죽이는 것은
+    // 똑같다. groupId는 있는데 minRole이 없는 기형 문서 하나가 그룹 전체의
+    // 보드 읽기를 막는다.
+    //
+    // 실제 방어선은 둘이다: 정규 쿼리가 늘 minRole로도 거르는 것(없는 필드는
+    // 쿼리 엔진이 먼저 제외한다)과, 기형 문서를 아예 못 만들게 하는 쓰기
+    // 규칙(Plan 03). 유효성 판정은 hasRole이 닫히는 쪽으로 한다.
     function isGroupDoc(d) {
       return 'groupId' in d && d.groupId is string;
     }
