@@ -25,8 +25,34 @@ export FIRESTORE_EMULATOR_HOST=127.0.0.1:8080
 firebase emulators:start --only firestore --project kanban-rules-test \
   > emulator.log 2>&1 &
 EMU=$!
-cleanup() { kill "$EMU" 2>/dev/null || true; wait "$EMU" 2>/dev/null || true; }
-trap cleanup EXIT
+# firebase CLI는 **실제 에뮬레이터(Java)를 자식으로** 띄운다. 부모만 죽이면
+# 자식이 살아남아 8080을 계속 잡는다 — 실제로 이 스크립트는 그렇게 두 번
+# 샜고, 남은 에뮬레이터가 다음 실행을 조용히 오염시켰다(아래 트랩 주석 참고).
+#
+# 포트를 잡고 있는 아무 프로세스나 죽이지는 않는다. 명령줄에 firestore
+# 에뮬레이터임이 드러나는 것만 고른다 — 8080은 흔한 포트라, 사용자가 거기
+# 띄워 둔 다른 서버를 우리가 꺼서는 안 된다.
+cleanup() {
+  pkill -P "$EMU" 2>/dev/null || true
+  kill "$EMU" 2>/dev/null || true
+  wait "$EMU" 2>/dev/null || true
+
+  local port="${FIRESTORE_EMULATOR_HOST##*:}"
+  local pid
+  for pid in $(lsof -ti:"$port" 2>/dev/null || true); do
+    case "$(ps -o command= -p "$pid" 2>/dev/null)" in
+      *firestore*|*firebase*) kill -9 "$pid" 2>/dev/null || true ;;
+    esac
+  done
+}
+# EXIT만으로는 부족하다. bash는 **잡지 않은 시그널**로 죽을 때 EXIT 트랩을
+# 돌리지 않으므로, Ctrl-C(INT)나 타임아웃(TERM), 터미널 종료(HUP)로 끊기면
+# 에뮬레이터가 8080에 그대로 남는다. 그게 왜 위험하냐면 — 다음 실행의
+# `firebase emulators:start`는 포트 바인딩에 실패하는데, 아래 대기 루프는
+# **남아 있던 에뮬레이터의 응답**을 보고 통과한다. 그러면 테스트가 어느
+# 에뮬레이터의 어떤 규칙을 상대하는지 알 수 없게 된다. 실제로 그 상태를
+# 두 번 겪었다.
+trap cleanup EXIT INT TERM HUP
 
 echo "에뮬레이터 기동 대기..."
 for _ in $(seq 1 60); do
