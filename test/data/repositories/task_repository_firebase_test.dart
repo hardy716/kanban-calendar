@@ -53,6 +53,12 @@ void main() {
     TaskStatus status = TaskStatus.backlog,
     DateTime? createdAt,
     String? id,
+    // 그룹 태스크는 셋을 함께 들고 다닌다. 그룹 쿼리가 `groupId`와
+    // `minRole`을 **반드시** 걸어야 하므로(둘 없이는 규칙이 쿼리 자체를
+    // 거부한다) 그 둘이 없는 문서는 그룹 쿼리에 잡히지 않는다 — 실제 문서와
+    // 같은 모양으로 심어야 테스트가 현실을 재현한다.
+    String? groupId,
+    GroupRole? minRole,
   }) async {
     final data = <String, dynamic>{
       'ownerId': ownerId,
@@ -61,6 +67,8 @@ void main() {
       'description': '',
       'status': status.name,
       'createdAt': Timestamp.fromDate(createdAt ?? DateTime(2026, 1, 1)),
+      if (groupId != null) 'groupId': groupId,
+      if (minRole != null) 'minRole': minRole.name,
     };
     if (id != null) {
       await tasks().doc(id).set(data);
@@ -258,7 +266,13 @@ void main() {
   // 문서도** 바뀌지 않는다.
   test('updateMinRoleByBoard는 그 보드의 태스크 전부를 바꾸고, 다른 보드는 건드리지 않는다',
       () async {
-    await seed(ownerId: groupOwnerId('g1'), boardId: 'b1', title: 'untouched');
+    await seed(
+      ownerId: groupOwnerId('g1'),
+      boardId: 'b1',
+      title: 'untouched',
+      groupId: 'g1',
+      minRole: GroupRole.viewer,
+    );
     final result = await repository.updateMinRoleByBoard(
       groupId: 'g1',
       boardId: 'b1',
@@ -272,10 +286,14 @@ void main() {
 
   test('updateMinRoleByBoard는 개인 태스크를 건드리지 않는다 — 1.0.0 보드와 같은 boardId라도',
       () async {
-    // 같은 boardId('b1')를 쓰는 개인 태스크를 심는다 — 쿼리가 `ownerId`도
-    // 함께 보는지가 이 테스트의 핵심이다. `groupOwnerId('g1')`은
-    // 어떤 uid와도 같을 수 없으므로('"group:"' 접두사, 콜론은 uid에
-    // 나타나지 않는다) 개인 태스크는 구조적으로 걸러져야 한다.
+    // 같은 boardId('b1')를 쓰는 개인 태스크를 심는다 — 쿼리가 boardId만
+    // 보지 않는다는 것이 이 테스트의 핵심이다.
+    //
+    // 거르는 축은 `groupId`다. 개인 문서에는 그 키가 아예 없으므로
+    // `where('groupId', isEqualTo: ...)`에 걸릴 수가 없다. 한때 이 쿼리는
+    // `ownerId` 동등으로 걸렀는데, 그 모양은 `minRole` 필터가 없어 규칙이
+    // **쿼리 자체를 거부한다**(문서 한 개여도). 에뮬레이터로 확인했고
+    // 규칙 테스트가 옛 모양의 거부와 새 모양의 통과를 둘 다 고정한다.
     await seed(ownerId: 'personal-o1', boardId: 'b1', title: 'personal task');
 
     final result = await repository.updateMinRoleByBoard(
@@ -293,10 +311,28 @@ void main() {
 
   test('updateMinRoleByBoard는 500개 한도를 넘는 보드도 전부 바꾼다', () async {
     for (var i = 0; i < 501; i++) {
-      await seed(ownerId: groupOwnerId('g1'), boardId: 'b1', id: 'seeded-$i');
+      await seed(
+        ownerId: groupOwnerId('g1'),
+        boardId: 'b1',
+        id: 'seeded-$i',
+        groupId: 'g1',
+        minRole: GroupRole.viewer,
+      );
     }
-    await seed(ownerId: groupOwnerId('g1'), boardId: 'b2', title: 'other board');
-    await seed(ownerId: groupOwnerId('g2'), boardId: 'b1', title: 'other owner');
+    await seed(
+      ownerId: groupOwnerId('g1'),
+      boardId: 'b2',
+      title: 'other board',
+      groupId: 'g1',
+      minRole: GroupRole.viewer,
+    );
+    await seed(
+      ownerId: groupOwnerId('g2'),
+      boardId: 'b1',
+      title: 'other owner',
+      groupId: 'g2',
+      minRole: GroupRole.viewer,
+    );
 
     expect(
       await repository.updateMinRoleByBoard(
@@ -311,11 +347,15 @@ void main() {
     final changed = all.docs.where((doc) => doc.data()['minRole'] == 'admin');
     expect(changed.length, 501, reason: '501개 전부 바뀌어야 한다 — 500개 경계를 넘겼다');
 
-    // 다른 보드·다른 소유자 문서에는 minRole이 쓰이지 않았다.
+    // 다른 보드·다른 그룹의 문서는 심을 때의 viewer 그대로다. null이 아니라
+    // viewer를 기대하는 이유는, 실제 그룹 문서가 언제나 minRole을 들고
+    // 다니기 때문이다 — 쿼리가 `minRole` 필터를 반드시 걸어야 하므로
+    // 그 필드 없는 그룹 문서는 애초에 조회되지 않는다.
     for (final doc in all.docs) {
       final title = doc.data()['title'] as String;
       if (title == 'other board' || title == 'other owner') {
-        expect(doc.data()['minRole'], isNull);
+        expect(doc.data()['minRole'], 'viewer',
+            reason: '$title은 건드리면 안 된다');
       }
     }
   });

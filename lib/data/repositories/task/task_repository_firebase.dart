@@ -430,11 +430,22 @@ class TaskRepositoryFirebase implements TaskRepository {
       withRetry(() async {
         try {
           // orderBy를 걸지 않는다 — `deleteByBoard`와 같은 이유(쓰는 순서는
-          // 의미가 없고, 걸면 복합 인덱스를 요구한다). `groupOwnerId`가
-          // "group:" 접두사를 조립하는 유일한 자리다 — 여기서 문자열을
-          // 다시 짜 맞추지 않는다.
+          // 의미가 없고, 걸면 복합 인덱스를 요구한다).
+          //
+          // **`ownerId` 동등만으로는 쿼리 자체가 거부된다.** 그룹 읽기 규칙은
+          // `minRole`을 보는데, Firestore는 list 쿼리를 필터만 보고
+          // "거부될 수 있는 문서가 섞일 여지가 없는가"로 검증하므로
+          // `minRole` 필터가 없으면 그 필드가 없는 기형 문서의 가능성을
+          // 배제하지 못한다. 문서 수와 무관하게, 한 개여도 거부된다.
+          // 에뮬레이터로 확인했고 규칙 테스트가 그 사실을 고정한다.
+          //
+          // 부르는 쪽은 언제나 admin이다 — 규칙도 UI도 `minRole` 변경을
+          // admin에게만 연다. 그래서 허용 목록이 셋 전부이고, 그 목록은
+          // `allowedMinRoleNames` 한 곳에서만 만든다(손으로 쓴 두 번째
+          // 사본이 viewer에게 관리자 전용 보드를 보여주는 경로가 된다).
           final snapshot = await _tasksRef
-              .where('ownerId', isEqualTo: groupOwnerId(groupId))
+              .where('groupId', isEqualTo: groupId)
+              .where('minRole', whereIn: GroupRole.admin.allowedMinRoleNames)
               .where('boardId', isEqualTo: boardId)
               .get();
 

@@ -2131,4 +2131,43 @@ describe('그룹 삭제·계정 탈퇴의 연쇄 (Task 15)', () => {
       )));
     },
   );
+
+  test(
+    '고친 모양(groupId + minRole whereIn + boardId)은 admin에게 통과한다',
+    async () => {
+      // 위 테스트가 고정한 거부를 어떻게 푸는지가 이 테스트다.
+      // updateMinRoleByBoard는 언제나 admin이 부르므로 허용 목록이 셋 전부다.
+      await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+      await seed('tasks/gt1', groupTask(GID, { minRole: 'viewer', boardId: 'gb1' }));
+      await seed('tasks/gt2', groupTask(GID, { minRole: 'admin', boardId: 'gb1' }));
+
+      const db = verified(ALICE);
+      const snap = await assertSucceeds(getDocs(query(
+        collection(db, 'tasks'),
+        where('groupId', '==', GID),
+        where('minRole', 'in', ['viewer', 'editor', 'admin']),
+        where('boardId', '==', 'gb1'),
+      )));
+      assert.equal(snap.size, 2, '공개범위와 무관하게 그 보드의 태스크를 전부 찾아야 한다');
+    },
+  );
+
+  test(
+    'editor는 같은 모양을 써도 admin 전용 문서까지 긁지 못한다',
+    async () => {
+      // 허용 목록을 셋 전부로 넓히는 것은 admin에게만 통하는 일이다.
+      // editor가 같은 쿼리를 흉내 내면 거부된다 — 그래서 공개범위 변경이
+      // admin 전용이라는 사실이 쿼리 수준에서도 서 있다.
+      await seed(`groups/${GID}/members/${BOB}`, membership(BOB, GID, 'editor'));
+      await seed('tasks/gt1', groupTask(GID, { minRole: 'admin', boardId: 'gb1' }));
+
+      const db = verified(BOB);
+      await assertFails(getDocs(query(
+        collection(db, 'tasks'),
+        where('groupId', '==', GID),
+        where('minRole', 'in', ['viewer', 'editor', 'admin']),
+        where('boardId', '==', 'gb1'),
+      )));
+    },
+  );
 });

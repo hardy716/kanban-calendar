@@ -166,16 +166,53 @@ void main() {
   // `task_repository_firebase_test.dart`의 같은 이름 테스트와 같은 이유로
   // 501개를 심는다 — 한 배치에 전부 담는 구현이면 FakeFirebaseFirestore가
   // 커밋을 통째로 거부해 아무 문서도 바뀌지 않는다.
+  /// 그룹 히스토리 문서를 **원시로** 심는다.
+  ///
+  /// `repo.record()`로는 만들 수 없다 — `TaskHistory.toFirestore()`에
+  /// `groupId`·`minRole`이 없기 때문이다. 그리고 1.1.0에서는 그 둘을 쓰는
+  /// 쓰기 경로가 아예 없다: 전진 패스가 `loadAll(ownerId:)`로 개인 태스크만
+  /// 보므로 그룹 보드의 반복 태스크는 전진하지 않고, 따라서 그룹 히스토리가
+  /// 생기지 않는다. 반복 작업과 그룹은 1.1.0에서 맞물리지 않는다 —
+  /// 알려진 한계다.
+  ///
+  /// 그래도 `updateMinRoleByBoard`를 올바르게 두는 이유는, 그룹 반복이
+  /// 들어오는 순간 공개범위 변경이 히스토리를 빠뜨리면 그게 곧 권한
+  /// 누수이기 때문이다. 지금은 앞을 내다본 코드고, 이 헬퍼가 그 앞날의
+  /// 문서 모양을 흉내 낸다.
+  Future<void> seedGroupHistoryRaw({
+    required String groupId,
+    required String boardId,
+    required GroupRole minRole,
+    required String seriesId,
+    required DateTime occurrenceDate,
+  }) async {
+    await firestore.collection('taskHistory').add({
+      'ownerId': groupOwnerId(groupId),
+      'groupId': groupId,
+      'minRole': minRole.name,
+      'seriesId': seriesId,
+      'boardId': boardId,
+      'title': 'group history',
+      'occurrenceDate': Timestamp.fromDate(occurrenceDate),
+      'done': false,
+    });
+  }
+
   test('updateMinRoleByBoard는 그 보드의 기록 전부를 바꾸고, 다른 보드는 건드리지 않는다',
       () async {
-    await repo.record(
-      ownerId: groupOwnerId('g1'),
-      history: entry(date: DateTime(2026, 12, 7)).copyWith(boardId: 'b1'),
+    await seedGroupHistoryRaw(
+      groupId: 'g1',
+      boardId: 'b1',
+      minRole: GroupRole.viewer,
+      seriesId: 's1',
+      occurrenceDate: DateTime(2026, 12, 7),
     );
-    await repo.record(
-      ownerId: groupOwnerId('g1'),
-      history: entry(date: DateTime(2026, 12, 8))
-          .copyWith(seriesId: 's2', boardId: 'b2'),
+    await seedGroupHistoryRaw(
+      groupId: 'g1',
+      boardId: 'b2',
+      minRole: GroupRole.viewer,
+      seriesId: 's2',
+      occurrenceDate: DateTime(2026, 12, 8),
     );
 
     final result = await repo.updateMinRoleByBoard(
@@ -189,7 +226,7 @@ void main() {
     final b1 = snap.docs.singleWhere((d) => d.data()['boardId'] == 'b1');
     final b2 = snap.docs.singleWhere((d) => d.data()['boardId'] == 'b2');
     expect(b1.data()['minRole'], 'admin');
-    expect(b2.data()['minRole'], isNull, reason: '다른 보드는 건드리면 안 된다');
+    expect(b2.data()['minRole'], 'viewer', reason: '다른 보드는 건드리면 안 된다');
   });
 
   test('updateMinRoleByBoard는 개인 히스토리를 건드리지 않는다 — 같은 boardId라도',
@@ -214,10 +251,12 @@ void main() {
 
   test('updateMinRoleByBoard는 500개 한도를 넘는 보드도 전부 바꾼다', () async {
     for (var i = 0; i < 501; i++) {
-      await repo.record(
-        ownerId: groupOwnerId('g1'),
-        history: entry(date: DateTime(2026, 12, 7))
-            .copyWith(seriesId: 'series-$i', boardId: 'b1'),
+      await seedGroupHistoryRaw(
+        groupId: 'g1',
+        boardId: 'b1',
+        minRole: GroupRole.viewer,
+        seriesId: 'series-$i',
+        occurrenceDate: DateTime(2026, 12, 7),
       );
     }
 

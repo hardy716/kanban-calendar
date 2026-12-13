@@ -6,7 +6,6 @@ import '../../../domain/models/history/task_history.dart';
 import '../../../utils/dates.dart';
 import '../../../utils/result.dart';
 import '../../services/firestore_service.dart';
-import '../../services/model/board_api_model.dart';
 import '../../services/model/history_api_model.dart';
 import '../shared/firebase_app_error.dart';
 import '../shared/retry.dart';
@@ -206,9 +205,16 @@ class TaskHistoryRepositoryFirebase implements TaskHistoryRepository {
   }) =>
       withRetry(() async {
         try {
-          // `groupOwnerId`가 "group:" 접두사를 조립하는 유일한 자리다.
+          // **`ownerId` 동등만으로는 쿼리 자체가 거부된다** — 그룹 읽기 규칙이
+          // `minRole`을 보는데 Firestore가 list 쿼리를 필터만 보고 검증하기
+          // 때문이다(문서 한 개여도 거부된다). 같은 이유로 `deleteByGroup`도
+          // `minRole` whereIn을 건다.
+          //
+          // 부르는 쪽은 언제나 admin이라 허용 목록은 셋 전부다. 그 목록은
+          // `allowedMinRoleNames` 한 곳에서만 만든다.
           final snapshot = await _ref
-              .where('ownerId', isEqualTo: groupOwnerId(groupId))
+              .where('groupId', isEqualTo: groupId)
+              .where('minRole', whereIn: GroupRole.admin.allowedMinRoleNames)
               .where('boardId', isEqualTo: boardId)
               .get();
 
