@@ -106,11 +106,48 @@ service cloud.firestore {
                  && d.recurrence.weekdays.size() <= 7);
     }
 
+    // 그룹 소유 문서(boards·tasks·taskHistory) 공통. ownerId와 groupId의
+    // 정합성을 **생성 시에만** 검사한다 — 그 뒤로는 ownerUnchanged()가
+    // ownerId를 고정하므로 둘이 어긋날 수 없다. 세 컬렉션이 전부 같은
+    // 모양이라 하나로 공유한다(각자 만들면 한 곳만 틀려도 격리가 깨진다 —
+    // `lib/data/services/model/board_api_model.dart`의 `groupOwnerId`가
+    // Dart 쪽의 같은 원칙이다).
+    function groupOwnerTagValid(d) {
+      return d.ownerId == 'group:' + d.groupId;
+    }
+
     match /tasks/{taskId} {
       allow read, delete: if verified() && isOwner(resource.data.ownerId);
 
+      // 추가 — 그룹 태스크 읽기. 기존 개인 경로는 한 글자도 바꾸지 않는다.
+      // minRole 필터는 여기서 거는 게 아니라 **정규 쿼리**가 걸어야 한다 —
+      // 스파이크가 확인한 접근 조건(필터 없는 쿼리는 문서 수와 무관하게
+      // 거부된다). 여기서는 문서 자체의 minRole과 멤버의 role을 직접
+      // 비교하므로 그 쿼리 제약과 무관하게 안전하다.
+      allow read: if verified()
+                  && isGroupDoc(resource.data)
+                  && hasRole(resource.data.groupId, resource.data.minRole);
+
       allow create: if verified()
                     && isOwner(request.resource.data.ownerId)
+                    && boundedText(request.resource.data.title, 200)
+                    && boundedRecurrence(request.resource.data);
+
+      // 그룹 태스크 생성. editor 이상이면서 **태스크 자신의 minRole도
+      // 충족**해야 한다 — minRole이 'admin'인 태스크는 admin만 만들 수
+      // 있다. minRole이 보드의 값과 같은지는 여기서만 get() 한 번으로
+      // 검사한다: 단건 쓰기의 get()은 쿼리 예산과 무관하다(생성마다 한
+      // 번뿐이고 경로가 문서 수에 따라 늘지 않는다). **읽기 규칙에는 이
+      // 검사를 넣지 않는다** — 쿼리에서 문서마다 다른 보드를 get()하면
+      // 경로가 문서 수만큼 늘어 스파이크가 측정한 예산(경로 10개)을
+      // 넘긴다.
+      allow create: if verified()
+                    && isGroupDoc(request.resource.data)
+                    && groupOwnerTagValid(request.resource.data)
+                    && validRole(request.resource.data.minRole)
+                    && hasRole(request.resource.data.groupId, 'editor')
+                    && hasRole(request.resource.data.groupId, request.resource.data.minRole)
+                    && get(/databases/$(database)/documents/boards/$(request.resource.data.boardId)).data.minRole == request.resource.data.minRole
                     && boundedText(request.resource.data.title, 200)
                     && boundedRecurrence(request.resource.data);
 
@@ -121,6 +158,29 @@ service cloud.firestore {
                     && ownerUnchanged()
                     && boundedText(request.resource.data.title, 200)
                     && boundedRecurrence(request.resource.data);
+
+      // 그룹 태스크 수정. **쓰기 전** 문서의 minRole로 접근을 가른다 —
+      // admin 전용 태스크는 admin만 건드릴 수 있고, 그 사람이 쓰는 새
+      // minRole은 애초에 자기 권한(hasRole 통과) 안에서만 의미가 있으므로
+      // 더 제한하지 않는다. groupId는 바뀌지 않는다(boards의
+      // ownerUnchanged()·groupId 불변과 같은 이유). minRole 자체는 바뀔 수
+      // 있다 — 보드 공개범위 변경이 태스크를 일괄 수정하는 경로다(Task 12).
+      allow update: if verified()
+                    && isGroupDoc(resource.data)
+                    && hasRole(resource.data.groupId, 'editor')
+                    && hasRole(resource.data.groupId, resource.data.minRole)
+                    && ownerUnchanged()
+                    && request.resource.data.groupId == resource.data.groupId
+                    && validRole(request.resource.data.minRole)
+                    && boundedText(request.resource.data.title, 200)
+                    && boundedRecurrence(request.resource.data);
+
+      // 그룹 태스크 삭제. 읽기·수정과 같은 문턱 — editor 이상이면서
+      // 태스크의 minRole도 충족해야 한다.
+      allow delete: if verified()
+                    && isGroupDoc(resource.data)
+                    && hasRole(resource.data.groupId, 'editor')
+                    && hasRole(resource.data.groupId, resource.data.minRole);
     }
 
     match /boards/{boardId} {
@@ -135,10 +195,32 @@ service cloud.firestore {
                     && isOwner(request.resource.data.ownerId)
                     && boundedText(request.resource.data.name, 100);
 
+      // 그룹 보드 생성. 보드의 생성·삭제·공개범위 변경은 관리자만.
+      allow create: if verified()
+                    && isGroupDoc(request.resource.data)
+                    && groupOwnerTagValid(request.resource.data)
+                    && hasRole(request.resource.data.groupId, 'admin')
+                    && validRole(request.resource.data.minRole)
+                    && boundedText(request.resource.data.name, 100);
+
       allow update: if verified()
                     && isOwner(resource.data.ownerId)
                     && ownerUnchanged()
                     && boundedText(request.resource.data.name, 100);
+
+      // 그룹 보드 수정. 관리자만 — 공개범위(minRole) 변경도 이 경로로 온다.
+      allow update: if verified()
+                    && isGroupDoc(resource.data)
+                    && hasRole(resource.data.groupId, 'admin')
+                    && ownerUnchanged()
+                    && request.resource.data.groupId == resource.data.groupId
+                    && validRole(request.resource.data.minRole)
+                    && boundedText(request.resource.data.name, 100);
+
+      // 그룹 보드 삭제. 관리자만.
+      allow delete: if verified()
+                    && isGroupDoc(resource.data)
+                    && hasRole(resource.data.groupId, 'admin');
     }
 
     // 지나간 반복 회차의 기록(1.1.0).
@@ -153,14 +235,50 @@ service cloud.firestore {
     match /taskHistory/{historyId} {
       allow read, delete: if verified() && isOwner(resource.data.ownerId);
 
+      // 추가 — 그룹 히스토리 읽기. tasks의 읽기 규칙과 같은 모양·같은 이유.
+      allow read: if verified()
+                  && isGroupDoc(resource.data)
+                  && hasRole(resource.data.groupId, resource.data.minRole);
+
       allow create: if verified()
                     && isOwner(request.resource.data.ownerId)
+                    && boundedText(request.resource.data.title, 200);
+
+      // 그룹 히스토리 생성. tasks의 생성 규칙과 같은 모양 — 전진 패스가
+      // 이 occurrence를 처음 쓰는 경우(문서가 아직 없으니 create로 온다)다.
+      // minRole이 보드 값과 같은지는 생성 시 단 한 번의 get()으로 검사한다
+      // (tasks와 같은 이유 — 쿼리 예산과 무관한 단건 쓰기).
+      allow create: if verified()
+                    && isGroupDoc(request.resource.data)
+                    && groupOwnerTagValid(request.resource.data)
+                    && validRole(request.resource.data.minRole)
+                    && hasRole(request.resource.data.groupId, 'editor')
+                    && hasRole(request.resource.data.groupId, request.resource.data.minRole)
+                    && get(/databases/$(database)/documents/boards/$(request.resource.data.boardId)).data.minRole == request.resource.data.minRole
                     && boundedText(request.resource.data.title, 200);
 
       allow update: if verified()
                     && isOwner(resource.data.ownerId)
                     && ownerUnchanged()
                     && boundedText(request.resource.data.title, 200);
+
+      // 그룹 히스토리 재기록. 같은 occurrence를 다시 쓰는 것이 정상
+      // 경로라(문서 id가 결정적이다) 두 번째부터는 update로 온다. tasks의
+      // 수정 규칙과 같은 문턱 — 쓰기 전 minRole로 접근을 가른다.
+      allow update: if verified()
+                    && isGroupDoc(resource.data)
+                    && hasRole(resource.data.groupId, 'editor')
+                    && hasRole(resource.data.groupId, resource.data.minRole)
+                    && ownerUnchanged()
+                    && request.resource.data.groupId == resource.data.groupId
+                    && validRole(request.resource.data.minRole)
+                    && boundedText(request.resource.data.title, 200);
+
+      // 그룹 히스토리 삭제. tasks와 같은 문턱.
+      allow delete: if verified()
+                    && isGroupDoc(resource.data)
+                    && hasRole(resource.data.groupId, 'editor')
+                    && hasRole(resource.data.groupId, resource.data.minRole);
     }
 
     // 부트스트랩 문서에 담기는 것은 email과 createdAt **둘뿐이다.**

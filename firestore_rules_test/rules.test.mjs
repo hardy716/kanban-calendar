@@ -1300,3 +1300,306 @@ describe('가입 트랜잭션 — join()', () => {
     assert.equal(memberCount, 1, '멤버 문서도 정확히 하나만 생겨야 한다');
   });
 });
+
+// Plan 03 Task 6 — 그룹 보드·태스크·히스토리 규칙.
+//
+// groupBoard·membership은 파일 위쪽(스파이크 섹션)에서 이미 쓰고 있는
+// 헬퍼라 그대로 재사용한다. 태스크·히스토리용 헬퍼만 여기서 더한다.
+
+/** 그룹 태스크. groupBoard와 같은 모양 — ownerId가 "group:<gid>"고
+ *  groupId·minRole을 가진다. boardId는 groupBoard의 기본 id(gb1)를 가리킨다
+ *  — 생성 규칙이 get(boards/{boardId})로 minRole을 대조하기 때문이다. */
+const groupTask = (gid, over = {}) => ({
+  ownerId: `group:${gid}`,
+  groupId: gid,
+  minRole: 'viewer',
+  title: 'a group task',
+  description: '',
+  status: 'backlog',
+  boardId: 'gb1',
+  createdAt: new Date(),
+  ...over,
+});
+
+/** 그룹 히스토리. tasks와 같은 이유로 같은 모양이다. */
+const groupHistory = (gid, over = {}) => ({
+  ownerId: `group:${gid}`,
+  groupId: gid,
+  minRole: 'viewer',
+  seriesId: 's1',
+  boardId: 'gb1',
+  title: 'a group history',
+  occurrenceDate: new Date(),
+  done: false,
+  ...over,
+});
+
+describe('boards — 그룹 생성/수정/삭제', () => {
+  test('관리자는 그룹 보드를 만든다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await assertSucceeds(
+      setDoc(doc(verified(ALICE), 'boards/gb1'), groupBoard(GID, { minRole: 'editor' })),
+    );
+  });
+
+  // 필수 검증 3 — editor가 보드를 만들지 못한다(admin만).
+  test('editor는 그룹 보드를 만들지 못한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'boards/gb1'), groupBoard(GID, { minRole: 'editor' })),
+    );
+  });
+
+  // 필수 검증 4 — ownerId와 groupId가 어긋난 보드 생성이 거부된다.
+  test('ownerId가 groupId와 어긋나면(다른 그룹 접두사) 거부된다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'boards/gb1'),
+        groupBoard(GID, { ownerId: 'group:other-group' })),
+    );
+  });
+
+  // 필수 검증 5 — minRole이 유효하지 않은 보드 생성이 거부된다.
+  test('minRole이 유효하지 않으면(오타) 보드 생성이 거부된다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'boards/gb1'), groupBoard(GID, { minRole: 'Admin' })),
+    );
+  });
+
+  test('관리자가 아니면 그룹 보드를 수정하지 못한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('boards/gb1', groupBoard(GID));
+    await assertFails(
+      updateDoc(doc(verified(ALICE), 'boards/gb1'), { name: 'renamed' }),
+    );
+  });
+
+  test('관리자는 그룹 보드의 minRole(공개범위)을 바꾼다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await seed('boards/gb1', groupBoard(GID, { minRole: 'viewer' }));
+    await assertSucceeds(
+      updateDoc(doc(verified(ALICE), 'boards/gb1'), { minRole: 'admin' }),
+    );
+  });
+
+  // 필수 검증 6 — 그룹 보드의 groupId를 다른 그룹으로 바꾸는 update가
+  // 거부된다.
+  test('그룹 보드의 groupId를 다른 그룹으로 바꾸는 update는 거부된다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await seed(`groups/other-group/members/${ALICE}`, membership(ALICE, 'other-group', 'admin'));
+    await seed('boards/gb1', groupBoard(GID));
+    await assertFails(
+      updateDoc(doc(verified(ALICE), 'boards/gb1'), { groupId: 'other-group' }),
+    );
+  });
+
+  test('관리자는 그룹 보드를 삭제한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await seed('boards/gb1', groupBoard(GID));
+    await assertSucceeds(deleteDoc(doc(verified(ALICE), 'boards/gb1')));
+  });
+
+  test('관리자가 아니면 그룹 보드를 삭제하지 못한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('boards/gb1', groupBoard(GID));
+    await assertFails(deleteDoc(doc(verified(ALICE), 'boards/gb1')));
+  });
+});
+
+describe('tasks — 그룹 생성/읽기/수정/삭제', () => {
+  // 필수 검증 1 — viewer가 태스크를 만들지 못한다.
+  test('viewer는 그룹 태스크를 만들지 못한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'viewer'));
+    await seed('boards/gb1', groupBoard(GID, { minRole: 'viewer' }));
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'tasks/t1'), groupTask(GID, { minRole: 'viewer' })),
+    );
+  });
+
+  test('editor는 그룹 태스크를 만든다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('boards/gb1', groupBoard(GID, { minRole: 'viewer' }));
+    await assertSucceeds(
+      setDoc(doc(verified(ALICE), 'tasks/t1'), groupTask(GID, { minRole: 'viewer' })),
+    );
+  });
+
+  // 필수 검증 7 — 태스크 생성 시 minRole이 보드와 다르면 거부되는가.
+  test('태스크의 minRole이 보드의 minRole과 다르면 생성이 거부된다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('boards/gb1', groupBoard(GID, { minRole: 'viewer' }));
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'tasks/t1'), groupTask(GID, { minRole: 'editor' })),
+    );
+  });
+
+  // 필수 검증 2 — editor가 minRole:'admin' 보드의 태스크를 읽지 못한다.
+  test('editor는 minRole:admin인 태스크를 읽지 못한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('tasks/t1', groupTask(GID, { minRole: 'admin' }));
+    await assertFails(getDoc(doc(verified(ALICE), 'tasks/t1')));
+  });
+
+  test('admin은 minRole:admin인 태스크를 읽는다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await seed('tasks/t1', groupTask(GID, { minRole: 'admin' }));
+    await assertSucceeds(getDoc(doc(verified(ALICE), 'tasks/t1')));
+  });
+
+  test('비멤버는 그룹 태스크를 읽지 못한다', async () => {
+    await seed('tasks/t1', groupTask(GID, { minRole: 'viewer' }));
+    await assertFails(getDoc(doc(verified(BOB), 'tasks/t1')));
+  });
+
+  test('editor는 자기 권한 안의 그룹 태스크를 수정한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('tasks/t1', groupTask(GID, { minRole: 'viewer' }));
+    await assertSucceeds(
+      updateDoc(doc(verified(ALICE), 'tasks/t1'), { title: 'renamed' }),
+    );
+  });
+
+  test('editor는 minRole:admin인 태스크를 수정하지 못한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('tasks/t1', groupTask(GID, { minRole: 'admin' }));
+    await assertFails(
+      updateDoc(doc(verified(ALICE), 'tasks/t1'), { title: 'renamed' }),
+    );
+  });
+
+  test('viewer는 그룹 태스크를 수정하지 못한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'viewer'));
+    await seed('tasks/t1', groupTask(GID, { minRole: 'viewer' }));
+    await assertFails(
+      updateDoc(doc(verified(ALICE), 'tasks/t1'), { title: 'renamed' }),
+    );
+  });
+
+  test('그룹 태스크의 groupId를 다른 그룹으로 바꾸는 update는 거부된다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed(`groups/other-group/members/${ALICE}`, membership(ALICE, 'other-group', 'editor'));
+    await seed('tasks/t1', groupTask(GID, { minRole: 'viewer' }));
+    await assertFails(
+      updateDoc(doc(verified(ALICE), 'tasks/t1'), { groupId: 'other-group' }),
+    );
+  });
+
+  // 보드 공개범위 변경(Task 12)이 태스크에 쓰는 경로 — minRole 자체는
+  // update에서 바뀔 수 있어야 한다.
+  test('editor는(자기 권한 안에서) 태스크의 minRole을 바꿀 수 있다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('tasks/t1', groupTask(GID, { minRole: 'viewer' }));
+    await assertSucceeds(
+      updateDoc(doc(verified(ALICE), 'tasks/t1'), { minRole: 'editor' }),
+    );
+  });
+
+  test('editor는 자기 권한 안의 그룹 태스크를 지운다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('tasks/t1', groupTask(GID, { minRole: 'viewer' }));
+    await assertSucceeds(deleteDoc(doc(verified(ALICE), 'tasks/t1')));
+  });
+
+  test('viewer는 그룹 태스크를 지우지 못한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'viewer'));
+    await seed('tasks/t1', groupTask(GID, { minRole: 'viewer' }));
+    await assertFails(deleteDoc(doc(verified(ALICE), 'tasks/t1')));
+  });
+});
+
+describe('taskHistory — 그룹 생성(재기록 포함)/읽기/삭제', () => {
+  test('editor는 그룹 히스토리를 만든다(최초 전진 패스)', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('boards/gb1', groupBoard(GID, { minRole: 'viewer' }));
+    await assertSucceeds(
+      setDoc(doc(verified(ALICE), 'taskHistory/s1_20261201'),
+        groupHistory(GID, { minRole: 'viewer' })),
+    );
+  });
+
+  test('히스토리의 minRole이 보드와 다르면 생성이 거부된다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('boards/gb1', groupBoard(GID, { minRole: 'viewer' }));
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'taskHistory/s1_20261201'),
+        groupHistory(GID, { minRole: 'admin' })),
+    );
+  });
+
+  test('viewer는 그룹 히스토리를 만들지 못한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'viewer'));
+    await seed('boards/gb1', groupBoard(GID, { minRole: 'viewer' }));
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'taskHistory/s1_20261201'),
+        groupHistory(GID, { minRole: 'viewer' })),
+    );
+  });
+
+  test('editor는 같은 occurrence를 다시 쓴다(전진 패스의 재기록 경로)', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('taskHistory/s1_20261201', groupHistory(GID, { minRole: 'viewer', done: false }));
+    await assertSucceeds(
+      setDoc(doc(verified(ALICE), 'taskHistory/s1_20261201'),
+        groupHistory(GID, { minRole: 'viewer', done: true })),
+    );
+  });
+
+  test('editor는 minRole:admin인 히스토리를 읽지 못한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('taskHistory/s1_20261201', groupHistory(GID, { minRole: 'admin' }));
+    await assertFails(getDoc(doc(verified(ALICE), 'taskHistory/s1_20261201')));
+  });
+
+  test('viewer는 그룹 히스토리를 지우지 못한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'viewer'));
+    await seed('taskHistory/s1_20261201', groupHistory(GID, { minRole: 'viewer' }));
+    await assertFails(deleteDoc(doc(verified(ALICE), 'taskHistory/s1_20261201')));
+  });
+
+  test('editor는 자기 권한 안의 그룹 히스토리를 지운다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('taskHistory/s1_20261201', groupHistory(GID, { minRole: 'viewer' }));
+    await assertSucceeds(deleteDoc(doc(verified(ALICE), 'taskHistory/s1_20261201')));
+  });
+});
+
+// 필수 검증 8은 이 describe가 아니라 커맨드로 확인한다 —
+// `git diff 027e2a8 HEAD -- firestore_rules_test/rules.test.mjs | grep '^-' | grep -v '^---'`
+// 가 비어야 한다(이 파일의 기존 59개 테스트를 한 줄도 고치지 않았다는 뜻).
+
+describe('규칙 조회 제한 — tasks 컬렉션 재확인 (Task 6)', () => {
+  // 필수 검증 9 — where('groupId','==',G).where('minRole','in',[...])가
+  // 문서 20개에서 통과하는가. boards에서 이미 확인한 스파이크를 tasks
+  // 컬렉션의 실제 쓰기 규칙 위에서 다시 확인한다 — tasks는 Task 6 전에는
+  // 그룹 쓰기 규칙이 없어 이 모양의 쿼리를 만들 수조차 없었다.
+  test('같은 그룹 태스크 20개 쿼리가 minRole 필터와 함께 통과한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('boards/gb1', groupBoard(GID, { minRole: 'viewer' }));
+    for (let i = 0; i < 20; i++) {
+      await seed(`tasks/gt${i}`, groupTask(GID, { minRole: 'viewer' }));
+    }
+
+    const db = verified(ALICE);
+    const q = query(
+      collection(db, 'tasks'),
+      where('groupId', '==', GID),
+      where('minRole', 'in', ['viewer', 'editor']),
+    );
+    const snap = await assertSucceeds(getDocs(q));
+    assert.equal(snap.size, 20);
+  });
+
+  // 필수 검증 10 — minRole 필터 없는 쿼리가 거부되는가. 접근 조건임을
+  // tasks 컬렉션에서도 고정한다.
+  test('minRole 필터를 뺀 tasks 쿼리는 문서가 있어도 거부된다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('tasks/gt1', groupTask(GID, { minRole: 'viewer' }));
+
+    const db = verified(ALICE);
+    await assertFails(getDocs(query(
+      collection(db, 'tasks'),
+      where('groupId', '==', GID),
+    )));
+  });
+});
