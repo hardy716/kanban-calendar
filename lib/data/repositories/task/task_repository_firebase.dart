@@ -25,7 +25,9 @@ import 'task_repository.dart';
 /// 나머지는 전부 멱등이다: 읽기는 당연하고, `update`·`move`는 같은 값을
 /// 다시 쓰며, `delete`는 이미 지워진 문서에 다시 걸어도 같은 결과고,
 /// `restore`는 id를 지정한 `set`이다. `deleteByBoard`는 쿼리부터 다시
-/// 돌리므로 중간까지 지워진 상태에서 이어서 끝낸다.
+/// 돌리므로 중간까지 지워진 상태에서 이어서 끝낸다. `advanceOccurrence`는
+/// 트랜잭션 안에서 `dueDate`를 다시 확인하므로, 첫 시도가 이미 전진시킨
+/// 뒤라면 재시도는 아무것도 쓰지 않고 false를 돌려준다.
 class TaskRepositoryFirebase implements TaskRepository {
   TaskRepositoryFirebase({required FirestoreService firestoreService})
       : _firestore = firestoreService;
