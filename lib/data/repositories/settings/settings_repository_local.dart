@@ -1,5 +1,6 @@
 import 'package:logging/logging.dart';
 
+import '../../../domain/models/filter/period_scope.dart';
 import '../../../utils/app_error.dart';
 import '../../../utils/result.dart';
 import '../../services/shared_preferences_service.dart';
@@ -16,6 +17,7 @@ class SettingsRepositoryLocal implements SettingsRepository {
   /// 점으로 이름 공간을 나눈다 — 설정이 늘어도 `settings.`만 보면 된다.
   static const String _darkModeKey = 'settings.darkMode';
   static const String _localeKey = 'settings.localeCode';
+  static const String _periodUnitKey = 'settings.periodUnit';
 
   final SharedPreferencesService _preferences;
   final Logger _log = Logger('SettingsRepositoryLocal');
@@ -64,6 +66,38 @@ class SettingsRepositoryLocal implements SettingsRepository {
       return const Result.ok(null);
     } on Exception catch (e, s) {
       _log.warning('setLocaleCode($value) failed', e, s);
+      return Result.error(e);
+    }
+  }
+
+  @override
+  PeriodUnit? get periodUnit {
+    final raw = _preferences.getString(_periodUnitKey);
+    if (raw == null) return null;
+    // 모르는 값에 던지지 않는다 — 구버전이 쓴 값이나 손으로 고친 값이
+    // 앱을 못 뜨게 만들면 안 된다.
+    for (final unit in PeriodUnit.values) {
+      if (unit.name == raw) return unit;
+    }
+    return null;
+  }
+
+  @override
+  Future<Result<void>> setPeriodUnit(PeriodUnit value) async {
+    try {
+      final written = await _preferences.setString(_periodUnitKey, value.name);
+      if (!written) {
+        _log.warning('setPeriodUnit($value) returned false');
+        return Result.error(
+          Unexpected(
+            Exception('failed to persist settings.periodUnit'),
+            StackTrace.current,
+          ),
+        );
+      }
+      return const Result.ok(null);
+    } on Exception catch (e, s) {
+      _log.warning('setPeriodUnit($value) failed', e, s);
       return Result.error(e);
     }
   }

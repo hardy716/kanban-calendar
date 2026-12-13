@@ -1,3 +1,4 @@
+import '../../../domain/models/filter/period_scope.dart';
 import '../../../utils/result.dart';
 
 /// 기기에 남는 사용자 설정의 단일 진실.
@@ -27,4 +28,16 @@ abstract class SettingsRepository {
   String? get localeCode;
 
   Future<Result<void>> setLocaleCode(String value);
+
+  /// 사용자가 **직접 고른** 기간 단위. 고른 적이 없으면 null.
+  ///
+  /// [localeCode]와 같은 규율로 nullable이다 — 여기서 기본값을 정하면
+  /// "고른 적 없음"을 표현할 수 없고, 기본값이 두 곳(여기와 ViewModel)에
+  /// 생겨 서로 어긋날 수 있다. 기본이 무엇인지는 UI의 결정이다.
+  ///
+  /// **기준일은 담지 않는다.** 앱을 열었는데 지난달이 떠 있으면 안 되므로
+  /// 매 실행 오늘로 리셋한다.
+  PeriodUnit? get periodUnit;
+
+  Future<Result<void>> setPeriodUnit(PeriodUnit value);
 }

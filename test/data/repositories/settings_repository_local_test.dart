@@ -7,12 +7,16 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/settings/settings_repository_local.dart';
 import 'package:kanban_board/data/services/shared_preferences_service.dart';
+import 'package:kanban_board/domain/models/filter/period_scope.dart';
 import 'package:kanban_board/utils/result.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 저장소에 실제로 쓰이는 키. 이 문자열이 바뀌면 사용자의 기존 설정이
 /// 조용히 사라지므로, 구현이 아니라 테스트가 따로 붙들고 있는다.
 const _key = 'settings.darkMode';
+
+/// periodUnit에 실제로 쓰이는 키. 위 [_key]와 같은 이유로 따로 붙들고 있는다.
+const _periodUnitKey = 'settings.periodUnit';
 
 Future<SettingsRepositoryLocal> _repository(
   Map<String, Object> initialValues,
@@ -61,5 +65,29 @@ void main() {
       reason: '$_key가 아닌 다른 키에 썼다 — 기존 사용자의 설정이 '
           '다음 배포에서 초기화된다',
     );
+  });
+
+  test('고른 적 없으면 periodUnit은 null이다', () async {
+    // null과 '월'을 구분하는 것이 중요하다 — 여기서 기본값을 정하면
+    // "고른 적 없음"을 표현할 수 없고 기본값이 두 곳에 생긴다.
+    // localeCode와 같은 규율이다.
+    final repository = await _repository({});
+
+    expect(repository.periodUnit, isNull);
+  });
+
+  test('고른 단위가 저장되고 읽힌다', () async {
+    final repository = await _repository({});
+
+    await repository.setPeriodUnit(PeriodUnit.week);
+
+    expect(repository.periodUnit, PeriodUnit.week);
+  });
+
+  test('모르는 값이 저장돼 있으면 null로 읽는다', () async {
+    // 구버전이 쓴 값이나 손으로 고친 값에 터지지 않는다.
+    final repository = await _repository({_periodUnitKey: 'fortnight'});
+
+    expect(repository.periodUnit, isNull);
   });
 }

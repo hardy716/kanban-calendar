@@ -7,16 +7,19 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/settings/settings_repository.dart';
+import 'package:kanban_board/domain/models/filter/period_scope.dart';
 import 'package:kanban_board/utils/result.dart';
 
 /// 메모리에 들고 있는 [SettingsRepository]. ViewModel 테스트가 쓴다.
 class InMemorySettingsRepository implements SettingsRepository {
-  InMemorySettingsRepository({bool? darkMode, String? localeCode})
+  InMemorySettingsRepository({bool? darkMode, String? localeCode, PeriodUnit? periodUnit})
       : _darkMode = darkMode,
-        _localeCode = localeCode;
+        _localeCode = localeCode,
+        _periodUnit = periodUnit;
 
   bool? _darkMode;
   String? _localeCode;
+  PeriodUnit? _periodUnit;
 
   /// 쓰기 실패 경로를 타는 테스트가 쓴다.
   Exception? failWith;
@@ -45,6 +48,18 @@ class InMemorySettingsRepository implements SettingsRepository {
     final failure = failWith;
     if (failure != null) return Result.error(failure);
     _localeCode = value;
+    return const Result.ok(null);
+  }
+
+  @override
+  PeriodUnit? get periodUnit => _periodUnit;
+
+  @override
+  Future<Result<void>> setPeriodUnit(PeriodUnit value) async {
+    writes++;
+    final failure = failWith;
+    if (failure != null) return Result.error(failure);
+    _periodUnit = value;
     return const Result.ok(null);
   }
 }
