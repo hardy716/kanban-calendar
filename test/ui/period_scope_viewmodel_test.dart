@@ -40,21 +40,26 @@ void main() {
     expect(vm.scope.anchor, DateTime(2026, 12, 16));
   });
 
-  test('단위를 바꾸면 저장하고 기준일을 오늘로 되돌린다', () async {
+  test('단위를 바꾸면 그 단위를 저장하고, 기준일은 있던 자리에 그대로 둔다', () async {
+    // 한때 이 테스트가 반대를 기대했다(단위를 바꾸면 기준일이 오늘로
+    // 되돌아간다) — 그 기대가 틀렸다. 달력에서 3월을 보다가 주 단위로
+    // 바꾸면 기대하는 것은 "오늘이 든 주"가 아니라 "3월 안의, 보고 있던
+    // 자리가 든 주"다. "과거에 열려 있으면 안 된다"는 걱정은 기준일이
+    // 영속되지 않는다는 사실과 goToToday()가 이미 책임진다.
     final settings = InMemorySettingsRepository();
     final vm = PeriodScopeViewModel(
       settingsRepository: settings,
       today: DateTime(2026, 12, 16),
     );
     vm.shift(5); // 기준일을 멀리 보낸다
-    expect(vm.scope.anchor, isNot(DateTime(2026, 12, 16)));
+    final movedAnchor = vm.scope.anchor;
+    expect(movedAnchor, isNot(DateTime(2026, 12, 16)));
 
     await vm.setUnit(PeriodUnit.week);
 
-    expect(vm.scope.unit, PeriodUnit.week);
-    expect(vm.scope.anchor, DateTime(2026, 12, 16),
-        reason: '단위를 바꾸는 것은 "다시 보겠다"는 뜻이다');
-    expect(settings.periodUnit, PeriodUnit.week);
+    expect(settings.periodUnit, PeriodUnit.week, reason: '단위는 저장한다');
+    expect(vm.scope.anchor, movedAnchor,
+        reason: '기준일은 건드리지 않는다 — 단위 전환이 "오늘로" 가는 제스처가 아니다');
   });
 
   test('같은 단위를 다시 고르면 저장도 알림도 없다', () async {
@@ -167,6 +172,35 @@ void main() {
 
     expect(notified, 1);
     expect(vm.scope.anchor, DateTime(2026, 12, 20));
+  });
+
+  test(
+      '실사용 시나리오: 오늘에서 멀리 옮긴 뒤 월→주로 바꾸면 창은 그 자리를 '
+      '품는다(오늘이 든 주가 아니다)', () {
+    // 2026-12-16은 수요일, 그 주는 12-13~12-19다(period_scope_test.dart와
+    // 같은 전제). 거기서 3개월을 앞으로 보내 2027-3-16(화요일)에 둔다.
+    final vm = PeriodScopeViewModel(
+      settingsRepository: InMemorySettingsRepository(),
+      today: DateTime(2026, 12, 16),
+    );
+    vm.shift(3); // month 단위로 3개월 전진 — 2027-3-16
+    final movedAnchor = vm.scope.anchor;
+    expect(movedAnchor, DateTime(2027, 3, 16));
+
+    vm.setUnit(PeriodUnit.week);
+
+    // 기준일 자체가 그대로인 것만으로는 부족하다 — toRange()가 실제로
+    // "그 자리가 든 주"를 돌려주는지, 창 경계로 직접 확인한다. 이 단정은
+    // setUnit이 기준일을 건드리는 회귀도, toRange()의 주 경계 계산이
+    // 틀어지는 회귀도 둘 다 잡는다.
+    final window = vm.scope.toRange();
+    expect(window.from, DateTime(2027, 3, 14), reason: '2027-3-16이 든 주의 일요일');
+    expect(window.to, DateTime(2027, 3, 20), reason: '같은 주의 토요일');
+
+    // 대조군: "오늘이 든 주"(12/13~12/19)가 아니다 — 되돌아갔다면 이
+    // 범위가 나왔을 것이다.
+    expect(window.from, isNot(DateTime(2026, 12, 13)));
+    expect(window.to, isNot(DateTime(2026, 12, 19)));
   });
 
   test('_today는 주입된 값이다 — 실제 시계를 읽지 않는다', () {

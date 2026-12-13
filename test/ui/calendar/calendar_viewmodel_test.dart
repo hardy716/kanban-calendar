@@ -229,20 +229,16 @@ void main() {
     viewModel.previous();
     expect(viewModel.anchor, DateTime(2026, 9, 9));
 
-    // **의도된 동작 변경(Task 3, 전역 스코프 채택의 직접적 결과).**
-    // setViewMode가 이제 PeriodScopeViewModel.setUnit으로 위임되는데,
-    // 그 메서드는 단위를 바꿀 때 기준일을 오늘로 되돌린다(그 ViewModel의
-    // dartdoc: "3개월 전을 보던 중에 년으로 바꾸면 3년 전이 아니라 올해가
-    // 떠야 한다"). 그래서 setViewMode(week) 직후의 기준일은 9/9가 아니라
-    // 오늘(10/9)이다 — 예전 CalendarViewModel은 모드만 바꾸고 기준일은
-    // 건드리지 않았으므로 이 값 자체가 바뀌었다.
+    // 단위를 바꿔도 기준일은 그대로다 — setUnit이 "오늘로" 가는 제스처가
+    // 아니기 때문이다(PeriodScopeViewModel.setUnit의 dartdoc). 9/9를 보던
+    // 중에 주 단위로 바꾸면 9/9가 든 주에서 출발해야 한다.
     viewModel.setViewMode(PeriodUnit.week);
     viewModel.next();
-    expect(viewModel.anchor, DateTime(2026, 10, 16), reason: 'week는 7일, 기준일은 오늘(10/9)에서 출발한다');
+    expect(viewModel.anchor, DateTime(2026, 9, 16), reason: 'week는 7일');
 
     viewModel.setViewMode(PeriodUnit.day);
     viewModel.next();
-    expect(viewModel.anchor, DateTime(2026, 10, 10), reason: 'day는 하루, 기준일은 다시 오늘(10/9)에서 출발한다');
+    expect(viewModel.anchor, DateTime(2026, 9, 17), reason: 'day는 하루');
 
     viewModel.goToToday();
     expect(viewModel.anchor, today);
