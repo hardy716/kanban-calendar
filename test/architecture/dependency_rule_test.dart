@@ -199,10 +199,17 @@ bool _isUnder(String libRelative, String dir) => p.isWithin(dir, libRelative);
 /// **않는다.** 그것들은 "도메인 값 -> 표현" 매핑이고, compass도 같은 모양의
 /// `date_format_start_end.dart`를 `ui/core/ui/`에 둔다.
 ///
+/// - `group` — 지금 보고 있는 그룹(`GroupViewModel`, Plan 03 Task 8)과
+///   그것을 고르는 드롭다운(Task 9). `settings`와 같은 이유로 여기 있다 —
+///   자기 ViewModel을 갖는 **앱 전역** 상태라 보드 목록이 당장 쓰고, go_router의
+///   형제 라우트들이 나중에(칸반·달력의 viewer 게이팅, Task 13) 같은
+///   인스턴스를 읽어야 한다. 한 라우트에만 묶으면 그 라우트가 조립
+///   지점이 아닌데도 다른 화면이 끌어다 써야 하는 상황이 생긴다.
+///
 /// **이 목록을 늘리는 것은 결정이다.** 늘릴 때마다 화면 격리가 그만큼
 /// 느슨해진다. 아래 비공허성 가드가 "적힌 이름이 실제로 존재하는지"까지
 /// 보므로, 쓰지 않는 예외가 조용히 쌓이지는 않는다.
-const _sharedUiUnits = {'core', 'account', 'settings', 'task'};
+const _sharedUiUnits = {'core', 'account', 'settings', 'task', 'group'};
 
 /// 'ui/calendar/widgets/x.dart' -> 'calendar'; ui/ 아래가 아니면 null.
 ///

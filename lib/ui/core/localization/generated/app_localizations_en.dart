@@ -569,4 +569,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get nothingInPeriod => 'Nothing to show in this period';
+
+  @override
+  String get switchGroup => 'Switch group';
+
+  @override
+  String get createGroup => 'Create group';
+
+  @override
+  String get joinGroupByCode => 'Join with code';
 }

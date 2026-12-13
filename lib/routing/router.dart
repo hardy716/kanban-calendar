@@ -83,6 +83,9 @@ GoRouter router(AuthRepository authRepository) => GoRouter(
                 boardRepository: context.read(),
                 taskRepository: context.read(),
                 deleteBoardUseCase: context.read(),
+                // 앱 전역 그룹 선택 — `_sharedProviders`에 lazy:false로
+                // 등록돼 있어 여기서는 읽기만 한다.
+                groupViewModel: context.read(),
                 // 세션이 없으면 위의 redirect가 이미 /login으로 보냈다.
                 ownerId: context.read<AuthRepository>().userId ?? '',
               ),

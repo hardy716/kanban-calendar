@@ -171,5 +171,8 @@
   "periodToday": "오늘",
   "periodPrevious": "이전",
   "periodNext": "다음",
-  "nothingInPeriod": "이 기간에는 표시할 태스크가 없습니다"
+  "nothingInPeriod": "이 기간에는 표시할 태스크가 없습니다",
+  "switchGroup": "그룹 전환",
+  "createGroup": "그룹 만들기",
+  "joinGroupByCode": "코드로 참여"
 }

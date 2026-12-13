@@ -1087,6 +1087,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Nothing to show in this period'**
   String get nothingInPeriod;
+
+  /// No description provided for @switchGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch group'**
+  String get switchGroup;
+
+  /// No description provided for @createGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Create group'**
+  String get createGroup;
+
+  /// No description provided for @joinGroupByCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Join with code'**
+  String get joinGroupByCode;
 }
 
 class _AppLocalizationsDelegate

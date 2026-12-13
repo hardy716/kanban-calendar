@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:kanban_board/data/repositories/auth/auth_repository.dart';
+import 'package:kanban_board/data/repositories/auth/auth_repository_memory.dart';
+import 'package:kanban_board/data/repositories/group/group_repository_memory.dart';
 import 'package:kanban_board/domain/models/filter/period_scope.dart';
 import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
@@ -19,6 +21,7 @@ import 'package:kanban_board/ui/account/view_models/delete_account_viewmodel.dar
 import 'package:kanban_board/ui/account/view_models/logout_viewmodel.dart';
 import 'package:kanban_board/ui/calendar/view_models/calendar_viewmodel.dart';
 import 'package:kanban_board/ui/calendar/widgets/calendar_screen.dart';
+import 'package:kanban_board/ui/group/view_models/group_viewmodel.dart';
 import 'package:kanban_board/ui/settings/view_models/period_scope_viewmodel.dart';
 import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
 
@@ -49,6 +52,15 @@ ThemeViewModel _themeViewModel() =>
 class _BoardListRoute {
   final boards = InMemoryBoardRepository();
   final tasks = InMemoryTaskRepository();
+  final groupRepository = GroupRepositoryMemory();
+
+  /// 앱 전역 그룹 선택의 대역. 이 화면은 My(개인)만 본다 — 그룹 목록이
+  /// 비어 있으니 `selectedGroupId`는 항상 null이다.
+  late final GroupViewModel groupViewModel = GroupViewModel(
+    groupRepository: groupRepository,
+    settingsRepository: InMemorySettingsRepository(),
+    authRepository: AuthRepositoryMemory(demoUserId: 'u1'),
+  );
 
   BoardListViewModel? _viewModel;
 
@@ -61,6 +73,7 @@ class _BoardListRoute {
         taskRepository: tasks,
         historyRepository: TaskHistoryRepositoryMemory(),
       ),
+      groupViewModel: groupViewModel,
       ownerId: 'u1',
     );
     return BoardListScreen(
@@ -83,6 +96,8 @@ class _BoardListRoute {
   void dispose() {
     boards.dispose();
     tasks.dispose();
+    groupViewModel.dispose();
+    groupRepository.dispose();
   }
 }
 
@@ -176,6 +191,9 @@ Widget _withDeps(Widget child) => MultiProvider(
         ),
         ChangeNotifierProvider(create: (_) => _themeViewModel()),
         ChangeNotifierProvider(create: (_) => localeViewModelForTest()),
+        // 보드 목록 AppBar의 그룹 드롭다운이 읽는다 — `_boardListRoute`의
+        // 인스턴스와 같아야 한다(머리말 참고).
+        ChangeNotifierProvider.value(value: _boardListRoute.groupViewModel),
       ],
       child: child,
     );

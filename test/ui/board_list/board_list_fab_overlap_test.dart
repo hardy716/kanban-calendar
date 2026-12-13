@@ -15,6 +15,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:kanban_board/data/repositories/auth/auth_repository.dart';
+import 'package:kanban_board/data/repositories/auth/auth_repository_memory.dart';
+import 'package:kanban_board/data/repositories/group/group_repository_memory.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
@@ -24,7 +26,9 @@ import 'package:kanban_board/ui/account/view_models/change_password_viewmodel.da
 import 'package:kanban_board/ui/account/view_models/switch_account_viewmodel.dart';
 import 'package:kanban_board/ui/account/view_models/delete_account_viewmodel.dart';
 import 'package:kanban_board/ui/account/view_models/logout_viewmodel.dart';
+import 'package:kanban_board/ui/group/view_models/group_viewmodel.dart';
 import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
+import 'package:kanban_board/utils/result.dart';
 
 import '../../helpers/localized.dart';
 
@@ -47,7 +51,16 @@ ThemeViewModel _themeViewModel() =>
 const _ownerId = 'u1';
 
 Future<void> _mount(
-    WidgetTester tester, Size size, FakeViewPadding insets) async {
+  WidgetTester tester,
+  Size size,
+  FakeViewPadding insets, {
+  // 비면 이 화면은 My(개인)를 본다. 채우면 그 이름의 그룹을 만들어 즉시
+  // 선택해 둔다 — 360px 오버플로 검증(Task 9 필수 검증 2)이 **진짜**
+  // AppBar(달력 아이콘·설정·로그아웃·계정 메뉴까지 전부 켜진) 폭 예산
+  // 안에서 긴 그룹 이름까지 그리는지 보려면, 그 드롭다운 하나만 떼어
+  // 보는 `group_dropdown_test.dart`로는 부족하다.
+  String? selectedGroupName,
+}) async {
   final boards = InMemoryBoardRepository();
   final tasks = InMemoryTaskRepository();
   addTearDown(boards.dispose);
@@ -66,6 +79,18 @@ Future<void> _mount(
       ),
   ];
 
+  // selectedGroupName이 없으면 이 화면은 My(개인)를 본다 — 그룹
+  // Repository는 비어 있어서 그룹이 아예 없고, GroupViewModel.selectedGroupId는
+  // 계속 null이다.
+  final groupRepository = GroupRepositoryMemory();
+  addTearDown(groupRepository.dispose);
+  final groupViewModel = GroupViewModel(
+    groupRepository: groupRepository,
+    settingsRepository: InMemorySettingsRepository(),
+    authRepository: AuthRepositoryMemory(demoUserId: _ownerId),
+  );
+  addTearDown(groupViewModel.dispose);
+
   final viewModel = BoardListViewModel(
     boardRepository: boards,
     taskRepository: tasks,
@@ -74,6 +99,7 @@ Future<void> _mount(
       taskRepository: tasks,
       historyRepository: TaskHistoryRepositoryMemory(),
     ),
+    groupViewModel: groupViewModel,
     ownerId: _ownerId,
   );
 
@@ -90,6 +116,7 @@ Future<void> _mount(
         ),
         ChangeNotifierProvider(create: (_) => _themeViewModel()),
         ChangeNotifierProvider(create: (_) => localeViewModelForTest()),
+        ChangeNotifierProvider.value(value: groupViewModel),
       ],
       child: MaterialApp(
       localizationsDelegates: appLocalizationsDelegatesForTest,
@@ -114,6 +141,24 @@ Future<void> _mount(
     ),
   );
   await tester.pumpAndSettle();
+
+  if (selectedGroupName != null) {
+    final created = await groupRepository.create(
+      ownerId: _ownerId,
+      name: selectedGroupName,
+    );
+    final group = switch (created) {
+      Ok(:final value) => value,
+      Error(:final error) => throw StateError('그룹을 못 만들었다: $error'),
+    };
+    // `pumpEventQueue()`가 아니라 `pumpAndSettle()`로 기다린다 — 위젯
+    // 테스트 바인딩 아래서는 `Future.delayed` 기반 타이머가 가짜 시계에
+    // 묶여 있어, 바인딩을 모르는 `pumpEventQueue()`는 그 시계를 아무도
+    // 돌리지 않는 채로 awaiting만 하다가 끝없이 멈춘다(실제로 겪은 행).
+    // `tester.pump`류는 그 가짜 시계를 직접 돌려준다.
+    await groupViewModel.selectGroup(group.id);
+    await tester.pumpAndSettle();
+  }
 }
 
 void _jumpToMaxScroll(WidgetTester tester) {
@@ -166,5 +211,22 @@ void main() {
 
     expect(find.text('Edit Board'), findsOneWidget);
     expect(find.text('New Board'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Task 9 필수 검증 2 — 진짜 AppBar(달력·설정·로그아웃·계정 메뉴 전부 켠 채) '
+      '360px에서 긴 그룹 이름이 오버플로를 내지 않는다', (tester) async {
+    // `group_dropdown_test.dart`는 드롭다운 하나만 떼어 360px를 본다 —
+    // 이 테스트는 그 폭 예산을 실제로 나눠 먹는 이웃 버튼들(달력 아이콘·
+    // AppSettingsMenu·LogoutButton·AccountMenuButton)이 전부 있는
+    // 화면에서도 똑같이 안전한지를 본다.
+    await _mount(
+      tester,
+      const Size(360, 844),
+      const FakeViewPadding(top: 47, bottom: 34),
+      selectedGroupName: '아주 아주 아주 아주 아주 아주 아주 아주 긴 그룹 이름입니다 정말로',
+    );
+
+    expect(tester.takeException(), isNull);
   });
 }

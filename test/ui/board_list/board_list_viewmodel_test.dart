@@ -5,20 +5,61 @@
 // 만들면 "대역만 통과하는 ViewModel"이 생긴다.
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/board/board_repository.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
+import 'package:kanban_board/domain/models/group/group.dart';
+import 'package:kanban_board/domain/models/group/group_role.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import 'package:kanban_board/ui/board_list/view_models/board_list_viewmodel.dart';
+import 'package:kanban_board/ui/group/view_models/group_viewmodel.dart';
 import 'package:kanban_board/utils/result.dart';
 
 import '../../data/repositories/board_repository_test.dart'
     show InMemoryBoardRepository;
 import '../../data/repositories/task_repository_test.dart'
     show InMemoryTaskRepository;
+
+/// [GroupViewModel]의 생성자(Firestore 스트림·비동기 역할 조회)를 거치지
+/// 않는 대역. 이 파일의 관심사는 "BoardListViewModel이 GroupViewModel의
+/// 상태에 올바르게 반응하는가"이지 GroupViewModel 자신의 동작이 아니다 —
+/// 그건 `test/ui/group/group_viewmodel_test.dart`가 따로, 실제
+/// `GroupRepositoryMemory`·`AuthRepository`로 검증한다. 여기서까지 그걸
+/// 다시 움직이면 비동기 타이밍이 두 파일에서 같은 것을 두 번 증명하면서도
+/// 서로 다르게 깨질 수 있다.
+class _FakeGroupViewModel extends ChangeNotifier implements GroupViewModel {
+  @override
+  bool isLoading = false;
+
+  @override
+  List<Group> myGroups = const [];
+
+  String? _selectedGroupId;
+  @override
+  String? get selectedGroupId => _selectedGroupId;
+
+  @override
+  GroupRole? myRole;
+
+  /// 드롭다운이 부르는 바로 그 메서드 — 실제 구현처럼 알린다.
+  @override
+  Future<void> selectGroup(String? groupId) async {
+    _selectedGroupId = groupId;
+    notifyListeners();
+  }
+
+  /// 테스트가 "추방당했다"처럼 [selectGroup]을 거치지 않은 변화(스트림이
+  /// 스스로 떨어뜨리는 경우)를 흉내 낼 때 쓴다.
+  void pushState({required String? groupId, GroupRole? role}) {
+    _selectedGroupId = groupId;
+    myRole = role;
+    notifyListeners();
+  }
+}
 
 /// 스트림만 테스트가 직접 쥐는 [InMemoryBoardRepository].
 ///
@@ -35,6 +76,36 @@ class _ControlledBoardRepository extends InMemoryBoardRepository {
   @override
   void dispose() {
     allBoards.close();
+    super.dispose();
+  }
+}
+
+/// 개인·그룹 스트림을 **따로** 테스트가 직접 쥐는 [InMemoryBoardRepository].
+///
+/// [_ControlledBoardRepository]는 `watchAll` 하나만 가로채므로 scope 전환
+/// (My ↔ 그룹)을 보는 테스트에는 못 쓴다 — 두 scope가 각자 다른 스트림을
+/// 구독해야, "옛 scope의 구독이 실제로 끊겼는가"와 "새 scope의 첫 이벤트
+/// 전까지 비어 있는가"를 구분해서 볼 수 있다.
+class _ControlledScopedBoardRepository extends InMemoryBoardRepository {
+  final StreamController<List<Board>> personal =
+      StreamController<List<Board>>.broadcast();
+  final StreamController<List<Board>> group =
+      StreamController<List<Board>>.broadcast();
+
+  @override
+  Stream<List<Board>> watchAll({required String ownerId}) => personal.stream;
+
+  @override
+  Stream<List<Board>> watchGroupBoards({
+    required String groupId,
+    required GroupRole myRole,
+  }) =>
+      group.stream;
+
+  @override
+  void dispose() {
+    personal.close();
+    group.close();
     super.dispose();
   }
 }
@@ -81,8 +152,12 @@ void main() {
 
   late InMemoryBoardRepository boards;
   late InMemoryTaskRepository tasks;
+  late _FakeGroupViewModel groupViewModel;
 
-  BoardListViewModel buildViewModel({BoardRepository? boardRepository}) {
+  BoardListViewModel buildViewModel({
+    BoardRepository? boardRepository,
+    GroupViewModel? group,
+  }) {
     final boardRepo = boardRepository ?? boards;
     return BoardListViewModel(
       boardRepository: boardRepo,
@@ -92,6 +167,7 @@ void main() {
         taskRepository: tasks,
         historyRepository: TaskHistoryRepositoryMemory(),
       ),
+      groupViewModel: group ?? groupViewModel,
       ownerId: ownerId,
     );
   }
@@ -99,12 +175,16 @@ void main() {
   setUp(() {
     boards = InMemoryBoardRepository();
     tasks = InMemoryTaskRepository();
+    // 기본은 My — 대부분의 기존 테스트가 그룹을 전혀 모른 채 짠 것들이라,
+    // 여기서 My로 고정해 두면 그 테스트들의 주장이 그대로 유지된다.
+    groupViewModel = _FakeGroupViewModel();
     boards.boardsByOwner[ownerId] = [board(id: 'b1', name: 'Sprint 1')];
   });
 
   tearDown(() {
     boards.dispose();
     tasks.dispose();
+    groupViewModel.dispose();
   });
 
   test('load 전에는 목록이 비어 있고 명령도 돌지 않는다', () {
@@ -322,5 +402,123 @@ void main() {
     viewModel.dispose();
 
     await expectLater(pending, completes);
+  });
+
+  group('그룹 드롭다운이 바꾸는 scope', () {
+    test('canManageBoards는 My에서만 true다', () {
+      final viewModel = buildViewModel();
+      addTearDown(viewModel.dispose);
+
+      expect(viewModel.canManageBoards, isTrue);
+
+      groupViewModel.pushState(groupId: 'g1', role: GroupRole.admin);
+      expect(viewModel.canManageBoards, isFalse,
+          reason: '그룹을 보는 동안은 이 화면에서 "+"로 개인 보드가 '
+              '생기면 안 된다');
+
+      groupViewModel.pushState(groupId: null, role: null);
+      expect(viewModel.canManageBoards, isTrue);
+    });
+
+    test('Task 9 필수 검증 4 — 그룹으로 전환하면 이전(My) 보드가 한 프레임도 남지 않는다',
+        () async {
+      final controlled = _ControlledScopedBoardRepository();
+      addTearDown(controlled.dispose);
+
+      final viewModel = buildViewModel(boardRepository: controlled);
+      addTearDown(viewModel.dispose);
+
+      controlled.personal.add([board(id: 'personal-1')]);
+      await pumpEventQueue();
+      expect(viewModel.boards.map((b) => b.id), ['personal-1']);
+
+      // 드롭다운에서 그룹을 고른다 — 역할까지 한 번에 알려주는 보통
+      // 경로다.
+      groupViewModel.pushState(groupId: 'g1', role: GroupRole.admin);
+
+      // 새 스트림의 첫 이벤트가 오기 전까지는 **빈 목록**이어야 한다.
+      // My의 'personal-1'이 여기서 조금이라도 보이면 위반이다 — 이
+      // expect는 await 없이, pushState 직후 동기로 확인한다.
+      expect(viewModel.boards, isEmpty);
+
+      controlled.group.add([board(id: 'group-1')]);
+      await pumpEventQueue();
+      expect(viewModel.boards.map((b) => b.id), ['group-1']);
+
+      // 되돌아갈 때도 같다 — 그룹의 'group-1'이 My로 돌아간 뒤에도 남지
+      // 않는다.
+      groupViewModel.pushState(groupId: null, role: null);
+      expect(viewModel.boards, isEmpty);
+      controlled.personal.add([board(id: 'personal-2')]);
+      await pumpEventQueue();
+      expect(viewModel.boards.map((b) => b.id), ['personal-2']);
+    });
+
+    test('역할이 아직 로딩 중이면(GroupViewModel.myRole == null) 그룹 쿼리를 열지 않는다',
+        () async {
+      final controlled = _ControlledScopedBoardRepository();
+      addTearDown(controlled.dispose);
+      final viewModel = buildViewModel(boardRepository: controlled);
+      addTearDown(viewModel.dispose);
+
+      controlled.personal.add([board(id: 'personal-1')]);
+      await pumpEventQueue();
+
+      // 그룹은 정해졌지만 역할은 아직 null이다 — GroupViewModel이 myRole을
+      // 비동기로 조회하는 중인 상황을 흉내 낸다.
+      groupViewModel.pushState(groupId: 'g1', role: null);
+
+      expect(viewModel.boards, isEmpty, reason: '옛 My 보드가 남아 있으면 안 된다');
+      expect(
+        controlled.group.hasListener,
+        isFalse,
+        reason: '역할 없는 그룹 쿼리는 minRole 필터를 만들 수 없어 문서 수와 '
+            '무관하게 permission-denied다(스파이크 참고) — 역할이 오기 전에는 '
+            '구독 자체를 시작하면 안 된다',
+      );
+
+      // 역할이 도착했다.
+      groupViewModel.pushState(groupId: 'g1', role: GroupRole.editor);
+      controlled.group.add([board(id: 'group-1')]);
+      await pumpEventQueue();
+
+      expect(viewModel.boards.map((b) => b.id), ['group-1']);
+    });
+
+    test(
+        'dispose는 GroupViewModel 리스너도 뗀다 — 떠난 화면이 다음 그룹 전환에 반응하지 않는다',
+        () async {
+      final controlled = _ControlledScopedBoardRepository();
+      addTearDown(controlled.dispose);
+      final viewModel = buildViewModel(boardRepository: controlled);
+
+      controlled.personal.add([board(id: 'personal-1')]);
+      await pumpEventQueue();
+
+      viewModel.dispose();
+
+      // dispose 뒤에 "드롭다운"이 그룹을 바꾼다. 리스너가 제대로 떼어지지
+      // 않았다면 이 호출이 떠난 ViewModel의 _onGroupChanged를 불러 새
+      // 그룹 구독을 열거나(group.hasListener가 true가 됨), 이미
+      // dispose된 ChangeNotifier에 notifyListeners를 호출해 단정
+      // 위반으로 터진다. _disposed 가드가 막아주는 것은 그중
+      // notifyListeners 단정 위반뿐이다 — 구독을 여는 부작용은 가드
+      // 밖이라 그대로 샌다.
+      //
+      // 이 테스트는 `_groupViewModel.removeListener(_onGroupChanged)`를
+      // 지워서 실제로 빨개지는 것을 확인한 뒤(검증 보고서 참고) 되돌린
+      // 상태다 — CalendarViewModel의 같은 테스트와 같은 방법이다.
+      expect(
+        () => groupViewModel.pushState(groupId: 'g1', role: GroupRole.admin),
+        returnsNormally,
+      );
+
+      expect(
+        controlled.group.hasListener,
+        isFalse,
+        reason: 'dispose 뒤에는 그룹이 바뀌어도 새 구독을 열면 안 된다 — '
+            '리스너가 떼어졌다는 뜻이다',
+      );
+    });
   });
 }

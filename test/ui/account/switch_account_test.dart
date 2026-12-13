@@ -26,6 +26,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:kanban_board/data/repositories/auth/auth_repository.dart';
 import 'package:kanban_board/data/repositories/board/board_repository.dart';
+import 'package:kanban_board/data/repositories/group/group_repository_memory.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/data/repositories/task/task_repository.dart';
@@ -36,6 +37,7 @@ import 'package:kanban_board/domain/use_cases/task/milestone_tasks_use_case.dart
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/routing/router.dart';
 import 'package:kanban_board/ui/account/widgets/account_menu_button.dart';
+import 'package:kanban_board/ui/group/view_models/group_viewmodel.dart';
 import 'package:kanban_board/ui/settings/view_models/period_scope_viewmodel.dart';
 import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
 
@@ -96,10 +98,23 @@ Future<InMemoryBoardRepository> _mount(
   final goRouter = router(auth);
   addTearDown(goRouter.dispose);
 
+  final groupRepository = GroupRepositoryMemory();
+  addTearDown(groupRepository.dispose);
+  // 진짜 `auth`를 물린다 — 계정을 전환하면 GroupViewModel도 그 uid를
+  // 따라가야 한다는 주장(`GroupViewModel`의 머리말)을 이 파일의 실제
+  // 계정 전환 플로우로도 확인한다.
+  final groupViewModel = GroupViewModel(
+    groupRepository: groupRepository,
+    settingsRepository: InMemorySettingsRepository(),
+    authRepository: auth,
+  );
+  addTearDown(groupViewModel.dispose);
+
   await tester.pumpWidget(
     MultiProvider(
       providers: [
         ChangeNotifierProvider<AuthRepository>.value(value: auth),
+        ChangeNotifierProvider.value(value: groupViewModel),
         Provider<BoardRepository>.value(value: boards),
         Provider<TaskRepository>.value(value: tasks),
         Provider.value(

@@ -17,11 +17,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
+import 'package:kanban_board/data/repositories/auth/auth_repository_memory.dart';
+import 'package:kanban_board/data/repositories/group/group_repository_memory.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
+import 'package:kanban_board/ui/group/view_models/group_viewmodel.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
 import 'package:kanban_board/domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
 import 'package:kanban_board/domain/use_cases/calendar/year_density_use_case.dart';
@@ -97,13 +101,15 @@ void main() {
   ThemeViewModel themeViewModel() =>
       ThemeViewModel(settingsRepository: InMemorySettingsRepository());
 
-  Widget wrap(Widget home) => MultiProvider(
+  Widget wrap(Widget home, {List<SingleChildWidget> extraProviders = const []}) =>
+      MultiProvider(
         providers: [
           ChangeNotifierProvider<AuthRepository>(
             create: (_) => FakeAuthRepository(),
           ),
           ChangeNotifierProvider(create: (_) => themeViewModel()),
           ChangeNotifierProvider(create: (_) => localeViewModelForTest()),
+          ...extraProviders,
         ],
         child: MaterialApp(
           localizationsDelegates: appLocalizationsDelegatesForTest,
@@ -128,7 +134,19 @@ void main() {
         ),
       ));
 
-  Widget boardListScreen() => wrap(BoardListScreen(
+  Widget boardListScreen() {
+    // 이 화면은 My(개인)를 본다 — 안전 영역 주장은 그룹과 무관하다.
+    final groupRepository = GroupRepositoryMemory();
+    addTearDown(groupRepository.dispose);
+    final groupViewModel = GroupViewModel(
+      groupRepository: groupRepository,
+      settingsRepository: InMemorySettingsRepository(),
+      authRepository: AuthRepositoryMemory(demoUserId: _ownerId),
+    );
+    addTearDown(groupViewModel.dispose);
+
+    return wrap(
+      BoardListScreen(
         viewModel: BoardListViewModel(
           boardRepository: boards,
           taskRepository: tasks,
@@ -137,6 +155,7 @@ void main() {
             taskRepository: tasks,
             historyRepository: TaskHistoryRepositoryMemory(),
           ),
+          groupViewModel: groupViewModel,
           ownerId: _ownerId,
         ),
         logoutViewModel: LogoutViewModel(authRepository: FakeAuthRepository()),
@@ -151,7 +170,10 @@ void main() {
           taskRepository: tasks,
           historyRepository: TaskHistoryRepositoryMemory(),
         ),
-      ));
+      ),
+      extraProviders: [ChangeNotifierProvider.value(value: groupViewModel)],
+    );
+  }
 
   Widget calendarScreen() => wrap(CalendarScreen(
         viewModel: CalendarViewModel(

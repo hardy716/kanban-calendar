@@ -6,9 +6,11 @@ import 'package:logging/logging.dart';
 import '../../../data/repositories/board/board_repository.dart';
 import '../../../data/repositories/task/task_repository.dart';
 import '../../../domain/models/board/board.dart';
+import '../../../domain/models/group/group_role.dart';
 import '../../../domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import '../../../utils/command.dart';
 import '../../../utils/result.dart';
+import '../../group/view_models/group_viewmodel.dart';
 
 /// [BoardListViewModel.renameBoard]의 인자 묶음.
 ///
@@ -54,10 +56,12 @@ class BoardListViewModel extends ChangeNotifier {
     required BoardRepository boardRepository,
     required TaskRepository taskRepository,
     required DeleteBoardWithTasksUseCase deleteBoardUseCase,
+    required GroupViewModel groupViewModel,
     required String ownerId,
   })  : _boardRepository = boardRepository,
         _taskRepository = taskRepository,
         _deleteBoardUseCase = deleteBoardUseCase,
+        _groupViewModel = groupViewModel,
         _ownerId = ownerId {
     load = Command0(_load);
     addBoard = Command1(_addBoard);
@@ -65,11 +69,20 @@ class BoardListViewModel extends ChangeNotifier {
     changeBoardColor = Command1(_changeBoardColor);
     deleteBoard = Command1(_deleteBoard);
 
+    // 앱 전역 그룹 선택을 듣는다 — 드롭다운이 그룹을 바꾸면(또는 내가
+    // 보고 있던 그룹에서 추방돼 조용히 My로 떨어지면) 이 화면이 다른
+    // 컬렉션을 구독해야 한다. dispose에서 반드시 뗀다: 이 리스너는 이
+    // 화면보다 오래 사는 앱 전역 ChangeNotifier(`GroupViewModel`)에 달려
+    // 있어서, 떼지 않으면 떠난 화면의 콜백이 다음 그룹 전환 때도 불려
+    // `_resubscribeBoards`가 새 Firestore 구독을 열고, `_notify`가 막는
+    // 것은 그중 notifyListeners 단정 위반뿐이다 — 구독 자체는 계속 새로
+    // 열리며 샌다. `CalendarViewModel`/`KanbanViewModel`이 `PeriodScopeViewModel`에
+    // 거는 것과 같은 패턴이고 같은 이유다.
+    _groupViewModel.addListener(_onGroupChanged);
+
     // 구독은 생성자에서 시작한다 — 쓰기 결과가 스트림으로 돌아오므로,
     // load가 끝나기 전에 끊겨 있으면 첫 쓰기의 결과를 놓친다.
-    _subscription = _boardRepository
-        .watchAll(ownerId: _ownerId)
-        .listen(_onBoards, onError: _onStreamError);
+    _resubscribeBoards();
   }
 
   final BoardRepository _boardRepository;
@@ -83,10 +96,41 @@ class BoardListViewModel extends ChangeNotifier {
   /// 규칙이 화면 코드에 흩어진다.
   final DeleteBoardWithTasksUseCase _deleteBoardUseCase;
 
+  /// 지금 보고 있는 그룹의 단일 진실. 이 화면의 주인이 아니다 — 주인은
+  /// 앱 전역 하나뿐이고(`GroupViewModel`의 머리말), 이 화면은 그것을
+  /// 듣기만 한다.
+  final GroupViewModel _groupViewModel;
+
   final String _ownerId;
   final Logger _log = Logger('BoardListViewModel');
 
-  late final StreamSubscription<List<Board>> _subscription;
+  StreamSubscription<List<Board>>? _boardsSubscription;
+
+  /// [_boardsSubscription]이 지금 반영하고 있는 scope의 지문.
+  /// [_resubscribeBoards]가 이 값과 [_groupViewModel]의 지금 값을 비교해
+  /// **scope가 실제로 바뀌었을 때만** 구독을 다시 연다 — 매번 다시 열면
+  /// 그룹 목록이 갱신될 때마다(역할이 그대로인데도) 보드 목록이 깜빡인다.
+  ///
+  /// 네 상태를 문자열 하나로 가른다: **아직 한 번도 구독한 적 없음**은
+  /// null, 개인은 `''`, 역할을 기다리는 그룹은 `'pending:<gid>'`, 역할까지
+  /// 확정된 그룹은 `'group:<gid>:<role>'`. 그룹 id는 Firestore 문서 id라
+  /// 빈 문자열일 수 없으므로 넷이 서로 충돌하지 않는다.
+  ///
+  /// 초기값이 `''`(개인)이 아니라 null인 이유: 생성자가 처음 호출할 때
+  /// `_groupViewModel.selectedGroupId`가 이미 null(개인)인 경우가 흔한데
+  /// (그룹 목록이 아직 로딩 중일 때가 그렇다), 초기값을 `''`로 두면
+  /// "처음부터 개인"과 "이미 개인을 구독 중"을 구별 못 해 **생성자의
+  /// 첫 구독 자체가 스킵된다.**
+  String? _subscribedScopeKey;
+
+  /// [groupId]·[role]의 scope 지문. `_subscribedScopeKey`와 비교하는
+  /// 유일한 통로로 둬서, 지문을 만드는 규칙이 두 곳에서 어긋나지 않게
+  /// 한다.
+  static String _scopeKeyFor(String? groupId, GroupRole? role) {
+    if (groupId == null) return '';
+    if (role == null) return 'pending:$groupId';
+    return 'group:$groupId:${role.name}';
+  }
 
   /// 목록 전체를 다시 읽는다. 재시도 버튼도 이 명령을 그대로 쓴다 —
   /// 옛 `ref.invalidate(boardListProvider)`가 하던 일이 ViewModel에서는
@@ -113,6 +157,17 @@ class BoardListViewModel extends ChangeNotifier {
   /// 화면에 그릴 보드. 최신순은 Repository가 정한다.
   List<Board> get boards => List.unmodifiable(_boards);
 
+  /// 이 화면에서 보드를 더하거나 이름·색을 바꾸거나 지울 수 있는가.
+  ///
+  /// My를 볼 때만 true다. 그룹 보드의 생성·수정·삭제는 관리자만 할 수
+  /// 있어야 하는데, 역할에 따라 그 조작을 보이거나 숨기는 일은 이 계획의
+  /// 뒤쪽 Task(그룹 보드 공개범위·viewer 읽기 전용 UI)의 몫이다. 그렇다고
+  /// 그때까지 아무나 그룹을 보는 채로 "+"를 누르게 둘 수는 없다 — 이
+  /// 화면의 [addBoard]는 여전히 [_ownerId]로 쓰므로, 그룹을 보면서 추가한
+  /// 보드는 그 그룹이 아니라 **내 개인 보드**로 조용히 생긴다. 그 혼란을
+  /// 막으려고 그룹을 보는 동안은 이 창 자체를 닫는다.
+  bool get canManageBoards => _groupViewModel.selectedGroupId == null;
+
   /// 한 보드의 태스크 수.
   ///
   /// [Command]가 아니다 — 삭제 확인창이 **열리기 전에** 결과를 await해서
@@ -131,7 +186,9 @@ class BoardListViewModel extends ChangeNotifier {
     // 손으로 끊는다 — 옛 `ref.onDispose(subscription.cancel)`의 자리다.
     // 흘려두면 떠난 화면의 snapshots() 리스너가 계속 돌고, 로그아웃 직후
     // 그 리스너가 permission-denied로 터진다.
-    _subscription.cancel();
+    _boardsSubscription?.cancel();
+    // 앱 전역 `GroupViewModel`의 리스너도 뗀다 — 생성자의 주석 참고.
+    _groupViewModel.removeListener(_onGroupChanged);
     _disposed = true;
 
     // 명령들은 dispose하지 않는다 — 다이얼로그가 ViewModel보다 오래 살 수
@@ -164,10 +221,66 @@ class BoardListViewModel extends ChangeNotifier {
   /// 재시도도 [load]가 받는다. 스트림이 회복하면 다음 이벤트로 알아서
   /// 되돌아온다.
   void _onStreamError(Object error, StackTrace stackTrace) {
-    _log.warning('board stream failed for owner $_ownerId', error, stackTrace);
+    _log.warning(
+      'board stream failed (scope=$_subscribedScopeKey, owner=$_ownerId)',
+      error,
+      stackTrace,
+    );
+  }
+
+  void _onGroupChanged() => _resubscribeBoards();
+
+  /// 지금 그룹 선택에 맞는 보드 구독을 연다. scope가 바뀌지 않았으면
+  /// 아무것도 하지 않는다([_subscribedScopeKey]의 머리말).
+  ///
+  /// **scope가 바뀌면 옛 구독을 끊고 목록부터 비운다.** 새 스트림의 첫
+  /// 이벤트가 오기 전까지 옛 그룹(또는 My)의 보드가 화면에 남아 있으면
+  /// 안 된다 — Task 9 필수 검증 4. 다음 [_onBoards] 호출이 그 빈 목록을
+  /// 채운다.
+  void _resubscribeBoards() {
+    final groupId = _groupViewModel.selectedGroupId;
+    final role = _groupViewModel.myRole;
+    final key = _scopeKeyFor(groupId, role);
+    if (key == _subscribedScopeKey) return;
+    _subscribedScopeKey = key;
+
+    _boardsSubscription?.cancel();
+    _boardsSubscription = null;
+    _boards = const [];
+    _notify();
+
+    if (groupId == null) {
+      _boardsSubscription = _boardRepository
+          .watchAll(ownerId: _ownerId)
+          .listen(_onBoards, onError: _onStreamError);
+      return;
+    }
+
+    if (role == null) {
+      // 역할이 아직 로딩 중이다(GroupViewModel이 myRole을 비동기로
+      // 조회한다) — 역할 없이는 그룹 쿼리의 minRole 필터를 만들 수
+      // 없고, 그 필터가 없는 그룹 쿼리는 문서 수와 무관하게
+      // permission-denied다(스파이크 참고). 역할이 오면 GroupViewModel이
+      // notifyListeners로 다시 불러주므로(`_onGroupChanged`) 그때
+      // 구독한다.
+      return;
+    }
+
+    _boardsSubscription = _boardRepository
+        .watchGroupBoards(groupId: groupId, myRole: role)
+        .listen(_onBoards, onError: _onStreamError);
   }
 
   Future<Result<void>> _load() async {
+    if (_groupViewModel.selectedGroupId != null) {
+      // 그룹을 보는 동안은 1회성 전체 로드 API가 없다 — Task 7이 그룹
+      // 범위에는 실시간 watch만 더했다(`BoardRepository.watchGroupBoards`).
+      // 그 구독이 이미 [_resubscribeBoards]로 열려 있으므로, 여기서는
+      // "로딩이 끝났다"는 Command 상태만 맞춰 준다 — 재시도 버튼을 눌러도
+      // 그룹 화면에서 추가로 할 일이 없다.
+      return const Result.ok(null);
+    }
+
     final result = await _boardRepository.loadAll(ownerId: _ownerId);
     switch (result) {
       case Ok(:final value):

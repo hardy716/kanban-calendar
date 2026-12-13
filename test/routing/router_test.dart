@@ -18,6 +18,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:kanban_board/data/repositories/auth/auth_repository.dart';
 import 'package:kanban_board/data/repositories/board/board_repository.dart';
+import 'package:kanban_board/data/repositories/group/group_repository_memory.dart';
 import 'package:kanban_board/data/repositories/task/task_repository.dart';
 import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository.dart';
@@ -30,6 +31,7 @@ import 'package:kanban_board/routing/router.dart';
 import 'package:kanban_board/routing/routes.dart';
 import 'package:kanban_board/ui/board_list/widgets/board_list_screen.dart';
 import 'package:kanban_board/ui/calendar/widgets/calendar_screen.dart';
+import 'package:kanban_board/ui/group/view_models/group_viewmodel.dart';
 import 'package:kanban_board/ui/settings/view_models/period_scope_viewmodel.dart';
 import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
 import 'package:kanban_board/ui/login/widgets/login_screen.dart';
@@ -78,10 +80,21 @@ Future<GoRouter> _mount(WidgetTester tester, AuthRepository auth) async {
   final goRouter = router(auth);
   addTearDown(goRouter.dispose);
 
+  final groupRepository = GroupRepositoryMemory();
+  addTearDown(groupRepository.dispose);
+  final groupViewModel = GroupViewModel(
+    groupRepository: groupRepository,
+    settingsRepository: InMemorySettingsRepository(),
+    authRepository: auth,
+  );
+  addTearDown(groupViewModel.dispose);
+
   await tester.pumpWidget(
     MultiProvider(
       providers: [
         ChangeNotifierProvider<AuthRepository>.value(value: auth),
+        // 보드 목록 AppBar의 그룹 드롭다운이 읽는다.
+        ChangeNotifierProvider.value(value: groupViewModel),
         Provider<BoardRepository>.value(value: boards),
         Provider<TaskRepository>.value(value: tasks),
         Provider.value(

@@ -8,8 +8,15 @@ class BoardCard extends StatelessWidget {
   final Board board;
   final Color iconColor;
   final VoidCallback onTap;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
+
+  /// null이면 수정·삭제 아이콘을 **그리지 않는다.**
+  ///
+  /// 그룹 보드를 볼 때가 그렇다 — `BoardListViewModel.canManageBoards`가
+  /// false면 `BoardListSection`이 둘 다 null로 넘긴다. 역할 기반 게이팅
+  /// (관리자만 수정 가능 등)은 이 계획의 뒤쪽 Task 몫이라, 지금은 "그룹을
+  /// 보는 동안은 이 화면에서 아무도 못 바꾼다"는 더 단순한 규칙만 지킨다.
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   const BoardCard({
     super.key,
@@ -51,17 +58,19 @@ class BoardCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.edit_outlined, size: 20),
-                    onPressed: onEdit,
-                    tooltip: l10n.edit,
-                  ),
-                  IconButton(
-                    icon: Icon(Icons.delete_outlined,
-                        size: 20, color: theme.colorScheme.error),
-                    onPressed: onDelete,
-                    tooltip: l10n.delete,
-                  ),
+                  if (onEdit != null)
+                    IconButton(
+                      icon: const Icon(Icons.edit_outlined, size: 20),
+                      onPressed: onEdit,
+                      tooltip: l10n.edit,
+                    ),
+                  if (onDelete != null)
+                    IconButton(
+                      icon: Icon(Icons.delete_outlined,
+                          size: 20, color: theme.colorScheme.error),
+                      onPressed: onDelete,
+                      tooltip: l10n.delete,
+                    ),
                 ],
               ),
               const Spacer(),

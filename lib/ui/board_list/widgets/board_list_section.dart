@@ -123,8 +123,14 @@ class BoardListSection extends StatelessWidget {
                   pathParameters: {'boardId': board.id},
                 );
               },
-              onEdit: () => showEditBoardDialog(context, viewModel, board),
-              onDelete: () => showDeleteBoardDialog(context, viewModel, board),
+              // 그룹을 보는 동안은 둘 다 null이다 — `BoardCard`의
+              // dartdoc과 `BoardListViewModel.canManageBoards` 참고.
+              onEdit: viewModel.canManageBoards
+                  ? () => showEditBoardDialog(context, viewModel, board)
+                  : null,
+              onDelete: viewModel.canManageBoards
+                  ? () => showDeleteBoardDialog(context, viewModel, board)
+                  : null,
             );
           },
         );

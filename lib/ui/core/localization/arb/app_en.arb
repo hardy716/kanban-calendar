@@ -269,5 +269,8 @@
   "periodToday": "Today",
   "periodPrevious": "Previous",
   "periodNext": "Next",
-  "nothingInPeriod": "Nothing to show in this period"
+  "nothingInPeriod": "Nothing to show in this period",
+  "switchGroup": "Switch group",
+  "createGroup": "Create group",
+  "joinGroupByCode": "Join with code"
 }

@@ -12,6 +12,8 @@ import '../../account/widgets/account_menu_button.dart';
 import '../../account/widgets/logout_button.dart';
 import '../../settings/view_models/locale_viewmodel.dart';
 import '../../settings/widgets/app_settings_menu.dart';
+import '../../group/view_models/group_viewmodel.dart';
+import '../../group/widgets/group_dropdown.dart';
 import '../view_models/board_list_viewmodel.dart';
 import 'board_add_button.dart';
 import 'board_list_section.dart';
@@ -97,7 +99,11 @@ class _BoardListScreenState extends State<BoardListScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
-          title: Text(AppLocalizations.of(context).myBoards),
+          // 옛 `Text(l10n.myBoards)` 타이틀의 자리 — 이제 My와 내 그룹
+          // 사이를 고르는 드롭다운이다(Task 9). `GroupViewModel`은 앱
+          // 전역이라 여기서 만들지 않고 읽기만 한다 — `AppSettingsMenu`가
+          // `ThemeViewModel`·`LocaleViewModel`을 받는 것과 같은 자리다.
+          title: GroupDropdown(viewModel: context.read<GroupViewModel>()),
           actions: [
             IconButton(
               icon: const Icon(Icons.calendar_month),
@@ -130,6 +136,16 @@ class _BoardListScreenState extends State<BoardListScreen> {
           bottom: false,
           child: BoardListSection(viewModel: widget.viewModel),
         ),
-        floatingActionButton: BoardAddButton(viewModel: widget.viewModel),
+        // 그룹을 보는 동안은 FAB 자체를 치운다 —
+        // [BoardListViewModel.canManageBoards]의 dartdoc 참고. 새 알림은
+        // `widget.viewModel`이 이미 그룹 전환에 맞춰 보내주므로(그룹이
+        // 바뀌면 `_resubscribeBoards`가 `notifyListeners`한다), 따로
+        // `GroupViewModel`을 또 듣지 않는다.
+        floatingActionButton: ListenableBuilder(
+          listenable: widget.viewModel,
+          builder: (context, _) => widget.viewModel.canManageBoards
+              ? BoardAddButton(viewModel: widget.viewModel)
+              : const SizedBox.shrink(),
+        ),
       );
 }

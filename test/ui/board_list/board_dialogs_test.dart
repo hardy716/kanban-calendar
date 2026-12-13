@@ -11,18 +11,23 @@
 // 구분할 수 없어 게이트4가 공허해진다.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kanban_board/data/repositories/auth/auth_repository_memory.dart';
+import 'package:kanban_board/data/repositories/group/group_repository_memory.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import 'package:kanban_board/ui/board_list/view_models/board_list_viewmodel.dart';
 import 'package:kanban_board/ui/board_list/widgets/board_dialogs.dart';
 import 'package:kanban_board/ui/core/themes/board_color.dart';
+import 'package:kanban_board/ui/group/view_models/group_viewmodel.dart';
 import 'package:kanban_board/utils/result.dart';
 
 import '../../helpers/localized.dart';
 
 import '../../data/repositories/board_repository_test.dart'
     show InMemoryBoardRepository;
+import '../../data/repositories/settings_repository_test.dart'
+    show InMemorySettingsRepository;
 import '../../data/repositories/task_repository_test.dart'
     show InMemoryTaskRepository;
 
@@ -82,6 +87,16 @@ void main() {
       WidgetTester tester, Board board) async {
     boards.boardsByOwner[_ownerId] = [board];
 
+    final groupRepository = GroupRepositoryMemory();
+    addTearDown(groupRepository.dispose);
+    // 이 파일은 My(개인) 색 선택 게이트만 본다 — 그룹은 쓰지 않는다.
+    final groupViewModel = GroupViewModel(
+      groupRepository: groupRepository,
+      settingsRepository: InMemorySettingsRepository(),
+      authRepository: AuthRepositoryMemory(demoUserId: _ownerId),
+    );
+    addTearDown(groupViewModel.dispose);
+
     final viewModel = BoardListViewModel(
       boardRepository: boards,
       taskRepository: tasks,
@@ -90,6 +105,7 @@ void main() {
         taskRepository: tasks,
         historyRepository: TaskHistoryRepositoryMemory(),
       ),
+      groupViewModel: groupViewModel,
       ownerId: _ownerId,
     );
     addTearDown(viewModel.dispose);
