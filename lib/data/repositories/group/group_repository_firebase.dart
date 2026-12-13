@@ -1,0 +1,225 @@
+import '../shared/retry.dart';
+import '../shared/firebase_app_error.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:logging/logging.dart';
+
+import '../../../domain/models/group/group.dart';
+import '../../../domain/models/group/group_member.dart';
+import '../../../domain/models/group/group_role.dart';
+import '../../../utils/result.dart';
+import '../../services/firestore_service.dart';
+import '../../services/model/group_api_model.dart';
+import 'group_repository.dart';
+
+/// [GroupRepository]의 Firebase 구현.
+///
+/// `groups/{gid}`와 그 하위 컬렉션 `groups/{gid}/members/{uid}`를 함께
+/// 다룬다 — 두 컬렉션의 짝이 "그룹 하나"라는 단위를 이루므로 Repository를
+/// 쪼개지 않았다(`task_history_repository_firebase.dart`가 `tasks`를 모르는
+/// 것과 달리, 여기서는 멤버가 그룹 없이 존재할 수 없다).
+///
+/// **재시도**: 읽기·`rename`·`setRole`·`removeMember`·`leave`·`delete`는
+/// 전부 멱등이라 `withRetry`로 감쌌다 — 같은 값을 다시 쓰거나, 이미 없는
+/// 문서를 다시 지우거나, 이미 나간 멤버를 다시 지우는 것은 몇 번을 해도
+/// 결과가 같다. [create]만 뺐다 — `TaskRepositoryFirebase.add`와 같은
+/// 이유로, 매 시도마다 Firestore가 새 그룹 id를 발급해 재시도가 그룹을
+/// 두 개 만든다.
+///
+/// **[create]의 한계**: 그룹 문서와 함께 만드는 사람의 admin 멤버 문서를
+/// 같은 배치에 담지만, 이 커밋 시점에는 `firestore.rules`의 멤버 `create`
+/// 규칙이 `inviteGrants`(초대 코드 검증)를 **무조건** 요구한다 — 초대
+/// 없이 자기 자신을 admin으로 bootstrap하는 경로가 규칙에 없다. 즉 이
+/// 메서드는 `GroupRepository.create`의 계약(만든 사람이 즉시 admin
+/// 멤버가 된다)을 코드로는 그대로 따르지만, **운영 규칙 아래서는 이
+/// 배치가 거부된다** — 에뮬레이터로 직접 확인했다(아래 위치의 규칙
+/// 테스트 "코드 없이 멤버 문서를 만들지 못한다"가 바로 이 경로를 덮는다).
+/// 이 간극을 규칙으로 메우는 일은 이 Task의 범위 밖이다(초대 코드 규칙은
+/// Task 4) — 보고서에 명시했다.
+class GroupRepositoryFirebase implements GroupRepository {
+  GroupRepositoryFirebase({required FirestoreService firestoreService})
+      : _firestore = firestoreService;
+
+  static const String _groupsCollection = 'groups';
+  static const String _membersSubcollection = 'members';
+
+  final FirestoreService _firestore;
+  final Logger _log = Logger('GroupRepositoryFirebase');
+
+  CollectionReference<Map<String, dynamic>> get _groupsRef =>
+      _firestore.collection(_groupsCollection);
+
+  CollectionReference<Map<String, dynamic>> _membersRef(String groupId) =>
+      _groupsRef.doc(groupId).collection(_membersSubcollection);
+
+  /// `groups/*/members`를 경로와 무관하게 가로지르는 쿼리. "내가 속한
+  /// 그룹"은 그룹마다 하나씩 도는 것이 아니라 이 쿼리 하나로 찾는다 —
+  /// `request.resource.data.uid == request.auth.uid`만 보는 와일드카드
+  /// 규칙(`match /{path=**}/members/{uid}`)이 바로 이 모양의 쿼리를 위해
+  /// 있다.
+  Query<Map<String, dynamic>> get _allMembers =>
+      _firestore.collectionGroup(_membersSubcollection);
+
+  List<GroupMember> _toMembers(QuerySnapshot<Map<String, dynamic>> snapshot) =>
+      snapshot.docs.map(groupMemberFromFirestore).toList();
+
+  @override
+  Stream<List<Group>> watchMyGroups({required String uid}) {
+    // collectionGroup 쿼리는 멤버십 문서만 준다 — 그룹 이름 등은 따로
+    // 읽어야 한다. 각 groupId를 **단건** get()으로 읽는 것이 핵심이다:
+    // `groups/{gid}` 읽기 규칙은 경로 하나(`membershipPath(gid)`)만 보므로
+    // 단건 읽기 N번은 스파이크가 측정한 "쿼리 하나 안에서 서로 다른 경로가
+    // 쌓이는" 예산과 무관하다 — 그 예산은 **하나의 list 쿼리** 안에서만
+    // 적용된다.
+    return _allMembers.where('uid', isEqualTo: uid).snapshots().asyncMap((
+      snapshot,
+    ) async {
+      final groupIds =
+          snapshot.docs
+              .map((doc) => groupMemberFromFirestore(doc).groupId)
+              .where((id) => id.isNotEmpty)
+              .toSet()
+              .toList();
+      if (groupIds.isEmpty) return const <Group>[];
+
+      final docs = await Future.wait(
+        groupIds.map((id) => _groupsRef.doc(id).get()),
+      );
+      final groups =
+          docs
+              .where((doc) => doc.exists)
+              .map(groupFromFirestore)
+              .toList();
+      groups.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return groups;
+    });
+  }
+
+  @override
+  Stream<List<GroupMember>> watchMembers({required String groupId}) =>
+      _membersRef(groupId).snapshots().map(_toMembers);
+
+  @override
+  Future<Result<GroupRole?>> myRole({
+    required String groupId,
+    required String uid,
+  }) =>
+      withRetry(() async {
+        try {
+          final doc = await _membersRef(groupId).doc(uid).get();
+          if (!doc.exists) return const Result.ok(null);
+          return Result.ok(groupMemberFromFirestore(doc).role);
+        } on Exception catch (e, s) {
+          _log.warning('myRole failed for $groupId/$uid', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  @override
+  Future<Result<Group>> create({
+    required String ownerId,
+    required String name,
+  }) async {
+    try {
+      // 자동 id를 미리 받는다 — 그룹 문서와 admin 멤버 문서가 같은 id를
+      // 가리켜야 하고, 둘을 한 배치에 담으려면 커밋 전에 id가 있어야 한다.
+      final ref = _groupsRef.doc();
+      final now = DateTime.now();
+      final group = Group(
+        id: ref.id,
+        name: name,
+        ownerId: ownerId,
+        createdAt: now,
+      );
+      final admin = GroupMember(
+        uid: ownerId,
+        groupId: ref.id,
+        role: GroupRole.admin,
+        joinedAt: now,
+      );
+
+      final batch = _firestore.batch();
+      batch.set(ref, group.toFirestore());
+      batch.set(_membersRef(ref.id).doc(ownerId), admin.toFirestore());
+      await batch.commit();
+
+      return Result.ok(group);
+    } on Exception catch (e, s) {
+      _log.warning('create failed', e, s);
+      return Result.error(firebaseAppError(e, s));
+    }
+  }
+
+  @override
+  Future<Result<void>> rename({
+    required String groupId,
+    required String name,
+  }) =>
+      withRetry(() async {
+        try {
+          await _groupsRef.doc(groupId).update({
+            'name': name,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+          return const Result.ok(null);
+        } on Exception catch (e, s) {
+          _log.warning('rename failed for $groupId', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  @override
+  Future<Result<void>> delete(String groupId) =>
+      withRetry(() async {
+        try {
+          // 하위 컬렉션(members)은 지우지 않는다 — `GroupRepository.delete`의
+          // 계약 그대로, 보드·태스크·히스토리처럼 연쇄 삭제는 UseCase의 몫
+          // (Task 15)이다.
+          await _groupsRef.doc(groupId).delete();
+          return const Result.ok(null);
+        } on Exception catch (e, s) {
+          _log.warning('delete failed for $groupId', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  @override
+  Future<Result<void>> setRole({
+    required String groupId,
+    required String uid,
+    required GroupRole role,
+  }) =>
+      withRetry(() async {
+        try {
+          await _membersRef(groupId).doc(uid).update({'role': role.name});
+          return const Result.ok(null);
+        } on Exception catch (e, s) {
+          _log.warning('setRole failed for $groupId/$uid', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  @override
+  Future<Result<void>> removeMember({
+    required String groupId,
+    required String uid,
+  }) =>
+      withRetry(() async {
+        try {
+          await _membersRef(groupId).doc(uid).delete();
+          return const Result.ok(null);
+        } on Exception catch (e, s) {
+          _log.warning('removeMember failed for $groupId/$uid', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  @override
+  Future<Result<void>> leave({
+    required String groupId,
+    required String uid,
+  }) =>
+      // 저장소 동작은 removeMember와 같다 — 이름을 가른 이유는 호출부의
+      // 의도(추방 대 자진 탈퇴)를 코드에서 구별하기 위해서다
+      // (`GroupRepository.leave`의 dartdoc 참고).
+      removeMember(groupId: groupId, uid: uid);
+}

@@ -194,9 +194,88 @@ service cloud.firestore {
                             && bootstrapDocOnly();
     }
 
-    // 스파이크용 최소판. 쓰기 규칙은 Plan 03에서 채운다.
+    // 그룹 문서. 소유자는 **만들 때 정해지고 그 뒤로 바뀌지 않는다** —
+    // tasks·boards의 ownerUnchanged()와 같은 이유다.
+    match /groups/{gid} {
+      allow read: if verified() && exists(membershipPath(gid));
+
+      allow create: if verified()
+                    && isOwner(request.resource.data.ownerId)
+                    && boundedText(request.resource.data.name, 50);
+
+      allow update: if verified()
+                    && hasRole(gid, 'admin')
+                    && ownerUnchanged()
+                    && boundedText(request.resource.data.name, 50);
+
+      // 그룹 삭제는 소유자만. 관리자도 못 지운다 — 관리자는 여럿일 수 있고,
+      // 그룹을 지우면 그 안의 보드·태스크·히스토리가 전부 닿지 못하게 된다.
+      allow delete: if verified() && isOwner(resource.data.ownerId);
+    }
+
+    function isGroupOwner(gid, uid) {
+      return exists(/databases/$(database)/documents/groups/$(gid))
+             && get(/databases/$(database)/documents/groups/$(gid)).data.ownerId == uid;
+    }
+
+    // 요청 본문에 실린 코드가 이 그룹의 유효한 초대장이고, 역할이 일치하는가.
+    //
+    // 가입을 "자기 멤버 문서 생성"으로 만든 이유가 이 함수다 — 코드가
+    // request.resource.data에 들어오므로 규칙이 읽을 수 있다.
+    function inviteGrants(gid, d) {
+      return 'code' in d
+             && exists(/databases/$(database)/documents/inviteCodes/$(d.code))
+             && inviteValid(get(/databases/$(database)/documents/inviteCodes/$(d.code)).data, gid, d.role);
+    }
+
+    function inviteValid(invite, gid, role) {
+      return invite.groupId == gid
+             && invite.role == role
+             && invite.revoked == false
+             && invite.expiresAt > request.time
+             && invite.useCount < invite.maxUses;
+    }
+
+    // 멤버십. **각자 자기 문서를 소유한다** — 가입이 자기 문서 생성이어야
+    // 초대 코드를 요청 본문에 실어 규칙에 전달할 수 있다. 그룹 문서의 배열에
+    // 넣는 방식으로는 "어떤 코드로 들어왔는지"를 규칙이 알 방법이 없다.
     match /groups/{gid}/members/{uid} {
-      allow read: if request.auth != null && request.auth.uid == uid;
+      allow read: if verified()
+                  && (request.auth.uid == uid || hasRole(gid, 'admin'));
+
+      // 가입: 자기 문서만, 유효한 초대 코드와 함께, 초대장이 정한 역할로.
+      allow create: if verified()
+                    && request.auth.uid == uid
+                    && request.resource.data.uid == uid
+                    && request.resource.data.groupId == gid
+                    && validRole(request.resource.data.role)
+                    && inviteGrants(gid, request.resource.data);
+
+      // 역할 변경은 관리자만. 자기 역할은 못 바꾼다 — 마지막 관리자가
+      // 스스로를 강등하면 그룹에 관리자가 없어진다.
+      allow update: if verified()
+                    && hasRole(gid, 'admin')
+                    && request.auth.uid != uid
+                    && validRole(request.resource.data.role)
+                    && request.resource.data.uid == resource.data.uid;
+
+      // 탈퇴(본인)와 추방(관리자) 둘 다. 소유자는 탈퇴할 수 없다 —
+      // 소유자 없는 그룹은 아무도 지울 수 없다.
+      allow delete: if verified()
+                    && (request.auth.uid == uid || hasRole(gid, 'admin'))
+                    && !isGroupOwner(gid, uid);
+    }
+
+    // `collectionGroup` 쿼리에는 별도 블록이 필요하다. 위
+    // `match /groups/{gid}/members/{uid}`는 그 경로의 문서만 덮고, "내 그룹
+    // 목록"(`collectionGroup('members')`)은 **덮지 않는다.**
+    match /{path=**}/members/{uid} {
+      // 자기 멤버 문서만 긁어갈 수 있다. 그룹 전체 멤버 목록은 위의
+      // 경로 한정 블록이 담당한다 — 그쪽은 gid가 경로에 박혀 있어
+      // admin 여부를 경로만으로 판정할 수 있다.
+      //
+      // **읽기만 연다.** 쓰기를 열면 */members/* 어디에나 문서를 만들 수 있다.
+      allow read: if verified() && resource.data.uid == request.auth.uid;
     }
   }
 }

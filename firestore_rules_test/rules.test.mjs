@@ -16,6 +16,10 @@ import {
   doc, getDoc, setDoc, updateDoc, deleteDoc,
   collection, query, where, getDocs, writeBatch, serverTimestamp,
 } from 'firebase/firestore';
+// Plan 03 Task 3 전용 — "내 그룹 목록"은 collectionGroup('members') 쿼리로
+// 찾는다. 기존 import 줄을 건드리지 않으려고 따로 뺐다(diff를 한 줄도
+// 건드리지 않아야 한다는 제약).
+import { collectionGroup } from 'firebase/firestore';
 
 const ALICE = 'alice-uid';
 const BOB = 'bob-uid';
@@ -611,5 +615,275 @@ describe('taskHistory — 소유권', () => {
       setDoc(doc(verified(ALICE), 'taskHistory/s1_20261207'),
              history(ALICE, { title: 'x'.repeat(201) })),
     );
+  });
+});
+
+// Plan 03 Task 3 — 그룹 문서, 멤버십 쓰기, collectionGroup 읽기.
+//
+// 초대 코드(inviteCodes) 자체의 규칙은 아직 없다(Task 4). 그래도
+// inviteGrants/inviteValid는 이미 멤버 create 규칙이 쓰므로, 유효한 초대를
+// 가정하는 테스트는 `seed()`로 inviteCodes 문서를 규칙 우회해 심는다 —
+// 위 스파이크 describe가 멤버·보드 문서를 심을 때와 같은 방법이다.
+const groupDoc = (ownerId, over = {}) => ({
+  ownerId,
+  name: 'a group',
+  createdAt: new Date(),
+  ...over,
+});
+
+const inviteCode = (gid, role, over = {}) => ({
+  groupId: gid,
+  role,
+  createdBy: ALICE,
+  expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+  maxUses: 1,
+  useCount: 0,
+  revoked: false,
+  ...over,
+});
+
+describe('groups/{gid}', () => {
+  test('비멤버는 그룹 문서를 읽지 못한다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await assertFails(getDoc(doc(verified(BOB), `groups/${GID}`)));
+  });
+
+  test('멤버는 그룹 문서를 읽는다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed(`groups/${GID}/members/${BOB}`, membership(BOB, GID, 'editor'));
+    await assertSucceeds(getDoc(doc(verified(BOB), `groups/${GID}`)));
+  });
+
+  test('admin이 아닌 멤버는 그룹 이름을 바꾸지 못한다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed(`groups/${GID}/members/${BOB}`, membership(BOB, GID, 'editor'));
+    await assertFails(
+      updateDoc(doc(verified(BOB), `groups/${GID}`), { name: 'renamed' }),
+    );
+  });
+
+  test('admin 멤버는 그룹 이름을 바꾼다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed(`groups/${GID}/members/${BOB}`, membership(BOB, GID, 'admin'));
+    await assertSucceeds(
+      updateDoc(doc(verified(BOB), `groups/${GID}`), { name: 'renamed' }),
+    );
+  });
+
+  test('ownerId를 남에게 넘기는 update는 거부된다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await assertFails(
+      updateDoc(doc(verified(ALICE), `groups/${GID}`), { ownerId: BOB }),
+    );
+  });
+
+  test('관리자도 그룹을 삭제하지 못한다 — 소유자만 가능하다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed(`groups/${GID}/members/${BOB}`, membership(BOB, GID, 'admin'));
+    await assertFails(deleteDoc(doc(verified(BOB), `groups/${GID}`)));
+  });
+
+  test('소유자는 그룹을 삭제한다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await assertSucceeds(deleteDoc(doc(verified(ALICE), `groups/${GID}`)));
+  });
+});
+
+describe('groups/{gid}/members/{uid} — 가입(create)', () => {
+  test('남의 멤버 문서를 만들지 못한다 — uid 불일치', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed('inviteCodes/CODE1', inviteCode(GID, 'editor'));
+    await assertFails(
+      setDoc(doc(verified(BOB), `groups/${GID}/members/${ALICE}`), {
+        ...membership(ALICE, GID, 'editor'),
+        code: 'CODE1',
+      }),
+    );
+  });
+
+  // 코드 없이는 못 만든다 — **그룹 소유자 본인의 admin bootstrap도
+  // 포함한다.** inviteGrants가 무조건 'code' in d를 요구하므로, 초대
+  // 없이 자기 자신을 admin으로 만드는 경로가 이 규칙에는 없다. 그
+  // 간극은 Task 3의 범위 밖이다(초대 코드 자체의 규칙은 Task 4) —
+  // 보고서에 명시한다.
+  test('코드 없이 멤버 문서를 만들지 못한다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await assertFails(
+      setDoc(doc(verified(ALICE), `groups/${GID}/members/${ALICE}`),
+             membership(ALICE, GID, 'admin')),
+    );
+  });
+
+  test('만료된 코드로는 가입하지 못한다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed('inviteCodes/EXPIRED1', inviteCode(GID, 'editor', {
+      expiresAt: new Date(Date.now() - 1000),
+    }));
+    await assertFails(
+      setDoc(doc(verified(BOB), `groups/${GID}/members/${BOB}`), {
+        ...membership(BOB, GID, 'editor'),
+        code: 'EXPIRED1',
+      }),
+    );
+  });
+
+  test('maxUses를 채운 코드로는 가입하지 못한다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed('inviteCodes/USED1', inviteCode(GID, 'editor', {
+      maxUses: 1,
+      useCount: 1,
+    }));
+    await assertFails(
+      setDoc(doc(verified(BOB), `groups/${GID}/members/${BOB}`), {
+        ...membership(BOB, GID, 'editor'),
+        code: 'USED1',
+      }),
+    );
+  });
+
+  test('폐기된(revoked) 코드로는 가입하지 못한다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed('inviteCodes/REVOKED1', inviteCode(GID, 'editor', {
+      revoked: true,
+    }));
+    await assertFails(
+      setDoc(doc(verified(BOB), `groups/${GID}/members/${BOB}`), {
+        ...membership(BOB, GID, 'editor'),
+        code: 'REVOKED1',
+      }),
+    );
+  });
+
+  test('초대장의 역할과 다른 역할로는 가입하지 못한다 — editor 초대장으로 admin 시도', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed('inviteCodes/EDITOR1', inviteCode(GID, 'editor'));
+    await assertFails(
+      setDoc(doc(verified(BOB), `groups/${GID}/members/${BOB}`), {
+        ...membership(BOB, GID, 'admin'),
+        code: 'EDITOR1',
+      }),
+    );
+  });
+
+  test('초대장과 일치하는 역할로는 가입한다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed('inviteCodes/EDITOR2', inviteCode(GID, 'editor'));
+    await assertSucceeds(
+      setDoc(doc(verified(BOB), `groups/${GID}/members/${BOB}`), {
+        ...membership(BOB, GID, 'editor'),
+        code: 'EDITOR2',
+      }),
+    );
+  });
+});
+
+describe('groups/{gid}/members/{uid} — 역할 변경(update)·탈퇴·추방(delete)', () => {
+  test('관리자는 남의 역할을 바꾼다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await seed(`groups/${GID}/members/${BOB}`, membership(BOB, GID, 'viewer'));
+    await assertSucceeds(
+      updateDoc(doc(verified(ALICE), `groups/${GID}/members/${BOB}`),
+                { role: 'editor' }),
+    );
+  });
+
+  test('관리자도 자기 역할은 못 바꾼다 — 마지막 관리자의 자기 강등을 막는다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await assertFails(
+      updateDoc(doc(verified(ALICE), `groups/${GID}/members/${ALICE}`),
+                { role: 'viewer' }),
+    );
+  });
+
+  test('admin이 아닌 멤버는 남의 역할을 바꾸지 못한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed(`groups/${GID}/members/${BOB}`, membership(BOB, GID, 'viewer'));
+    await assertFails(
+      updateDoc(doc(verified(ALICE), `groups/${GID}/members/${BOB}`),
+                { role: 'editor' }),
+    );
+  });
+
+  test('본인은 탈퇴할 수 있다 — 소유자가 아니면', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed(`groups/${GID}/members/${BOB}`, membership(BOB, GID, 'viewer'));
+    await assertSucceeds(
+      deleteDoc(doc(verified(BOB), `groups/${GID}/members/${BOB}`)),
+    );
+  });
+
+  test('관리자는 비소유자 멤버를 추방한다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await seed(`groups/${GID}/members/${BOB}`, membership(BOB, GID, 'viewer'));
+    await assertSucceeds(
+      deleteDoc(doc(verified(ALICE), `groups/${GID}/members/${BOB}`)),
+    );
+  });
+
+  test('소유자의 멤버 문서는 본인도 삭제하지 못한다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await assertFails(
+      deleteDoc(doc(verified(ALICE), `groups/${GID}/members/${ALICE}`)),
+    );
+  });
+
+  test('소유자의 멤버 문서는 다른 관리자도 삭제하지 못한다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await seed(`groups/${GID}/members/${BOB}`, membership(BOB, GID, 'admin'));
+    await assertFails(
+      deleteDoc(doc(verified(BOB), `groups/${GID}/members/${ALICE}`)),
+    );
+  });
+});
+
+describe('members collectionGroup — "내 그룹 목록"', () => {
+  test('내 uid로 거르는 쿼리는 통과한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    const db = verified(ALICE);
+    const q = query(collectionGroup(db, 'members'), where('uid', '==', ALICE));
+    const snap = await assertSucceeds(getDocs(q));
+    assert.equal(snap.size, 1);
+  });
+
+  test('남의 uid로 거르는 쿼리는 거부된다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    const db = verified(BOB);
+    const q = query(collectionGroup(db, 'members'), where('uid', '==', ALICE));
+    await assertFails(getDocs(q));
+  });
+});
+
+// 기존 59개 테스트의 어떤 줄도 고치지 않았다는 것은 테스트가 아니라 git
+// diff로 확인한다 — `git diff 027e2a8 HEAD -- firestore_rules_test/rules.test.mjs
+// | grep '^-' | grep -v '^---'`가 비어야 한다. 보고서에 그 명령의 출력을
+// 그대로 싣는다.
+
+// 조회 제한 재확인: 멤버 20명짜리 그룹의 멤버 목록 쿼리.
+//
+// 위 "규칙 조회 제한 스파이크"는 **보드** 쿼리(where('groupId',...))에서
+// 경로 하나로 묶이는 것을 쟀다. 여기서는 **멤버 목록 자체**를 읽는
+// 쿼리다 — 읽기 규칙이 `request.auth.uid == uid || hasRole(gid,'admin')`
+// 이므로, admin으로 읽으면 20개 문서 전부가 hasRole 쪽으로 평가되고
+// hasRole이 보는 경로는 요청자 자신의 membershipPath(gid) **하나뿐**이다.
+// 이 쿼리 모양에서도 스파이크의 전제가 성립하는지가 핵심이다.
+describe('groups/{gid}/members — 조회 제한(멤버 20명)', () => {
+  test('멤버 20명짜리 그룹의 멤버 목록 쿼리가 통과한다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    for (let i = 0; i < 19; i++) {
+      await seed(`groups/${GID}/members/member${i}`,
+                 membership(`member${i}`, GID, 'viewer'));
+    }
+
+    const db = verified(ALICE);
+    const snap = await assertSucceeds(
+      getDocs(collection(db, `groups/${GID}/members`)),
+    );
+    assert.equal(snap.size, 20, '20개 전부 돌아와야 한다');
   });
 });

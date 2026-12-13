@@ -46,6 +46,12 @@ class _FlakyFirestoreService implements FirestoreService {
   }
 
   @override
+  Query<Map<String, dynamic>> collectionGroup(String name) {
+    _maybeThrow();
+    return _inner.collectionGroup(name);
+  }
+
+  @override
   WriteBatch batch() => _inner.batch();
 
   @override
@@ -146,6 +152,10 @@ class _DenyingFirestoreService implements FirestoreService {
       code: 'permission-denied',
     );
   }
+
+  @override
+  Query<Map<String, dynamic>> collectionGroup(String name) =>
+      throw UnimplementedError();
 
   @override
   WriteBatch batch() => throw UnimplementedError();
