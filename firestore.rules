@@ -141,6 +141,28 @@ service cloud.firestore {
                     && boundedText(request.resource.data.name, 100);
     }
 
+    // 지나간 반복 회차의 기록(1.1.0).
+    //
+    // tasks와 모양이 같다 — ownerId 필드로 소유자를 판정하고 생성 후 불변.
+    // 다른 점은 하나다: **같은 문서를 다시 쓰는 것이 정상 경로다.** 전진
+    // 패스가 멱등이려면 `{seriesId}_{yyyyMMdd}` id로 몇 번이고 set할 수
+    // 있어야 한다. 그래서 create와 update를 가르지 않고 write로 둔다.
+    //
+    // ownerUnchanged()는 update에만 걸 수 있다(resource.data가 쓰기 전
+    // 문서를 가리키므로 create에는 없다). 그래서 둘을 따로 쓴다.
+    match /taskHistory/{historyId} {
+      allow read, delete: if verified() && isOwner(resource.data.ownerId);
+
+      allow create: if verified()
+                    && isOwner(request.resource.data.ownerId)
+                    && boundedText(request.resource.data.title, 200);
+
+      allow update: if verified()
+                    && isOwner(resource.data.ownerId)
+                    && ownerUnchanged()
+                    && boundedText(request.resource.data.title, 200);
+    }
+
     // 부트스트랩 문서에 담기는 것은 email과 createdAt **둘뿐이다.**
     //
     // 그 사실을 규칙으로도 못 박는다. 아래 `users/{userId}`는 미인증 계정도

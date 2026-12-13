@@ -550,3 +550,66 @@ describe('tasks — 반복 필드 (1.1.0)', () => {
     );
   });
 });
+
+const history = (ownerId, over = {}) => ({
+  ownerId,
+  seriesId: 's1',
+  boardId: 'b1',
+  title: '쓰레기 버리기',
+  occurrenceDate: new Date('2026-12-07'),
+  done: false,
+  recordedAt: new Date(),
+  ...over,
+});
+
+describe('taskHistory — 소유권', () => {
+  test('소유자는 자기 기록을 읽는다', async () => {
+    await seed('taskHistory/s1_20261207', history(ALICE));
+    await assertSucceeds(getDoc(doc(verified(ALICE), 'taskHistory/s1_20261207')));
+  });
+
+  test('남의 기록은 읽지 못한다', async () => {
+    await seed('taskHistory/s1_20261207', history(ALICE));
+    await assertFails(getDoc(doc(verified(BOB), 'taskHistory/s1_20261207')));
+  });
+
+  test('자기 uid로 쓰는 것은 된다', async () => {
+    await assertSucceeds(
+      setDoc(doc(verified(ALICE), 'taskHistory/s1_20261207'), history(ALICE)),
+    );
+  });
+
+  test('남의 uid로 쓰는 것은 안 된다', async () => {
+    await assertFails(
+      setDoc(doc(verified(BOB), 'taskHistory/s1_20261207'), history(ALICE)),
+    );
+  });
+
+  test('같은 문서를 다시 쓰는 것은 된다 — 전진 패스가 멱등이려면 필요하다', async () => {
+    await seed('taskHistory/s1_20261207', history(ALICE));
+    await assertSucceeds(
+      setDoc(doc(verified(ALICE), 'taskHistory/s1_20261207'),
+             history(ALICE, { done: true })),
+    );
+  });
+
+  test('소유권을 남에게 넘기는 수정은 거부된다', async () => {
+    await seed('taskHistory/s1_20261207', history(ALICE));
+    await assertFails(
+      updateDoc(doc(verified(ALICE), 'taskHistory/s1_20261207'), { ownerId: BOB }),
+    );
+  });
+
+  test('이메일 미인증 계정은 쓰지 못한다', async () => {
+    await assertFails(
+      setDoc(doc(unverified(ALICE), 'taskHistory/s1_20261207'), history(ALICE)),
+    );
+  });
+
+  test('제목이 200자를 넘으면 거부된다', async () => {
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'taskHistory/s1_20261207'),
+             history(ALICE, { title: 'x'.repeat(201) })),
+    );
+  });
+});
