@@ -14,11 +14,14 @@ import 'package:kanban_board/domain/use_cases/task/milestone_tasks_use_case.dart
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/ui/kanban/view_models/kanban_viewmodel.dart';
 import 'package:kanban_board/ui/kanban/widgets/kanban_board_view.dart';
+import 'package:kanban_board/ui/settings/view_models/period_scope_viewmodel.dart';
 
 import '../../helpers/localized.dart';
 
 import '../../data/repositories/board_repository_test.dart'
     show InMemoryBoardRepository;
+import '../../data/repositories/settings_repository_test.dart'
+    show InMemorySettingsRepository;
 import '../../data/repositories/task_repository_test.dart'
     show InMemoryTaskRepository;
 
@@ -68,6 +71,10 @@ void main() {
       boardRepository: boards,
       visibleTasksUseCase: const VisibleTasksUseCase(),
       milestoneTasksUseCase: MilestoneTasksUseCase(taskRepository: tasks),
+      periodScopeViewModel: PeriodScopeViewModel(
+        settingsRepository: InMemorySettingsRepository(),
+        today: DateTime(2026, 10, 9),
+      ),
       ownerId: ownerId,
       boardId: boardId,
     );

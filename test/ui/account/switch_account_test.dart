@@ -36,6 +36,7 @@ import 'package:kanban_board/domain/use_cases/task/milestone_tasks_use_case.dart
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/routing/router.dart';
 import 'package:kanban_board/ui/account/widgets/account_menu_button.dart';
+import 'package:kanban_board/ui/settings/view_models/period_scope_viewmodel.dart';
 import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
 
 import '../../helpers/localized.dart';
@@ -119,6 +120,14 @@ Future<InMemoryBoardRepository> _mount(
               ThemeViewModel(settingsRepository: InMemorySettingsRepository()),
         ),
         ChangeNotifierProvider(create: (_) => localeViewModelForTest()),
+        // 칸반·달력이 공유하는 전역 스코프 — router.dart가 둘 다 이것을
+        // context.read()로 읽는다.
+        ChangeNotifierProvider(
+          create: (_) => PeriodScopeViewModel(
+            settingsRepository: InMemorySettingsRepository(),
+          ),
+          lazy: false,
+        ),
       ],
       child: MaterialApp.router(
         localizationsDelegates: appLocalizationsDelegatesForTest,

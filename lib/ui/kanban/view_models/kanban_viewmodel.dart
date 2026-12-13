@@ -6,13 +6,14 @@ import 'package:logging/logging.dart';
 import '../../../data/repositories/board/board_repository.dart';
 import '../../../data/repositories/task/task_repository.dart';
 import '../../../domain/models/filter/board_filter.dart';
-import '../../../domain/models/filter/date_range_filter.dart';
+import '../../../domain/models/filter/period_scope.dart';
 import '../../../domain/models/task/task.dart';
 import '../../../domain/models/task/task_status.dart';
 import '../../../domain/use_cases/task/milestone_tasks_use_case.dart';
 import '../../../domain/use_cases/task/visible_tasks_use_case.dart';
 import '../../../utils/command.dart';
 import '../../../utils/result.dart';
+import '../../settings/view_models/period_scope_viewmodel.dart';
 
 /// [KanbanViewModel.moveTask]의 인자 묶음.
 ///
@@ -58,18 +59,28 @@ class MilestoneArgs {
 /// 로딩·오류 상태를 **화면이 들고 있지 않다** — [Command]가 들고 있다.
 /// 그래서 뷰에는 `_isLoading`도 `_error`도 없고, 실패 처리는 try/catch가
 /// 아니라 `command.error`를 읽는 일이 된다.
+///
+/// **기간 스코프를 소유하지 않는다.** 달력과 공유하는 전역
+/// [PeriodScopeViewModel] 하나가 그 단일 주인이다 — 한때 이 ViewModel이
+/// 임의 범위(`DateRangeFilter`)를 직접 들고 있었는데, 그러면 달력이 같은
+/// 개념을 또 들고 있는 상태(두 주인)가 되어 화면을 옮기면 기간 감각이
+/// 끊겼다(`date_range_filter_bar.dart`의 주석이 기록한 바로 그 버그
+/// 모양). 그래서 이 ViewModel은 전역 스코프를 **구독**만 하고, [scope]
+/// 같은 getter는 전부 그 스코프로 위임한다.
 class KanbanViewModel extends ChangeNotifier {
   KanbanViewModel({
     required TaskRepository taskRepository,
     required BoardRepository boardRepository,
     required VisibleTasksUseCase visibleTasksUseCase,
     required MilestoneTasksUseCase milestoneTasksUseCase,
+    required PeriodScopeViewModel periodScopeViewModel,
     required String ownerId,
     required this.boardId,
   })  : _taskRepository = taskRepository,
         _boardRepository = boardRepository,
         _visibleTasksUseCase = visibleTasksUseCase,
         _milestoneTasksUseCase = milestoneTasksUseCase,
+        _periodScope = periodScopeViewModel,
         _ownerId = ownerId {
     load = Command0(_load);
     addTask = Command1(_addTask);
@@ -84,6 +95,14 @@ class KanbanViewModel extends ChangeNotifier {
     _subscription = _taskRepository
         .watchByBoard(ownerId: _ownerId, boardId: boardId)
         .listen(_onTasks, onError: _onStreamError);
+
+    // 전역 스코프를 듣는다 — 단위·기준일이 바뀔 때마다(달력에서 바꿨어도!)
+    // 보이는 태스크를 다시 계산하라고 화면에 알려야 한다. dispose에서
+    // 반드시 떼야 한다: 이 리스너는 화면보다 오래 사는 앱 전역
+    // ChangeNotifier에 달려 있어서, 떼지 않으면 떠난 보드의 콜백이 다음
+    // 스코프 변경 때 또 불린다(`_notify`의 `_disposed` 가드가 막아주는
+    // 것은 notifyListeners 단정 위반뿐이다).
+    _periodScope.addListener(_onScopeChanged);
   }
 
   /// [TaskDialog]가 새 태스크에 박아 넣을 보드 id. 뷰가 라우트 인자를 따로
@@ -94,6 +113,11 @@ class KanbanViewModel extends ChangeNotifier {
   final BoardRepository _boardRepository;
   final VisibleTasksUseCase _visibleTasksUseCase;
   final MilestoneTasksUseCase _milestoneTasksUseCase;
+
+  /// 단위·기준일의 단일 주인. 달력과 공유하므로 이 ViewModel은 복제하지
+  /// 않고 구독만 한다 — [scope]는 이것으로 위임한다.
+  final PeriodScopeViewModel _periodScope;
+
   final String _ownerId;
   final Logger _log = Logger('KanbanViewModel');
 
@@ -118,40 +142,51 @@ class KanbanViewModel extends ChangeNotifier {
   late final Command1<void, MilestoneArgs> createMilestones;
 
   List<Task> _tasks = const [];
-  DateRangeFilter _dateFilter = const DateRangeFilter();
   String _boardName = '';
   bool _disposed = false;
 
   /// 보드의 모든 태스크. 필터를 거치지 않은 원본이다.
   List<Task> get tasks => List.unmodifiable(_tasks);
 
-  /// 지금 걸린 날짜 범위 필터.
-  DateRangeFilter get dateFilter => _dateFilter;
+  /// 지금 보고 있는 기간 스코프. [PeriodScopeBar]가 그리는 데 쓴다.
+  PeriodScope get scope => _periodScope.scope;
 
   /// 화면에 그릴 태스크. [tasks]를 필터로 투영한 것이다.
   ///
-  /// 필드로 캐시하지 않는다 — 목록과 필터 중 하나만 갱신되고 캐시가 남는
+  /// 필드로 캐시하지 않는다 — 목록과 스코프 중 하나만 갱신되고 캐시가 남는
   /// 경로가 생기고, 그러면 필터 바의 개수와 본문이 어긋난다.
   ///
   /// 보드 필터에는 빈 값을 넘긴다. 칸반은 보드 하나 안이라 보드로 걸 것이
   /// 없고, 빈 [BoardFilter]는 "보드 없음"이 아니라 "전체 보드"다.
+  ///
+  /// [includeUndated]는 true다. 스코프는 임의 필터와 달리 **항상** 켜져
+  /// 있으므로, 시작일·마감일이 둘 다 없는 태스크까지 걸러 버리면 backlog의
+  /// 본체(날짜 없는 할 일)가 영영 사라진다 — [VisibleTasksUseCase]의
+  /// dartdoc 참고.
   List<Task> get visibleTasks => _visibleTasksUseCase(
         tasks: _tasks,
-        dateFilter: _dateFilter,
+        dateFilter: _periodScope.scope.toRange(),
         boardFilter: const BoardFilter(),
+        includeUndated: true,
       );
 
   /// AppBar에 띄울 보드 이름. [load] 전에는 빈 문자열이다.
   String get boardName => _boardName;
 
-  /// 날짜 범위를 바꾼다.
+  /// 뷰 단위를 바꾼다. 전역 스코프의 [PeriodScopeViewModel.setUnit]으로
+  /// 위임한다.
   ///
-  /// [Command]가 아니다 — 비동기도 아니고 실패할 수도 없다. 그런 동작까지
-  /// Command로 감싸면 뷰가 쓸모없는 running/error를 들여다보게 된다.
-  void setDateRange(DateRangeFilter filter) {
-    _dateFilter = filter;
-    _notify();
-  }
+  /// [Command]가 아니다 — 비동기도 아니고(호출부 입장에서는 결과를 기다릴
+  /// 필요가 없다) 실패할 수도 없다. 그런 동작까지 Command로 감싸면 뷰가
+  /// 쓸모없는 running/error를 들여다보게 된다. [shift]·[goToToday]도 같은
+  /// 이유다.
+  void setUnit(PeriodUnit unit) => _periodScope.setUnit(unit);
+
+  /// 앞뒤로 한 칸 움직인다. -1은 이전, 1은 다음이다.
+  void shift(int direction) => _periodScope.shift(direction);
+
+  /// 기준일을 오늘로 되돌린다.
+  void goToToday() => _periodScope.goToToday();
 
   @override
   void dispose() {
@@ -159,6 +194,10 @@ class KanbanViewModel extends ChangeNotifier {
     // 보드의 snapshots() 리스너가 계속 돌고, 로그아웃 직후 그 리스너가
     // permission-denied로 터진다.
     _subscription.cancel();
+    // 전역 스코프 리스너도 뗀다 — 이 ViewModel보다 오래 사는
+    // ChangeNotifier에 매달아 둔 것이므로, 떼지 않으면 다음 스코프 변경이
+    // 떠난 보드의 콜백을 또 부른다.
+    _periodScope.removeListener(_onScopeChanged);
     _disposed = true;
 
     // 명령들은 dispose하지 않는다. Undo SnackBar는 ScaffoldMessenger에
@@ -166,6 +205,22 @@ class KanbanViewModel extends ChangeNotifier {
     // [restoreTask]다 — dispose하면 그 실행이 Command 자신의
     // notifyListeners에서 단정 위반으로 터진다.
     super.dispose();
+  }
+
+  /// 전역 스코프가 바뀔 때마다(이 보드가 직접 바꿨든, 달력이 바꿨든)
+  /// 호출된다. [visibleTasks]가 그 스코프로 다시 계산되도록 화면에
+  /// 알린다.
+  ///
+  /// `_disposed` 가드를 넣지 않는다 — `_onTasks`의 가드와 이유가 다르다.
+  /// 그쪽은 **스트림** 콜백이라 `cancel()` 이후에도 이미 비행 중이던
+  /// 이벤트가 도착할 수 있다(비동기 경합). 여기는
+  /// `ChangeNotifier.removeListener`로, 한 번 떼면 그 뒤의
+  /// `notifyListeners()`는 동기적으로 이 콜백을 아예 건드리지 않는다 —
+  /// `dispose()`가 그것을 떼는 한 이 메서드가 dispose 뒤에 불릴 경로 자체가
+  /// 없다. 가드를 넣으면 오히려 `removeListener`를 빠뜨리는 회귀를
+  /// 조용히 숨긴다.
+  void _onScopeChanged() {
+    _notify();
   }
 
   /// dispose 뒤에는 알리지 않는다.

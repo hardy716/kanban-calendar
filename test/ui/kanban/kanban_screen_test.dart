@@ -10,11 +10,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
-import 'package:kanban_board/domain/models/filter/date_range_filter.dart';
+import 'package:kanban_board/domain/models/filter/period_scope.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 import 'package:kanban_board/domain/use_cases/task/milestone_tasks_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
+import 'package:kanban_board/ui/settings/view_models/period_scope_viewmodel.dart';
 import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
 import 'package:kanban_board/ui/kanban/view_models/kanban_viewmodel.dart';
 import 'package:kanban_board/ui/kanban/widgets/filter_bar_slot.dart';
@@ -40,15 +41,19 @@ ThemeViewModel _themeViewModel() =>
 void main() {
   const ownerId = 'u1';
   const boardId = 'b1';
+  final today = DateTime(2026, 10, 9);
 
   late InMemoryTaskRepository tasks;
   late InMemoryBoardRepository boards;
 
-  /// 하루짜리 태스크(start == due) — 날짜 범위를 좁혔을 때 보이는 개수가
-  /// 실제로 바뀌는지(공허하지 않음) 확인하는 데 쓴다. start/due를 같은 날로
-  /// 둬야 DateRangeFilter.matches의 위쪽 경계 검사(start.isAfter(to))가
-  /// 실제로 걸린다 — due만 있고 start가 없으면 그 검사가 항상 통과해 범위
-  /// 밖 태스크까지 매치된다.
+  /// 전역 스코프의 단일 인스턴스. `buildViewModel`이 기본으로 이것을
+  /// 넘긴다 — 테스트가 `periodScope.setUnit(...)` 등 **진짜 경로**로
+  /// 스코프를 바꿔 보고 화면이 따라오는지 볼 수 있어야 한다.
+  late PeriodScopeViewModel periodScope;
+
+  /// 하루짜리 태스크(start == due). 특정 날에만 걸리는 태스크를 만들어
+  /// 스코프를 좁혔을 때 보이는 목록이 실제로 바뀌는지(공허하지 않음)
+  /// 확인하는 데 쓴다.
   Task oneDay(String id, DateTime? day) => Task(
         id: id,
         title: id,
@@ -62,6 +67,10 @@ void main() {
   setUp(() {
     tasks = InMemoryTaskRepository();
     boards = InMemoryBoardRepository();
+    periodScope = PeriodScopeViewModel(
+      settingsRepository: InMemorySettingsRepository(),
+      today: today,
+    );
     boards.boardsByOwner[ownerId] = [
       Board(
         id: boardId,
@@ -83,11 +92,13 @@ void main() {
 
   tearDown(() => tasks.dispose());
 
-  KanbanViewModel buildViewModel() => KanbanViewModel(
+  KanbanViewModel buildViewModel({PeriodScopeViewModel? periodScopeViewModel}) =>
+      KanbanViewModel(
         taskRepository: tasks,
         boardRepository: boards,
         visibleTasksUseCase: const VisibleTasksUseCase(),
         milestoneTasksUseCase: MilestoneTasksUseCase(taskRepository: tasks),
+        periodScopeViewModel: periodScopeViewModel ?? periodScope,
         ownerId: ownerId,
         boardId: boardId,
       );
@@ -140,23 +151,24 @@ void main() {
     expect(find.text('Write spec'), findsOneWidget);
   });
 
-  testWidgets('에러 상태에서 필터 바 개수는 0이고 예외가 올라오지 않는다', (tester) async {
+  testWidgets('에러 상태에서도 기간 스코프 바가 예외 없이 그려진다', (tester) async {
+    // 옛 테스트는 DateRangeFilterBar의 "N tasks" 표시를 짚었다 —
+    // PeriodScopeBar는 개수를 보여주지 않으므로(임의 범위가 없어졌으니
+    // "몇 개 보이는지"도 그 바의 일이 아니다), 여기서는 본문이 비어 있는
+    // 동안에도 바 자체가 안전하게 그려지는지만 본다.
     tasks.failWith = Exception('boom');
-    final viewModel = buildViewModel()
-      // 비활성 상태에서는 개수 자체가 렌더되지 않으므로 필터를 걸어 둔다.
-      ..setDateRange(
-        DateRangeFilter(from: DateTime(2026, 10, 1), to: DateTime(2026, 10, 15)),
-      );
 
-    await tester.pumpWidget(buildScreen(viewModel));
+    await tester.pumpWidget(buildScreen(buildViewModel()));
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.text('0 tasks'), findsOneWidget);
+    expect(find.byType(FilterBarSlot), findsOneWidget);
+    // 기본 단위는 month다 — 단위 칩 라벨이 실제로 그려졌는지 짚는다.
+    expect(find.text('Month'), findsOneWidget);
   });
 
   testWidgets(
-      '필터가 바뀌면 FilterBarSlot·KanbanBoardView만 리빌드되고 KanbanScreen은 리빌드되지 않는다',
+      '스코프가 바뀌면 FilterBarSlot·KanbanBoardView만 리빌드되고 KanbanScreen은 리빌드되지 않는다',
       (tester) async {
     tasks.tasksByOwner[ownerId] = [
       oneDay('t1', DateTime(2026, 10, 1)),
@@ -170,47 +182,62 @@ void main() {
     await tester.pumpWidget(buildScreen(viewModel));
     await tester.pumpAndSettle();
 
+    // 기본 month 스코프(기준일 10/9)는 10월 전체를 덮으므로 t1~t4가 모두
+    // 보이고, 날짜 없는 t5도 항상 보인다.
+    expect(find.text('t1'), findsOneWidget);
+    expect(find.text('t4'), findsOneWidget);
+    expect(find.text('t5'), findsOneWidget);
+
     // KanbanScreen.build()는 FilterBarSlot(viewModel: ...)를 매번 새로
     // 만든다 — const가 아니기 때문에 이 객체 동일성 비교가 성립한다.
     final slotBefore = tester.widget<FilterBarSlot>(find.byType(FilterBarSlot));
 
-    viewModel.setDateRange(
-      DateRangeFilter(from: DateTime(2026, 10, 1), to: DateTime(2026, 10, 2)),
-    );
+    // 전역 스코프를 **진짜 경로**로 좁힌다 — day 단위는 기준일을 유지하므로
+    // (PeriodScopeViewModel.setUnit의 dartdoc) 10/9 하루만 남는다.
+    periodScope.setUnit(PeriodUnit.day);
     await tester.pumpAndSettle();
 
     final slotAfter = tester.widget<FilterBarSlot>(find.byType(FilterBarSlot));
 
-    // 공허하지 않다 — 필터 변경이 실제로 화면에 반영됐다(5개 중 2개만
-    // 범위에 든다).
-    expect(find.text('2 tasks'), findsOneWidget);
+    // 공허하지 않다 — 스코프 변경이 실제로 화면에 반영됐다. 10/9에 걸치는
+    // 태스크가 없으니 날짜 있는 넷은 전부 빠지고, 날짜 없는 t5만 남는다.
+    expect(find.text('t1'), findsNothing);
+    expect(find.text('t4'), findsNothing);
+    expect(find.text('t5'), findsOneWidget, reason: '날짜 없는 태스크는 스코프와 무관하게 항상 보인다');
 
     expect(
       identical(slotBefore, slotAfter),
       isTrue,
       reason:
-          'KanbanScreen.build() re-ran — a filter change leaked up to the screen',
+          'KanbanScreen.build() re-ran — a scope change leaked up to the screen',
     );
   });
 
-  testWidgets('필터가 걸려 빈 상태일 때 "Clear filter"를 누르면 날짜 필터가 지워진다',
+  testWidgets(
+      '모든 태스크가 스코프 밖으로 나가도 보드는 빈 칸으로 그려질 뿐, 별도의 빈 상태 화면이 뜨지 않는다',
       (tester) async {
-    // 태스크(2026-10-01, 날짜 없음)가 전부 걸러지도록 범위를 2027년으로 둔다.
-    final viewModel = buildViewModel()
-      ..setDateRange(
-        DateRangeFilter(from: DateTime(2027, 1, 1), to: DateTime(2027, 1, 31)),
-      );
+    // 임의 범위 피커와 함께 "선택한 기간에 태스크가 없습니다 + 필터
+    // 지우기" 오버레이도 없어졌다 — 지울 필터가 더 이상 없다. 스코프는
+    // 상시 켜져 있으므로 "지금 이 기간에 할 일이 없다"는 평범한 상태이지
+    // 사용자가 잘못 고른 범위를 알리는 오류가 아니다.
+    tasks.tasksByOwner[ownerId] = [oneDay('t1', DateTime(2026, 10, 1))];
 
+    final viewModel = buildViewModel();
     await tester.pumpWidget(buildScreen(viewModel));
     await tester.pumpAndSettle();
 
-    expect(viewModel.dateFilter.isActive, isTrue);
-    expect(find.text('No tasks in the selected date range'), findsOneWidget);
+    expect(find.text('t1'), findsOneWidget, reason: 'month 스코프 안에 있다');
 
-    await tester.tap(find.text('Clear filter'));
+    // day 단위(기준일 10/9 유지)로 좁히면 10/1짜리 태스크가 빠진다 —
+    // 날짜 없는 태스크가 하나도 없으므로 보드 전체가 빈다.
+    periodScope.setUnit(PeriodUnit.day);
     await tester.pumpAndSettle();
 
-    expect(viewModel.dateFilter.isActive, isFalse);
+    expect(tester.takeException(), isNull);
+    expect(find.text('t1'), findsNothing);
     expect(find.text('No tasks in the selected date range'), findsNothing);
+    expect(find.text('Clear filter'), findsNothing);
+    // 본문은 여전히 KanbanBoardView다 — 다른 화면으로 바뀌지 않는다.
+    expect(find.byType(KanbanBoardView), findsOneWidget);
   });
 }

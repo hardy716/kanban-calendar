@@ -161,4 +161,58 @@ void main() {
     expect(visible, isNot(same(tasks)));
     expect(_ids(tasks), ['z', 'a', 'm']);
   });
+
+  group('기간 스코프 — 날짜 없는 태스크', () {
+    final undated = Task(
+      id: 'u1',
+      title: '날짜 없음',
+      status: TaskStatus.backlog,
+      boardId: 'b1',
+      createdAt: DateTime(2026, 1, 1),
+    );
+
+    test('스코프가 켜져 있어도 날짜 없는 태스크는 보인다', () {
+      // 스코프는 항상 켜져 있다. 기존 DateRangeFilter.matches는 둘 다 없으면
+      // 탈락시키므로, 그대로 쓰면 날짜 없는 할 일이 칸반에서 영영 사라진다 —
+      // backlog의 본체가 바로 그것인데.
+      final result = const VisibleTasksUseCase()(
+        tasks: [undated],
+        dateFilter: DateRangeFilter(
+          from: DateTime(2026, 12, 1),
+          to: DateTime(2026, 12, 31),
+        ),
+        boardFilter: const BoardFilter(),
+        includeUndated: true,
+      );
+
+      expect(result, [undated]);
+    });
+
+    test('includeUndated가 false면 기존 동작 그대로 숨긴다', () {
+      // 명시적 필터("이 기간 일정만 보기")와 상시 스코프는 의미가 다르다.
+      // 기존 판정 로직을 바꾸지 않는 이유다.
+      final result = const VisibleTasksUseCase()(
+        tasks: [undated],
+        dateFilter: DateRangeFilter(
+          from: DateTime(2026, 12, 1),
+          to: DateTime(2026, 12, 31),
+        ),
+        boardFilter: const BoardFilter(),
+        includeUndated: false,
+      );
+
+      expect(result, isEmpty);
+    });
+
+    test('보드 필터는 날짜 없는 태스크에도 걸린다', () {
+      final result = const VisibleTasksUseCase()(
+        tasks: [undated],
+        dateFilter: const DateRangeFilter(),
+        boardFilter: const BoardFilter(boardIds: {'other'}),
+        includeUndated: true,
+      );
+
+      expect(result, isEmpty, reason: '날짜 예외는 날짜에만 적용된다');
+    });
+  });
 }

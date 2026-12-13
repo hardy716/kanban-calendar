@@ -83,6 +83,12 @@ class _KanbanScreenState extends State<KanbanScreen> {
             ),
             const SizedBox(width: 8),
           ],
+          // 칸반에는 달력의 `BoardFilterBar`에 해당하는 둘째 바가 없다 —
+          // 보드 하나 안이라 보드로 거를 것이 없다. 그래서 `PeriodScopeBar`가
+          // `CalendarBottomBar`처럼 줄을 반으로 나눠 쓰지 않고 이 줄 전체를
+          // 쓴다. 달력이 반으로 나누는 이유(`+N more` 임계치, `calendar_bottom_bar.dart`
+          // 참고)가 애초에 칸반에는 없다 — 칸반은 그리드가 아니라 칸이라
+          // 본문 높이가 한 줄 늘어도 깨질 임계치가 없다.
           bottom: FilterBarSlot(viewModel: widget.viewModel),
         ),
         // 가로 방향에서 노치·Dynamic Island 아래로 내용이 들어가지 않게

@@ -118,6 +118,10 @@ void main() {
           boardRepository: boards,
           visibleTasksUseCase: const VisibleTasksUseCase(),
           milestoneTasksUseCase: MilestoneTasksUseCase(taskRepository: tasks),
+          periodScopeViewModel: PeriodScopeViewModel(
+            settingsRepository: InMemorySettingsRepository(),
+            today: DateTime(2026, 10, 9),
+          ),
           ownerId: _ownerId,
           boardId: _boardId,
         ),

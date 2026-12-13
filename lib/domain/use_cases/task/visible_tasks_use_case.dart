@@ -24,13 +24,28 @@ class VisibleTasksUseCase {
   /// [DateRangeFilter]와 빈 [BoardFilter]는 둘 다 "제약 없음"이다.
   /// 특히 빈 [BoardFilter]는 "전체 보드"이지 "보드 없음"이 아니다:
   /// 뒤집으면 필터를 건드린 적 없는 사용자에게 화면이 비어 보인다.
+  ///
+  /// [includeUndated]가 true면 시작일·마감일이 둘 다 없는 태스크를 날짜
+  /// 필터와 **무관하게** 통과시킨다. 칸반의 상시 기간 스코프가 쓴다 —
+  /// 스코프는 항상 켜져 있으므로 그렇게 하지 않으면 날짜 없는 할 일이
+  /// 영영 사라지는데, backlog의 본체가 바로 그것이다.
+  ///
+  /// [DateRangeFilter.matches] 자체는 고치지 않는다. 사용자가 **명시적으로**
+  /// 고른 범위("이 기간 일정만 보기")와 상시 스코프는 의미가 다르고,
+  /// 판정 로직을 바꾸면 그 테스트의 전제가 무너진다. 보드 필터는 날짜
+  /// 예외와 무관하게 늘 적용된다.
   List<Task> call({
     required List<Task> tasks,
     required DateRangeFilter dateFilter,
     required BoardFilter boardFilter,
+    bool includeUndated = false,
   }) {
-    return tasks
-        .where((task) => dateFilter.matches(task) && boardFilter.matches(task))
-        .toList();
+    return tasks.where((task) {
+      if (!boardFilter.matches(task)) return false;
+      if (includeUndated && task.startDate == null && task.dueDate == null) {
+        return true;
+      }
+      return dateFilter.matches(task);
+    }).toList();
   }
 }

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../domain/models/filter/date_range_filter.dart';
 import '../../../domain/models/task/task.dart';
 import '../../../domain/models/task/task_status.dart';
 import '../../core/ui/error_feedback.dart';
@@ -124,11 +123,7 @@ class _KanbanBoardViewState extends State<KanbanBoardView> {
           );
         }
 
-        return _buildKanbanBoard(
-          context,
-          _viewModel.visibleTasks,
-          _viewModel.dateFilter,
-        );
+        return _buildKanbanBoard(context, _viewModel.visibleTasks);
       },
     );
   }
@@ -160,12 +155,15 @@ class _KanbanBoardViewState extends State<KanbanBoardView> {
     );
   }
 
-  Widget _buildKanbanBoard(
-      BuildContext context, List<Task> tasks, DateRangeFilter filter) {
-    if (filter.isActive && tasks.isEmpty) {
-      return _buildFilterEmptyState(context);
-    }
-
+  // 예전에는 여기서 `filter.isActive && tasks.isEmpty`일 때 "선택한 기간에
+  // 태스크가 없습니다 + 필터 지우기" 빈 상태를 그렸다. 스코프가 **항상**
+  // 켜져 있는 지금은 그 조건이 거의 모든 빈 보드에서 참이 되어 버린다 —
+  // "범위를 잘못 골랐다"는 신호였던 것이 "지금 이 기간에 할 일이 없다"는
+  // 정상 상태와 구분되지 않는다. 지울 필터도 더는 없다(임의 범위 자체가
+  // 없다). 그래서 이 상태를 없애고 칸 자체가 빈 채로 그려지게 둔다 —
+  // 날짜 없는 태스크는 어느 단위에서도 항상 보이므로(VisibleTasksUseCase의
+  // includeUndated), backlog가 진짜로 빈 경우는 흔치 않다.
+  Widget _buildKanbanBoard(BuildContext context, List<Task> tasks) {
     final isMobile = MediaQuery.sizeOf(context).width < kMobileBreakpoint;
 
     return Stack(
@@ -270,44 +268,6 @@ class _KanbanBoardViewState extends State<KanbanBoardView> {
             ),
           ),
       ],
-    );
-  }
-
-  Widget _buildFilterEmptyState(BuildContext context) {
-    final theme = Theme.of(context);
-    final l10n = AppLocalizations.of(context);
-
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 360),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.event_busy,
-                size: 48,
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                l10n.noTasksInRange,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: () =>
-                    _viewModel.setDateRange(const DateRangeFilter()),
-                child: Text(l10n.clearFilter),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 

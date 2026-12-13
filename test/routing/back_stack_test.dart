@@ -34,6 +34,7 @@ import 'package:kanban_board/routing/router.dart';
 import 'package:kanban_board/routing/routes.dart';
 import 'package:kanban_board/ui/board_list/widgets/board_list_screen.dart';
 import 'package:kanban_board/ui/kanban/widgets/kanban_screen.dart';
+import 'package:kanban_board/ui/settings/view_models/period_scope_viewmodel.dart';
 import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
 
 import '../helpers/localized.dart';
@@ -101,6 +102,14 @@ Future<GoRouter> _mount(WidgetTester tester, AuthRepository auth) async {
             create: (_) =>
                 ThemeViewModel(settingsRepository: InMemorySettingsRepository())),
         ChangeNotifierProvider(create: (_) => localeViewModelForTest()),
+        // 칸반·달력이 공유하는 전역 스코프 — router.dart가 둘 다 이것을
+        // context.read()로 읽는다.
+        ChangeNotifierProvider(
+          create: (_) => PeriodScopeViewModel(
+            settingsRepository: InMemorySettingsRepository(),
+          ),
+          lazy: false,
+        ),
       ],
       child: MaterialApp.router(
         localizationsDelegates: appLocalizationsDelegatesForTest,

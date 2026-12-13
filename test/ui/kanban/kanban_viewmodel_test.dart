@@ -5,18 +5,22 @@
 // 만들면 "대역만 통과하는 ViewModel"이 생긴다.
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/task/task_repository.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
-import 'package:kanban_board/domain/models/filter/date_range_filter.dart';
+import 'package:kanban_board/domain/models/filter/period_scope.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 import 'package:kanban_board/domain/use_cases/task/milestone_tasks_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/ui/kanban/view_models/kanban_viewmodel.dart';
+import 'package:kanban_board/ui/settings/view_models/period_scope_viewmodel.dart';
 
 import '../../data/repositories/board_repository_test.dart'
     show InMemoryBoardRepository;
+import '../../data/repositories/settings_repository_test.dart'
+    show InMemorySettingsRepository;
 import '../../data/repositories/task_repository_test.dart'
     show InMemoryTaskRepository;
 
@@ -40,6 +44,31 @@ class _ControlledTaskRepository extends InMemoryTaskRepository {
   void dispose() {
     boardTasks.close();
     super.dispose();
+  }
+}
+
+/// `addListener`/`removeListener` 호출 자체를 세는 전역 스코프 대역.
+///
+/// `KanbanViewModel.dispose`가 리스너를 실제로 떼는지 보려면 "지금 리스너가
+/// 남아 있는가"를 물어야 한다 — notifyListeners 호출 횟수만 세면 공허하다.
+/// `_notify()`의 `_disposed` 가드가 dispose 뒤의 알림을 어차피 막아 주므로,
+/// `removeListener`를 빠뜨려도 notifyListeners 기반 관찰로는 차이가 보이지
+/// 않는다.
+class _TrackingPeriodScope extends PeriodScopeViewModel {
+  _TrackingPeriodScope({required super.settingsRepository, super.today});
+
+  int listenerCount = 0;
+
+  @override
+  void addListener(VoidCallback listener) {
+    listenerCount++;
+    super.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    listenerCount--;
+    super.removeListener(listener);
   }
 }
 
@@ -67,12 +96,21 @@ void main() {
   late InMemoryTaskRepository tasks;
   late InMemoryBoardRepository boards;
 
-  KanbanViewModel buildViewModel({TaskRepository? taskRepository}) =>
+  /// 전역 스코프의 단일 인스턴스. `buildViewModel`이 기본으로 이것을
+  /// 넘긴다 — 테스트가 `periodScope.setUnit(...)` 등으로 **진짜 경로를
+  /// 통해** 스코프를 바꿔보고 ViewModel이 따라오는지 볼 수 있어야 한다.
+  late PeriodScopeViewModel periodScope;
+
+  KanbanViewModel buildViewModel({
+    TaskRepository? taskRepository,
+    PeriodScopeViewModel? periodScopeViewModel,
+  }) =>
       KanbanViewModel(
         taskRepository: taskRepository ?? tasks,
         boardRepository: boards,
         visibleTasksUseCase: const VisibleTasksUseCase(),
         milestoneTasksUseCase: MilestoneTasksUseCase(taskRepository: taskRepository ?? tasks),
+        periodScopeViewModel: periodScopeViewModel ?? periodScope,
         ownerId: ownerId,
         boardId: boardId,
       );
@@ -80,6 +118,10 @@ void main() {
   setUp(() {
     tasks = InMemoryTaskRepository();
     boards = InMemoryBoardRepository();
+    periodScope = PeriodScopeViewModel(
+      settingsRepository: InMemorySettingsRepository(),
+      today: DateTime(2026, 10, 9),
+    );
     boards.boardsByOwner[ownerId] = [
       Board(
         id: boardId,
@@ -199,7 +241,7 @@ void main() {
     expect(viewModel.addTask.error, isTrue);
   });
 
-  test('visibleTasks는 날짜 필터를 적용하고 tasks는 그대로 둔다', () async {
+  test('visibleTasks는 전역 스코프를 적용하고 tasks는 그대로 둔다', () async {
     tasks.tasksByOwner[ownerId] = [
       task(
         id: 'inside',
@@ -213,26 +255,60 @@ void main() {
       ),
     ];
 
+    // 기본 단위는 month, 기준일은 2026-10-9다 — 10월 안의 'inside'만
+    // 걸리고 11월의 'outside'는 빠진다.
     final viewModel = buildViewModel();
     addTearDown(viewModel.dispose);
     await viewModel.load.execute();
 
-    expect(viewModel.visibleTasks.length, 2, reason: '필터 전에는 둘 다 보인다');
+    expect(viewModel.visibleTasks.map((t) => t.id), ['inside']);
 
     var notifications = 0;
     viewModel.addListener(() => notifications++);
 
-    viewModel.setDateRange(
-      DateRangeFilter(from: DateTime(2026, 10, 1), to: DateTime(2026, 10, 15)),
-    );
+    // 스코프를 넓히면(월 → 년) 둘 다 걸린다 — 전역 ViewModel을 통해서다,
+    // 칸반 자신의 setter를 통해서가 아니다.
+    periodScope.setUnit(PeriodUnit.year);
 
-    expect(notifications, 1, reason: '필터 변경은 화면에 알려야 한다');
-    expect(viewModel.visibleTasks.map((t) => t.id), ['inside']);
+    expect(notifications, greaterThanOrEqualTo(1), reason: '스코프 변경은 화면에 알려야 한다');
+    expect(
+      viewModel.visibleTasks.map((t) => t.id),
+      containsAll(['inside', 'outside']),
+    );
     expect(
       viewModel.tasks.map((t) => t.id),
       containsAll(['inside', 'outside']),
       reason: 'visibleTasks는 투영이다 — 원본 목록을 깎지 않는다',
     );
+  });
+
+  test('날짜 없는 태스크는 스코프가 좁아도 항상 보인다', () async {
+    // 상시 켜진 스코프가 includeUndated 없이 돌면 날짜 없는 할 일이
+    // 영영 사라진다 — backlog의 본체가 바로 그것이다.
+    tasks.tasksByOwner[ownerId] = [
+      task(id: 'undated'),
+      task(
+        id: 'outside',
+        startDate: DateTime(2020, 1, 1),
+        dueDate: DateTime(2020, 1, 1),
+      ),
+    ];
+
+    final viewModel = buildViewModel();
+    addTearDown(viewModel.dispose);
+    await viewModel.load.execute();
+
+    // 네 단위 전부에서 날짜 없는 태스크는 빠지지 않는다 — day가 가장
+    // 좁지만 다른 단위로도 한 번씩 확인한다(연쇄적으로 단위만 바꾼다,
+    // 기준일은 today로 고정돼 있다).
+    for (final unit in PeriodUnit.values) {
+      periodScope.setUnit(unit);
+      expect(
+        viewModel.visibleTasks.map((t) => t.id),
+        ['undated'],
+        reason: '$unit 단위에서도 날짜 없는 태스크는 보여야 한다',
+      );
+    }
   });
 
   test('dispose는 태스크 스트림 구독을 끊는다', () async {
@@ -264,6 +340,35 @@ void main() {
 
     expect(notifications, 0);
     expect(viewModel.tasks.map((t) => t.id), isNot(contains('late')));
+  });
+
+  test('dispose는 전역 스코프 리스너도 끊는다', () async {
+    // periodScope는 이 ViewModel보다 오래 사는 앱 전역 ChangeNotifier다.
+    // 떼지 않으면 전역 스코프가 떠난 보드의 콜백을 계속 쥐고 있는다.
+    //
+    // notifications 카운터로 보지 않는다 — `_onScopeChanged`가 하는
+    // 일이라고는 `_notify()`뿐이고, 그 메서드 자신의 `_disposed` 가드가
+    // dispose 뒤에는 어차피 notifyListeners를 막아준다. 그래서
+    // `removeListener`를 빼먹어도 notifications는 여전히 0으로 보여
+    // 테스트가 공허해진다 — addListener/removeListener 호출 자체를
+    // 세는 대역을 쓴다.
+    final tracking = _TrackingPeriodScope(
+      settingsRepository: InMemorySettingsRepository(),
+      today: DateTime(2026, 10, 9),
+    );
+    final viewModel = buildViewModel(periodScopeViewModel: tracking);
+    await viewModel.load.execute();
+
+    expect(tracking.listenerCount, 1, reason: '생성자가 리스너를 하나 단다');
+
+    viewModel.dispose();
+
+    expect(
+      tracking.listenerCount,
+      0,
+      reason: 'dispose가 리스너를 떼지 않으면 전역 스코프가 떠난 보드의 '
+          '콜백을 계속 쥔다',
+    );
   });
 
   test('load가 진행 중인 채로 dispose해도 터지지 않는다', () async {
