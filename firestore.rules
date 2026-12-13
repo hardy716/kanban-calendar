@@ -218,6 +218,14 @@ service cloud.firestore {
              && get(/databases/$(database)/documents/groups/$(gid)).data.ownerId == uid;
     }
 
+    // 배치 **이후**의 상태를 본다. 그룹 문서와 소유자의 멤버 문서는 한 배치로
+    // 함께 쓰이므로, 멤버 쓰기를 평가하는 시점에 그룹 문서는 아직 없다.
+    // `get()`으로 보면 소유자 본인도 자기 부트스트랩에 실패한다.
+    function isGroupOwnerAfter(gid, uid) {
+      return existsAfter(/databases/$(database)/documents/groups/$(gid))
+             && getAfter(/databases/$(database)/documents/groups/$(gid)).data.ownerId == uid;
+    }
+
     // 요청 본문에 실린 코드가 이 그룹의 유효한 초대장이고, 역할이 일치하는가.
     //
     // 가입을 "자기 멤버 문서 생성"으로 만든 이유가 이 함수다 — 코드가
@@ -244,12 +252,23 @@ service cloud.firestore {
                   && (request.auth.uid == uid || hasRole(gid, 'admin'));
 
       // 가입: 자기 문서만, 유효한 초대 코드와 함께, 초대장이 정한 역할로.
+      // 단 하나의 예외는 그룹 소유자의 자기 부트스트랩이다 — 초대장으로는
+      // admin을 줄 수 없으므로(Task 4가 editor·viewer로 제한한다) 이 경로가
+      // 없으면 그룹을 만든 사람조차 그 그룹을 관리할 수 없다.
+      //
+      // 안전한 이유: ownerId는 생성 시 정해지고 ownerUnchanged()가 고정하므로
+      // 이 경로를 탈 수 있는 사람은 실제 생성자뿐이고, 그마저 **자기 문서를
+      // admin으로** 만드는 것만 된다 — 남의 문서도, admin 아닌 역할도 안 된다.
       allow create: if verified()
                     && request.auth.uid == uid
                     && request.resource.data.uid == uid
                     && request.resource.data.groupId == gid
                     && validRole(request.resource.data.role)
-                    && inviteGrants(gid, request.resource.data);
+                    && (
+                      (isGroupOwnerAfter(gid, uid)
+                       && request.resource.data.role == 'admin')
+                      || inviteGrants(gid, request.resource.data)
+                    );
 
       // 역할 변경은 관리자만. 자기 역할은 못 바꾼다 — 마지막 관리자가
       // 스스로를 강등하면 그룹에 관리자가 없어진다.

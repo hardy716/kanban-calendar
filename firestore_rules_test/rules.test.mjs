@@ -703,16 +703,17 @@ describe('groups/{gid}/members/{uid} — 가입(create)', () => {
     );
   });
 
-  // 코드 없이는 못 만든다 — **그룹 소유자 본인의 admin bootstrap도
-  // 포함한다.** inviteGrants가 무조건 'code' in d를 요구하므로, 초대
-  // 없이 자기 자신을 admin으로 만드는 경로가 이 규칙에는 없다. 그
-  // 간극은 Task 3의 범위 밖이다(초대 코드 자체의 규칙은 Task 4) —
-  // 보고서에 명시한다.
-  test('코드 없이 멤버 문서를 만들지 못한다', async () => {
+  // 코드 없이는 못 만든다 — **보통의 가입 경로** 얘기다. 그룹 소유자
+  // 본인의 admin 자기 부트스트랩은 **예외**로, 코드 없이 성공해야
+  // 한다(아래 "소유자 자기 부트스트랩" describe 참고 — 그 경로가 없으면
+  // 그룹을 만든 사람조차 자기 그룹을 관리하지 못한다는 버그였다). 그래서
+  // 여기서는 비소유자(BOB)로 일반 가입을 시도해 그 경로가 여전히
+  // 코드를 요구하는지만 본다.
+  test('코드 없이 멤버 문서를 만들지 못한다 — 보통의 가입 경로(비소유자)', async () => {
     await seed(`groups/${GID}`, groupDoc(ALICE));
     await assertFails(
-      setDoc(doc(verified(ALICE), `groups/${GID}/members/${ALICE}`),
-             membership(ALICE, GID, 'admin')),
+      setDoc(doc(verified(BOB), `groups/${GID}/members/${BOB}`),
+             membership(BOB, GID, 'viewer')),
     );
   });
 
@@ -885,5 +886,103 @@ describe('groups/{gid}/members — 조회 제한(멤버 20명)', () => {
       getDocs(collection(db, `groups/${GID}/members`)),
     );
     assert.equal(snap.size, 20, '20개 전부 돌아와야 한다');
+  });
+});
+
+// 그룹 생성 — 소유자 자기 부트스트랩(getAfter).
+//
+// Task 3 커밋 직후 발견된 버그: 멤버 create 규칙이 inviteGrants를 무조건
+// 요구해서, 그룹을 막 만든 소유자조차 자기 admin 멤버 문서를 못 만들었다
+// — 위 describe의 "코드 없이 멤버 문서를 만들지 못한다" 테스트가 원래
+// (고치기 전) ALICE 자신으로 이 시나리오를 돌려 그 거부를 보여 줬었다.
+// 지금은 그 테스트를 비소유자(BOB)의 보통 가입 경로로 바꿨다 — 소유자의
+// 자기 부트스트랩은 더 이상 거부되지 않아야 하기 때문이다. 고친 규칙은
+// `isGroupOwnerAfter`로 **배치 이후** 상태를 보고 소유자의 자기 admin
+// 부트스트랩만 예외로 연다. 여기서는 그 고침 자체를 — 그리고 `getAfter`가
+// 실제로 그 역할을 하고 있다는 것을 — 검증한다.
+describe('groups/{gid}/members/{uid} — 소유자 자기 부트스트랩', () => {
+  // GroupRepositoryFirebase.create()가 실제로 쓰는 모양: 그룹 문서와
+  // 소유자의 admin 멤버 문서를 **한 WriteBatch**에 담아 커밋한다. 그룹을
+  // 먼저 seed()로 심어 두고 나중에 멤버만 만드는 테스트는 이 순서를
+  // 재현하지 못한다 — 그때는 멤버 쓰기를 평가하는 시점에 그룹 문서가
+  // 이미 있어서, get()/exists() 기반이었어도 통과해버린다.
+  const bootstrapBatch = (db, gid, uid) => {
+    const batch = writeBatch(db);
+    batch.set(doc(db, `groups/${gid}`), groupDoc(uid));
+    batch.set(doc(db, `groups/${gid}/members/${uid}`), membership(uid, gid, 'admin'));
+    return batch.commit();
+  };
+
+  test('실제 배치 경로: 그룹 문서 + 소유자 admin 멤버를 한 WriteBatch로 함께 쓰면 성공한다', async () => {
+    const db = verified(ALICE);
+    await assertSucceeds(bootstrapBatch(db, 'bootstrap-real', ALICE));
+
+    const groupSnap = await getDoc(doc(db, 'groups/bootstrap-real'));
+    const memberSnap = await getDoc(doc(db, `groups/bootstrap-real/members/${ALICE}`));
+    assert.equal(groupSnap.exists(), true);
+    assert.equal(memberSnap.exists(), true);
+    assert.equal(memberSnap.data().role, 'admin');
+  });
+
+  // 트랩이 진짜였다는 증거. isGroupOwnerAfter를 get()/exists()(배치
+  // **이전** 상태)로 바꾼 규칙을 별도의 임시 환경에 올려, 위와 **똑같은**
+  // 배치가 이번에는 거부되는지 본다. 파일은 건드리지 않는다 — 메모리에서
+  // 문자열만 바꾼 두 번째 테스트 환경을 쓰고 끝나면 지운다.
+  test('대조군: get()/exists() 기반이었다면 같은 배치가 거부됐을 것이다', async () => {
+    const realRules = readFileSync('../firestore.rules', 'utf8');
+    const getBasedRules = realRules
+      .replace('existsAfter(', 'exists(')
+      .replace('getAfter(', 'get(');
+    // 바꿔치기가 실제로 일어났다는 것부터 확인한다 — 안 그러면 이 테스트는
+    // "거부됨"을 증명하는 게 아니라 원본 규칙을 그대로 돈 것일 수 있다.
+    assert.notEqual(getBasedRules, realRules);
+    assert.ok(getBasedRules.includes('function isGroupOwnerAfter(gid, uid) {\n      return exists('));
+
+    const trapEnv = await initializeTestEnvironment({
+      projectId: 'kanban-rules-test-trap',
+      firestore: { rules: getBasedRules },
+    });
+    try {
+      const db = trapEnv.authenticatedContext(ALICE, { email_verified: true }).firestore();
+      await assertFails(bootstrapBatch(db, 'bootstrap-trap', ALICE));
+    } finally {
+      await trapEnv.cleanup();
+    }
+  });
+
+  test('비소유자는 자기 admin 멤버 문서를 코드 없이 만들지 못한다', async () => {
+    // 그룹은 ALICE 소유다 — BOB은 부트스트랩 경로를 탈 수 없다.
+    await seed('groups/g-bootstrap-abuse1', groupDoc(ALICE));
+    await assertFails(
+      setDoc(doc(verified(BOB), 'groups/g-bootstrap-abuse1/members/' + BOB),
+             membership(BOB, 'g-bootstrap-abuse1', 'admin')),
+    );
+  });
+
+  test('소유자도 부트스트랩 경로로 admin이 아닌 역할은 못 받는다 — editor면 코드가 필요하다', async () => {
+    await seed('groups/g-bootstrap-abuse2', groupDoc(ALICE));
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'groups/g-bootstrap-abuse2/members/' + ALICE),
+             membership(ALICE, 'g-bootstrap-abuse2', 'editor')),
+    );
+  });
+
+  test('소유자도 남의 멤버 문서는 부트스트랩 경로로 만들지 못한다 — uid 불일치', async () => {
+    await seed('groups/g-bootstrap-abuse3', groupDoc(ALICE));
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'groups/g-bootstrap-abuse3/members/' + BOB),
+             { ...membership(BOB, 'g-bootstrap-abuse3', 'admin') }),
+    );
+  });
+
+  test('그룹의 실제 ownerId와 다른 사람은 부트스트랩 경로를 타지 못한다', async () => {
+    // ownerId는 ALICE인데, BOB이 "내가 소유자다"라는 뜻으로 자기 admin
+    // 멤버 문서를 만들려 한다 — isGroupOwnerAfter(gid, BOB)이 false라서
+    // (실제 ownerId가 ALICE이므로) 거부돼야 한다.
+    await seed('groups/g-bootstrap-abuse4', groupDoc(ALICE));
+    await assertFails(
+      setDoc(doc(verified(BOB), 'groups/g-bootstrap-abuse4/members/' + BOB),
+             membership(BOB, 'g-bootstrap-abuse4', 'admin')),
+    );
   });
 });

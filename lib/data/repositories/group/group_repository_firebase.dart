@@ -25,16 +25,27 @@ import 'group_repository.dart';
 /// 이유로, 매 시도마다 Firestore가 새 그룹 id를 발급해 재시도가 그룹을
 /// 두 개 만든다.
 ///
-/// **[create]의 한계**: 그룹 문서와 함께 만드는 사람의 admin 멤버 문서를
-/// 같은 배치에 담지만, 이 커밋 시점에는 `firestore.rules`의 멤버 `create`
-/// 규칙이 `inviteGrants`(초대 코드 검증)를 **무조건** 요구한다 — 초대
-/// 없이 자기 자신을 admin으로 bootstrap하는 경로가 규칙에 없다. 즉 이
-/// 메서드는 `GroupRepository.create`의 계약(만든 사람이 즉시 admin
-/// 멤버가 된다)을 코드로는 그대로 따르지만, **운영 규칙 아래서는 이
-/// 배치가 거부된다** — 에뮬레이터로 직접 확인했다(아래 위치의 규칙
-/// 테스트 "코드 없이 멤버 문서를 만들지 못한다"가 바로 이 경로를 덮는다).
-/// 이 간극을 규칙으로 메우는 일은 이 Task의 범위 밖이다(초대 코드 규칙은
-/// Task 4) — 보고서에 명시했다.
+/// **[create]는 그룹 문서와 admin 멤버 문서를 한 배치(`WriteBatch`)에
+/// 담는다.** 두 문서가 같은 커밋에서 함께 성립하거나 함께 실패해야
+/// 한다 — 그룹만 생기고 만든 사람에게 멤버 문서가 없으면 아무도 그
+/// 그룹을 관리할 수 없다.
+///
+/// **이 배치가 `firestore.rules`의 멤버 `create` 규칙을 통과하는 것은
+/// `getAfter`/`existsAfter` 덕분이다.** 멤버 `create`는 기본적으로
+/// `inviteGrants`(초대 코드 검증)를 요구하는데, 초대장은 admin을 줄 수
+/// 없다(Task 4가 editor·viewer로 제한한다). 그래서 규칙에는
+/// `isGroupOwnerAfter(gid, uid) && role == 'admin'`이라는 별도 경로가
+/// 있다 — **배치가 끝난 뒤의** 상태로 "이 uid가 이 그룹의 소유자인가"를
+/// 본다. 일반 `get()`/`exists()`(배치 **이전** 상태)를 썼다면 이 배치 안에서
+/// 그룹 문서는 멤버 쓰기가 평가되는 시점에 아직 존재하지 않아 소유자
+/// 본인의 부트스트랩도 거부당한다 — 실제로 그렇게 구성해 에뮬레이터로
+/// 재현했다. 그 경로는 생성 당시의 `ownerId`로만 열리고(`ownerUnchanged()`가
+/// 그 뒤로 고정한다) 결과도 "자기 문서를 admin으로" 하나로만 좁혀 있어,
+/// 다른 사람에게 admin을 주는 길로는 쓰이지 않는다.
+///
+/// 이 설명 없이 규칙의 `getAfter`만 보면 왜 배치 **이후** 시점을 보는지
+/// 알 수 없다 — `firestore.rules`의 `isGroupOwnerAfter` 주석과 이 문단이
+/// 서로를 가리킨다.
 class GroupRepositoryFirebase implements GroupRepository {
   GroupRepositoryFirebase({required FirestoreService firestoreService})
       : _firestore = firestoreService;
