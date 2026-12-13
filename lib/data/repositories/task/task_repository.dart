@@ -38,6 +38,24 @@ abstract class TaskRepository {
     required TaskStatus status,
   });
 
+  /// 반복 회차를 한 칸 전진시킨다. **트랜잭션이다.**
+  ///
+  /// [expectedDueDate]와 현재 문서의 `dueDate`가 다르면 아무것도 쓰지 않고
+  /// `false`를 돌려준다. 그 경우는 다른 기기가 이미 전진시켰거나, 사용자가
+  /// 방금 날짜를 고쳤다는 뜻이다 — 덮어쓰면 A기기에서 막 `done`으로 옮긴
+  /// 것을 B기기의 뒤처진 패스가 `backlog`로 되돌린다.
+  ///
+  /// `update`로 갈음할 수 없는 유일한 연산이다. 나머지 쓰기는 사용자의
+  /// 명시적 행위라 마지막 쓰기가 이기는 것이 옳지만, 이것은 **배경 작업**이라
+  /// 사용자의 행위를 이겨서는 안 된다.
+  Future<Result<bool>> advanceOccurrence({
+    required String taskId,
+    required DateTime expectedDueDate,
+    required DateTime nextDueDate,
+    required DateTime? nextStartDate,
+    required bool clearRecurrence,
+  });
+
   /// 한 보드의 태스크 수. 삭제 확인창이 쓴다.
   ///
   /// 실패를 0으로 위장하지 않는다 — 과거에 permission-denied를 삼켜 0을

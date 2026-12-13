@@ -6,8 +6,10 @@ import 'package:logging/logging.dart';
 
 import '../../../domain/models/task/task.dart';
 import '../../../domain/models/task/task_status.dart';
+import '../../../utils/dates.dart';
 import '../../../utils/result.dart';
 import '../../services/firestore_service.dart';
+import '../../services/model/firestore_value.dart';
 import '../../services/model/task_api_model.dart';
 import 'task_repository.dart';
 
@@ -184,6 +186,49 @@ class TaskRepositoryFirebase implements TaskRepository {
           return const Result.ok(null);
         } on Exception catch (e, s) {
           _log.warning('move failed for $taskId', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  @override
+  Future<Result<bool>> advanceOccurrence({
+    required String taskId,
+    required DateTime expectedDueDate,
+    required DateTime nextDueDate,
+    required DateTime? nextStartDate,
+    required bool clearRecurrence,
+  }) =>
+      withRetry(() async {
+        try {
+          final advanced = await _firestore.runTransaction((tx) async {
+            final ref = _tasksRef.doc(taskId);
+            final snapshot = await tx.get(ref);
+            if (!snapshot.exists) return false;
+
+            // `firestoreDate`를 쓴다 — 계획서의 `as Timestamp?`는 값이
+            // Timestamp가 아니면(테스트가 넘기는 날 DateTime 포함) 던진다.
+            // 날짜 단위로만 비교한다: Firestore에서 읽은 값은 자정으로
+            // 정규화돼 있다는 보장이 없다(다이얼로그를 거친 값만 그렇다).
+            final current = firestoreDate(snapshot.data()?['dueDate']);
+            if (current == null || !isSameDate(current, expectedDueDate)) {
+              return false;
+            }
+
+            tx.update(ref, {
+              'dueDate': Timestamp.fromDate(dateOnly(nextDueDate)),
+              'startDate': nextStartDate != null
+                  ? Timestamp.fromDate(dateOnly(nextStartDate))
+                  : null,
+              'status': TaskStatus.backlog.name,
+              if (clearRecurrence) 'recurrence': null,
+              'updatedAt': FieldValue.serverTimestamp(),
+            });
+            return true;
+          });
+
+          return Result.ok(advanced);
+        } on Exception catch (e, s) {
+          _log.warning('advanceOccurrence failed for $taskId', e, s);
           return Result.error(firebaseAppError(e, s));
         }
       });

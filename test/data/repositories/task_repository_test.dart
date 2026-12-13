@@ -159,6 +159,39 @@ class InMemoryTaskRepository implements TaskRepository {
   }
 
   @override
+  Future<Result<bool>> advanceOccurrence({
+    required String taskId,
+    required DateTime expectedDueDate,
+    required DateTime nextDueDate,
+    required DateTime? nextStartDate,
+    required bool clearRecurrence,
+  }) async {
+    final failure = failWith;
+    if (failure != null) return Result.error(failure);
+
+    final at = _locate(taskId);
+    if (at == null) return const Result.ok(false);
+
+    final tasks = tasksByOwner[at.ownerId]!;
+    final current = tasks[at.index].dueDate;
+    if (current == null ||
+        current.year != expectedDueDate.year ||
+        current.month != expectedDueDate.month ||
+        current.day != expectedDueDate.day) {
+      return const Result.ok(false);
+    }
+
+    tasks[at.index] = tasks[at.index].copyWith(
+      dueDate: nextDueDate,
+      startDate: nextStartDate,
+      status: TaskStatus.backlog,
+      recurrence: clearRecurrence ? null : tasks[at.index].recurrence,
+    );
+    _changes.add(null);
+    return const Result.ok(true);
+  }
+
+  @override
   Future<Result<int>> countByBoard({
     required String ownerId,
     required String boardId,

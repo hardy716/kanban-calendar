@@ -116,16 +116,23 @@ class AdvanceRecurringTasksUseCase {
       final shift = inclusiveDayCount(dateOnly(due), current) - 1;
       final start = task.startDate;
 
-      final advanced = task.copyWith(
-        dueDate: current,
-        startDate: start != null ? addDays(start, shift) : null,
-        status: TaskStatus.backlog,
-        recurrence: exhausted ? null : recurrence,
+      final advanced = await _tasks.advanceOccurrence(
+        taskId: task.id,
+        expectedDueDate: dateOnly(due),
+        nextDueDate: current,
+        nextStartDate: start != null ? addDays(start, shift) : null,
+        clearRecurrence: exhausted,
       );
 
-      final updated = await _tasks.update(advanced);
-      if (updated case Error(:final error)) {
-        _log.warning('advance failed for task ${task.id}: $error');
+      switch (advanced) {
+        case Ok(value: final didAdvance):
+          if (!didAdvance) {
+            // 다른 기기가 먼저 전진시켰거나 사용자가 날짜를 고쳤다.
+            // 히스토리는 이미 멱등하게 기록됐으므로 할 일이 없다.
+            _log.fine('advance skipped for ${task.id} — dueDate moved');
+          }
+        case Error(:final error):
+          _log.warning('advance failed for task ${task.id}: $error');
       }
     }
   }

@@ -15,4 +15,9 @@ class FirestoreService {
       _firestore.collection(name);
 
   WriteBatch batch() => _firestore.batch();
+
+  /// SDK의 트랜잭션을 그대로 위임한다. 정책을 담지 않는다 —
+  /// `batch()`와 같은 자리다.
+  Future<T> runTransaction<T>(Future<T> Function(Transaction) handler) =>
+      _firestore.runTransaction(handler);
 }

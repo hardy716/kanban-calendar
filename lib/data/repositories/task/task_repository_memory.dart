@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../../../domain/models/task/task.dart';
 import '../../../domain/models/task/task_status.dart';
+import '../../../utils/dates.dart';
 import '../../../utils/result.dart';
 import '../../services/local/local_data_service.dart';
 import 'task_repository.dart';
@@ -152,6 +153,36 @@ class TaskRepositoryMemory implements TaskRepository {
     _tasks[at] = _tasks[at].copyWith(status: status, updatedAt: DateTime.now());
     _changes.add(null);
     return const Result.ok(null);
+  }
+
+  @override
+  Future<Result<bool>> advanceOccurrence({
+    required String taskId,
+    required DateTime expectedDueDate,
+    required DateTime nextDueDate,
+    required DateTime? nextStartDate,
+    required bool clearRecurrence,
+  }) async {
+    await _ensureSeeded();
+    // 메모리에는 경쟁이 없다. 같은 **의미**(기대한 날짜와 다르면 쓰지 않는다)
+    // 만 지켜 호출부가 두 구현에서 같게 동작하도록 한다.
+    final index = _indexOf(taskId);
+    if (index < 0) return const Result.ok(false);
+
+    final current = _tasks[index].dueDate;
+    if (current == null || !isSameDate(current, expectedDueDate)) {
+      return const Result.ok(false);
+    }
+
+    _tasks[index] = _tasks[index].copyWith(
+      dueDate: dateOnly(nextDueDate),
+      startDate: nextStartDate != null ? dateOnly(nextStartDate) : null,
+      status: TaskStatus.backlog,
+      recurrence: clearRecurrence ? null : _tasks[index].recurrence,
+      updatedAt: DateTime.now(),
+    );
+    _changes.add(null);
+    return const Result.ok(true);
   }
 
   @override

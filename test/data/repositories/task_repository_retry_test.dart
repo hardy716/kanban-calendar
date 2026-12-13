@@ -47,6 +47,10 @@ class _FlakyFirestoreService implements FirestoreService {
 
   @override
   WriteBatch batch() => _inner.batch();
+
+  @override
+  Future<T> runTransaction<T>(Future<T> Function(Transaction) handler) =>
+      _inner.runTransaction(handler);
 }
 
 void main() {
@@ -145,4 +149,8 @@ class _DenyingFirestoreService implements FirestoreService {
 
   @override
   WriteBatch batch() => throw UnimplementedError();
+
+  @override
+  Future<T> runTransaction<T>(Future<T> Function(Transaction) handler) =>
+      throw UnimplementedError();
 }
