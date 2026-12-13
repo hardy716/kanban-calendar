@@ -8,6 +8,7 @@ import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
 import 'package:kanban_board/domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
+import 'package:kanban_board/domain/use_cases/calendar/year_density_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/routing/routes.dart';
 import 'package:kanban_board/ui/board_list/view_models/board_list_viewmodel.dart';
@@ -104,6 +105,7 @@ class _CalendarRoute {
       taskHistoryRepository: TaskHistoryRepositoryMemory(),
       calendarRowsUseCase: const CalendarRowsUseCase(),
       recurrenceGhostsUseCase: const RecurrenceGhostsUseCase(),
+      yearDensityUseCase: const YearDensityUseCase(),
       visibleTasksUseCase: const VisibleTasksUseCase(),
       periodScopeViewModel: PeriodScopeViewModel(
         settingsRepository: InMemorySettingsRepository(),

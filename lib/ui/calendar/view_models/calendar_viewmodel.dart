@@ -19,6 +19,7 @@ import '../../../domain/models/history/task_history.dart';
 import '../../../domain/models/task/task.dart';
 import '../../../domain/use_cases/calendar/calendar_rows_use_case.dart';
 import '../../../domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
+import '../../../domain/use_cases/calendar/year_density_use_case.dart';
 import '../../../domain/use_cases/task/visible_tasks_use_case.dart';
 import '../../../utils/command.dart';
 import '../../../utils/dates.dart';
@@ -65,10 +66,12 @@ class CalendarViewModel extends ChangeNotifier {
     required CalendarRowsUseCase calendarRowsUseCase,
     required RecurrenceGhostsUseCase recurrenceGhostsUseCase,
     required VisibleTasksUseCase visibleTasksUseCase,
+    required YearDensityUseCase yearDensityUseCase,
     required PeriodScopeViewModel periodScopeViewModel,
     required String ownerId,
   })  : _taskRepository = taskRepository,
         _boardRepository = boardRepository,
+        _yearDensityUseCase = yearDensityUseCase,
         _taskHistoryRepository = taskHistoryRepository,
         _calendarRowsUseCase = calendarRowsUseCase,
         _recurrenceGhostsUseCase = recurrenceGhostsUseCase,
@@ -122,6 +125,9 @@ class CalendarViewModel extends ChangeNotifier {
   /// 보드 필터는 칸반의 날짜 필터와 같은 UseCase를 쓴다 — 두 규칙을 각자
   /// ViewModel에 복사해 두면 한쪽만 고치는 길이 열린다.
   final VisibleTasksUseCase _visibleTasksUseCase;
+
+  /// 년 뷰가 점을 찍을 날짜 집합을 계산한다. [yearDensity] getter가 쓴다.
+  final YearDensityUseCase _yearDensityUseCase;
 
   /// 모드·기준일의 단일 주인. 칸반과 공유하므로 이 ViewModel은 복제하지
   /// 않고 구독만 한다 — [today]·[mode]·[anchor]·[scope]는 전부 이것으로
@@ -286,6 +292,22 @@ class CalendarViewModel extends ChangeNotifier {
         anchor: anchor,
       );
 
+  /// 년 뷰가 점을 찍을 날짜들. `YearGrid`가 쓴다.
+  ///
+  /// [_entries]를 그대로 재사용한다 — `rows`와 달리 `placeSpans`의 레인
+  /// 배치는 거치지 않고 카드+히스토리+고스트가 섞인 원시 목록을 그대로
+  /// [YearDensityUseCase]에 넘긴다. [_entries]가 고스트를 펼치는 범위는
+  /// [_window]인데, year 모드에서는 `CalendarRowsUseCase.windows`가 빈
+  /// 목록을 돌려주므로 [_window]가 `scope.toRange()`(1/1~12/31)로
+  /// 대신한다 — 그래서 여기서 범위를 따로 또 정할 필요가 없다.
+  ///
+  /// `anchor.year`를 쓴다. [mode]가 year가 아닐 때 불러도(예: 다음 뷰를
+  /// 미리 그릴 때) 지금 기준일이 속한 해를 돌려줄 뿐 예외를 던지지 않는다.
+  Set<DateTime> get yearDensity => _yearDensityUseCase(
+        entries: _entries(visibleTasks, _visibleHistory),
+        year: anchor.year,
+      );
+
   /// 지금 창에 실제로 걸치는 **서로 다른** 태스크 수. 바텀 바의
   /// "N task(s) in view"가 쓴다.
   ///
@@ -416,6 +438,13 @@ class CalendarViewModel extends ChangeNotifier {
   /// 프레임 그린다.
   void openDay(DateTime day) {
     _periodScope.focus(unit: PeriodUnit.day, anchor: day);
+  }
+
+  /// [month]로 옮기면서 month 모드로 바꾼다. 년 뷰에서 미니 월 머리글을
+  /// 탭했을 때의 동작이다 — `openDay`와 같은 모양으로 단위·기준일을 한
+  /// 번에 바꿔 "year 모드 + 옮겨진 날짜" 중간 상태가 그려지지 않게 한다.
+  void focusMonth(DateTime month) {
+    _periodScope.focus(unit: PeriodUnit.month, anchor: month);
   }
 
   /// 뷰 단위에 따라 한 칸 앞으로: day는 1일, week는 7일, month는 1개월,

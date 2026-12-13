@@ -11,9 +11,10 @@ import '../view_models/calendar_viewmodel.dart';
 import 'day_agenda.dart';
 import 'month_grid.dart';
 import 'week_strip.dart';
+import 'year_grid.dart';
 import '../../core/localization/generated/app_localizations.dart';
 
-/// 달력 본문. 로딩/오류/데이터 분기를 스스로 끝내고 세 모드(월/주/일) 중
+/// 달력 본문. 로딩/오류/데이터 분기를 스스로 끝내고 네 모드(월/주/일/년) 중
 /// 하나를 그린다 — 호출부(화면)가 상태를 다시 풀어낼 필요가 없게 한다.
 ///
 /// 로딩·오류 상태를 들고 있지 않다 — [CalendarViewModel.load]가 들고 있다.
@@ -136,13 +137,16 @@ class CalendarView extends StatelessWidget {
               onTaskTap: onTaskTap,
               onOpenSeries: onOpenSeries,
             ),
-          // Task 7이 일자별 점을 찍는 년 그리드를 만든다. 그 전까지는
-          // `rows`가 빈 목록이라(CalendarRowsUseCase.windows 참고) 그냥
-          // 비워 두면 설명 없는 흰 화면이 된다 — 예외도 아니고 크래시도
-          // 아니지만 "왜 아무것도 없지"를 사용자가 알 길이 없다. 그래서
-          // 명시적으로 "준비 중"을 보여준다.
-          PeriodUnit.year => Center(
-              child: Text(AppLocalizations.of(context).yearViewComingSoon),
+          // 년은 줄 기반이 아니다 — `rows`가 항상 빈 목록이다
+          // (CalendarRowsUseCase.windows 참고). YearGrid가 대신
+          // `viewModel.yearDensity`(카드+히스토리+고스트를 합친 "이 날
+          // 뭔가 있나" 불리언 집합)로 미니 월 12개에 점을 찍는다.
+          PeriodUnit.year => YearGrid(
+              year: viewModel.anchor.year,
+              density: viewModel.yearDensity,
+              today: viewModel.today,
+              onMonthTap: viewModel.focusMonth,
+              onDayTap: viewModel.openDay,
             ),
         };
       },

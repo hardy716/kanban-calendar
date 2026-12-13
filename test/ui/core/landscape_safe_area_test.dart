@@ -24,6 +24,7 @@ import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
 import 'package:kanban_board/domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
+import 'package:kanban_board/domain/use_cases/calendar/year_density_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/milestone_tasks_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/data/repositories/auth/auth_repository.dart';
@@ -159,6 +160,7 @@ void main() {
           taskHistoryRepository: TaskHistoryRepositoryMemory(),
           calendarRowsUseCase: const CalendarRowsUseCase(),
           recurrenceGhostsUseCase: const RecurrenceGhostsUseCase(),
+      yearDensityUseCase: const YearDensityUseCase(),
           visibleTasksUseCase: const VisibleTasksUseCase(),
           periodScopeViewModel: PeriodScopeViewModel(
             settingsRepository: InMemorySettingsRepository(),

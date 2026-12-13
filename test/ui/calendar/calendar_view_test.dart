@@ -16,6 +16,7 @@ import 'package:kanban_board/data/repositories/history/task_history_repository.d
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
 import 'package:kanban_board/domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
+import 'package:kanban_board/domain/use_cases/calendar/year_density_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/ui/calendar/view_models/calendar_viewmodel.dart';
 import 'package:kanban_board/ui/calendar/widgets/calendar_view.dart';
@@ -23,6 +24,7 @@ import 'package:kanban_board/ui/calendar/widgets/day_agenda.dart';
 import 'package:kanban_board/ui/calendar/widgets/month_grid.dart';
 import 'package:kanban_board/ui/calendar/widgets/task_bar.dart';
 import 'package:kanban_board/ui/calendar/widgets/week_strip.dart';
+import 'package:kanban_board/ui/calendar/widgets/year_grid.dart';
 import 'package:kanban_board/ui/settings/view_models/period_scope_viewmodel.dart';
 import 'package:kanban_board/ui/task/widgets/task_dialog.dart';
 
@@ -97,6 +99,7 @@ void main() {
       taskHistoryRepository: history ?? TaskHistoryRepositoryMemory(),
       calendarRowsUseCase: const CalendarRowsUseCase(),
       recurrenceGhostsUseCase: const RecurrenceGhostsUseCase(),
+      yearDensityUseCase: const YearDensityUseCase(),
       visibleTasksUseCase: const VisibleTasksUseCase(),
       periodScopeViewModel: PeriodScopeViewModel(
         settingsRepository: InMemorySettingsRepository(),
@@ -200,12 +203,11 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('year 모드: 예외도 빈 흰 화면도 아니고 "준비 중" 문구를 보여준다',
+    testWidgets('year 모드: 막대 기반 위젯이 아니라 YearGrid가 뜬다 — 예외도 흰 화면도 아니다',
         (tester) async {
-      // Task 7이 일자별 점을 찍는 년 그리드를 만들기 전까지의 자리다.
-      // CalendarRowsUseCase.windows(year, ...)가 빈 목록을 돌려주므로
-      // rows도 비지만, 그것이 "크래시"나 "설명 없는 흰 화면"으로 보이면
-      // 안 된다 — 명시적 문구가 있어야 한다.
+      // Task 7 전에는 CalendarRowsUseCase.windows(year, ...)가 빈 목록을
+      // 돌려줘 rows도 비었고, "준비 중" 문구만 떴다. 이제는 YearGrid가
+      // (막대가 아니라) 미니 월 12개 + 점으로 그 자리를 채운다.
       await pump(
         tester,
         seed: [
@@ -224,8 +226,52 @@ void main() {
       expect(find.byType(MonthGrid), findsNothing);
       expect(find.byType(WeekStrip), findsNothing);
       expect(find.byType(DayAgenda), findsNothing);
-      expect(find.text('Year view is coming soon'), findsOneWidget);
+      expect(find.byType(YearGrid), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('year 모드: 미니 월 머리글을 탭하면 PeriodScopeViewModel이 month+그 달로 바뀐다',
+        (tester) async {
+      // 콜백이 불렸는지가 아니라 PeriodScopeViewModel.focus()가 실제로 낸
+      // 효과를 본다 — viewModel.scope는 CalendarViewModel이 들고 있지 않고
+      // 그 전역 ViewModel에 위임하는 getter다.
+      final viewModel = await pump(
+        tester,
+        seed: const [],
+        mode: PeriodUnit.year,
+        anchor: DateTime(2026, 6, 15),
+        today: DateTime(2026, 6, 15),
+      );
+
+      // 영문 로케일이므로 9월 약칭은 'Sep'다.
+      await tester.tap(find.text('Sep'));
+      await tester.pumpAndSettle();
+
+      expect(viewModel.mode, PeriodUnit.month);
+      expect(viewModel.anchor, DateTime(2026, 9, 1));
+      expect(viewModel.scope.unit, PeriodUnit.month);
+      expect(viewModel.scope.anchor, DateTime(2026, 9, 1));
+    });
+
+    testWidgets('year 모드: 날짜 칸을 탭하면 PeriodScopeViewModel이 day+그 날로 바뀐다',
+        (tester) async {
+      final viewModel = await pump(
+        tester,
+        seed: const [],
+        mode: PeriodUnit.year,
+        anchor: DateTime(2026, 6, 15),
+        today: DateTime(2026, 6, 15),
+      );
+
+      final dayKey =
+          Key('yearGridDayNumber:${DateTime(2026, 4, 1).toIso8601String()}:true');
+      await tester.tap(find.byKey(dayKey));
+      await tester.pumpAndSettle();
+
+      expect(viewModel.mode, PeriodUnit.day);
+      expect(viewModel.anchor, DateTime(2026, 4, 1));
+      expect(viewModel.scope.unit, PeriodUnit.day);
+      expect(viewModel.scope.anchor, DateTime(2026, 4, 1));
     });
 
     testWidgets('startDate만 있고 dueDate가 없는(open-ended) 태스크는 열림 끝 표시가 뜬다',

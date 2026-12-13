@@ -569,7 +569,4 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get nothingInPeriod => 'Nothing to show in this period';
-
-  @override
-  String get yearViewComingSoon => 'Year view is coming soon';
 }

@@ -22,6 +22,7 @@ import '../data/services/shared_preferences_service.dart';
 import '../domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import '../domain/use_cases/calendar/calendar_rows_use_case.dart';
 import '../domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
+import '../domain/use_cases/calendar/year_density_use_case.dart';
 import '../domain/use_cases/task/advance_recurring_tasks_use_case.dart';
 import '../domain/use_cases/task/milestone_tasks_use_case.dart';
 import '../domain/use_cases/task/visible_tasks_use_case.dart';
@@ -151,6 +152,7 @@ List<SingleChildWidget> _sharedProviders(
       Provider(create: (_) => const VisibleTasksUseCase(), lazy: true),
       Provider(create: (_) => const CalendarRowsUseCase(), lazy: true),
       Provider(create: (_) => const RecurrenceGhostsUseCase(), lazy: true),
+      Provider(create: (_) => const YearDensityUseCase(), lazy: true),
       Provider(
         create: (context) => DeleteBoardWithTasksUseCase(
           boardRepository: context.read(),

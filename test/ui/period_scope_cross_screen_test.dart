@@ -14,6 +14,7 @@ import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
 import 'package:kanban_board/domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
+import 'package:kanban_board/domain/use_cases/calendar/year_density_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/milestone_tasks_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/ui/calendar/view_models/calendar_viewmodel.dart';
@@ -81,6 +82,7 @@ void main() {
       taskHistoryRepository: TaskHistoryRepositoryMemory(),
       calendarRowsUseCase: const CalendarRowsUseCase(),
       recurrenceGhostsUseCase: const RecurrenceGhostsUseCase(),
+      yearDensityUseCase: const YearDensityUseCase(),
       visibleTasksUseCase: const VisibleTasksUseCase(),
       periodScopeViewModel: periodScope,
       ownerId: ownerId,

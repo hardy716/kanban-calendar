@@ -135,6 +135,7 @@ GoRouter router(AuthRepository authRepository) => GoRouter(
               calendarRowsUseCase: context.read(),
               recurrenceGhostsUseCase: context.read(),
               visibleTasksUseCase: context.read(),
+              yearDensityUseCase: context.read(),
               // 칸반과 공유하는 전역 스코프 — _sharedProviders에 lazy:false로
               // 등록돼 있어 여기서는 읽기만 한다.
               periodScopeViewModel: context.read(),

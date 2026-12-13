@@ -24,6 +24,7 @@ import 'package:kanban_board/data/repositories/history/task_history_repository.d
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
 import 'package:kanban_board/domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
+import 'package:kanban_board/domain/use_cases/calendar/year_density_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/routing/router.dart';
 import 'package:kanban_board/routing/routes.dart';
@@ -84,6 +85,7 @@ Future<GoRouter> _mount(WidgetTester tester, AuthRepository auth) async {
         Provider<TaskHistoryRepository>.value(value: TaskHistoryRepositoryMemory()),
         Provider.value(value: const CalendarRowsUseCase()),
         Provider.value(value: const RecurrenceGhostsUseCase()),
+        Provider.value(value: const YearDensityUseCase()),
         ChangeNotifierProvider(create: (_) => _themeViewModel()),
         ChangeNotifierProvider(create: (_) => localeViewModelForTest()),
         // 실제 router()가 칸반·달력 양쪽에 공유하는 전역 스코프를 읽는다 —

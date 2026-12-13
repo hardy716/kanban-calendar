@@ -29,6 +29,15 @@ import '../localization/generated/app_localizations.dart';
 String monthYearLabel(DateTime date, String locale) =>
     DateFormat.yMMMM(locale).format(date);
 
+/// 월 이름만, 연도 없이. en `Oct` / ko `10월`
+///
+/// 년 뷰의 미니 월 머리글이 쓴다 — 12개를 한 화면에 늘어놓는 자리라
+/// [monthYearLabel]처럼 매번 연도를 반복하면("2026년 1월", "2026년 2월", ...)
+/// 좁은 폭에서 읽기도 전에 칸이 넘친다. 같은 화면 어딘가(스코프 바)에 이미
+/// 연도가 한 번 떠 있으므로 열두 번 반복할 이유가 없다.
+String monthAbbrev(DateTime date, String locale) =>
+    DateFormat.MMM(locale).format(date);
+
 /// 요일 약어. en `Sun` / ko `일`
 ///
 /// [weekday]는 `DateTime.weekday`(월=1..일=7)를 받지만, 달력 그리드가

@@ -269,6 +269,5 @@
   "periodToday": "Today",
   "periodPrevious": "Previous",
   "periodNext": "Next",
-  "nothingInPeriod": "Nothing to show in this period",
-  "yearViewComingSoon": "Year view is coming soon"
+  "nothingInPeriod": "Nothing to show in this period"
 }

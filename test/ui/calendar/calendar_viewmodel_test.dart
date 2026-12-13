@@ -21,6 +21,7 @@ import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
 import 'package:kanban_board/domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
+import 'package:kanban_board/domain/use_cases/calendar/year_density_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/ui/calendar/view_models/calendar_viewmodel.dart';
 import 'package:kanban_board/ui/core/themes/board_color.dart';
@@ -167,6 +168,7 @@ void main() {
         taskHistoryRepository: taskHistoryRepository ?? history,
         calendarRowsUseCase: const CalendarRowsUseCase(),
         recurrenceGhostsUseCase: const RecurrenceGhostsUseCase(),
+      yearDensityUseCase: const YearDensityUseCase(),
         visibleTasksUseCase: const VisibleTasksUseCase(),
         periodScopeViewModel: periodScopeViewModel ?? periodScope,
         ownerId: ownerId,
@@ -252,6 +254,7 @@ void main() {
       taskHistoryRepository: history,
       calendarRowsUseCase: const CalendarRowsUseCase(),
       recurrenceGhostsUseCase: const RecurrenceGhostsUseCase(),
+      yearDensityUseCase: const YearDensityUseCase(),
       visibleTasksUseCase: const VisibleTasksUseCase(),
       periodScopeViewModel: PeriodScopeViewModel(
         settingsRepository: InMemorySettingsRepository(),
@@ -970,6 +973,83 @@ void main() {
         isNotEmpty,
         reason: '아직 히스토리가 없는 미래 날짜(D2 이후)는 여전히 고스트여야 한다',
       );
+    });
+  });
+
+  group('Task 7 — 년 뷰 밀도(yearDensity)', () {
+    test('카드·히스토리·고스트 세 계층이 모두 점으로 잡힌다', () async {
+      final year = today.year; // 2026
+
+      tasks.tasksByOwner[ownerId] = [
+        // 카드만 있는 날 — 2026-03-05.
+        task(
+          id: 'card-only',
+          startDate: DateTime(year, 3, 5),
+          dueDate: DateTime(year, 3, 5),
+        ),
+        // 매일 반복 — dueDate(5/1) 자리는 카드가 차지하고, 5/2부터는
+        // 카드 문서가 없는 고스트다.
+        task(
+          id: 'daily',
+          startDate: DateTime(year, 5, 1),
+          dueDate: DateTime(year, 5, 1),
+        ).copyWith(recurrence: const Recurrence.daily()),
+      ];
+      // 히스토리만 있는 날 — 2026-02-10. 어느 카드와도 안 겹치는 시리즈다.
+      await history.record(
+        ownerId: ownerId,
+        history: TaskHistory(
+          id: 'hist-only_20260210',
+          seriesId: 'hist-only-series',
+          boardId: 'b1',
+          title: '지난 회차',
+          occurrenceDate: DateTime(year, 2, 10),
+          done: true,
+        ),
+      );
+
+      final viewModel = buildViewModel();
+      addTearDown(viewModel.dispose);
+      await viewModel.load.execute();
+
+      // year 모드로 바꿔야 히스토리 구독과 고스트 펼치기 범위가 그 해
+      // 전체(toRange())로 넓어진다 — month 모드로 둔 채 읽으면 10월
+      // 창만 보이므로 2월·5월 데이터가 애초에 들어오지 않는다.
+      viewModel.setViewMode(PeriodUnit.year);
+      await pumpEventQueue();
+
+      final density = viewModel.yearDensity;
+
+      expect(
+        density.contains(DateTime(year, 3, 5)),
+        isTrue,
+        reason: '카드만 있는 날에도 점이 있어야 한다',
+      );
+      expect(
+        density.contains(DateTime(year, 2, 10)),
+        isTrue,
+        reason: '히스토리만 있는 날에도 점이 있어야 한다 — 그렇지 않으면 년 뷰가 '
+            '반복의 지난 기록을 숨기는 셈이다',
+      );
+      expect(
+        density.contains(DateTime(year, 5, 2)),
+        isTrue,
+        reason: '고스트만 있는 날(매일 반복의 다음 회차)에도 점이 있어야 한다 — '
+            '년 뷰가 정확히 드러내려는 대상이 이것이다',
+      );
+    });
+
+    test('focusMonth는 전역 스코프를 month 단위로 그 달에 맞춘다', () {
+      final viewModel = buildViewModel();
+      addTearDown(viewModel.dispose);
+
+      viewModel.setViewMode(PeriodUnit.year);
+      viewModel.focusMonth(DateTime(2026, 9, 1, 13, 30));
+
+      expect(periodScope.scope.unit, PeriodUnit.month);
+      expect(periodScope.scope.anchor, DateTime(2026, 9, 1), reason: '시각 성분은 버린다');
+      expect(viewModel.mode, PeriodUnit.month);
+      expect(viewModel.anchor, DateTime(2026, 9, 1));
     });
   });
 }

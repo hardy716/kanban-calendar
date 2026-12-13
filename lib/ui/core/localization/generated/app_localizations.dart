@@ -1087,12 +1087,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Nothing to show in this period'**
   String get nothingInPeriod;
-
-  /// No description provided for @yearViewComingSoon.
-  ///
-  /// In en, this message translates to:
-  /// **'Year view is coming soon'**
-  String get yearViewComingSoon;
 }
 
 class _AppLocalizationsDelegate
