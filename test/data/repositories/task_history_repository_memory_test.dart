@@ -1,0 +1,155 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
+import 'package:kanban_board/domain/models/history/task_history.dart';
+import 'package:kanban_board/utils/result.dart';
+
+TaskHistory entry({
+  String seriesId = 's1',
+  String boardId = 'b1',
+  required DateTime date,
+  bool done = false,
+}) =>
+    TaskHistory(
+      id: '${seriesId}_x',
+      seriesId: seriesId,
+      boardId: boardId,
+      title: 't',
+      occurrenceDate: date,
+      done: done,
+    );
+
+/// `Result`에는 `asOkOrNull` 같은 접근자가 없다 — `lib/utils/result.dart`는
+/// Flutter 공식 샘플의 sealed 타입 그대로라 `switch`나 `as Ok<T>`로 꺼낸다.
+/// 계획서의 테스트 코드가 가정한 접근자 이름이 실제 파일과 달라, 레포의
+/// 다른 테스트들(`memory_repositories_test.dart`)과 같은 헬퍼로 맞춘다.
+List<TaskHistory> _ok(Result<List<TaskHistory>> result) => switch (result) {
+      Ok(:final value) => value,
+      Error(:final error) => fail('expected Ok but got Error($error)'),
+    };
+
+void main() {
+  late TaskHistoryRepositoryMemory repo;
+
+  setUp(() => repo = TaskHistoryRepositoryMemory());
+
+  test('기록한 것을 범위로 읽는다', () async {
+    await repo.record(ownerId: 'u1', history: entry(date: DateTime(2026, 12, 7)));
+
+    final result = await repo.loadRange(
+      ownerId: 'u1',
+      from: DateTime(2026, 12, 1),
+      to: DateTime(2026, 12, 31),
+    );
+
+    expect(_ok(result).length, 1);
+  });
+
+  test('범위 밖은 읽히지 않는다', () async {
+    await repo.record(ownerId: 'u1', history: entry(date: DateTime(2026, 11, 7)));
+
+    final result = await repo.loadRange(
+      ownerId: 'u1',
+      from: DateTime(2026, 12, 1),
+      to: DateTime(2026, 12, 31),
+    );
+
+    expect(_ok(result), isEmpty);
+  });
+
+  test('같은 회차를 두 번 기록해도 하나다 — 멱등', () async {
+    final e = entry(date: DateTime(2026, 12, 7));
+    await repo.record(ownerId: 'u1', history: e);
+    await repo.record(ownerId: 'u1', history: e.copyWith(done: true));
+
+    final result = await repo.loadRange(
+      ownerId: 'u1',
+      from: DateTime(2026, 12, 1),
+      to: DateTime(2026, 12, 31),
+    );
+
+    expect(_ok(result).length, 1);
+    expect(_ok(result).single.done, isTrue, reason: '나중 값이 이긴다');
+  });
+
+  test('빈 id로 넘겨도 결정적 id가 붙는다 — 전진 엔진이 그렇게 부른다', () async {
+    await repo.record(
+      ownerId: 'u1',
+      history: entry(date: DateTime(2026, 12, 7)).copyWith(id: ''),
+    );
+
+    final result = await repo.loadRange(
+      ownerId: 'u1',
+      from: DateTime(2026, 12, 1),
+      to: DateTime(2026, 12, 31),
+    );
+
+    expect(_ok(result).single.id, 's1_20261207');
+  });
+
+  test('빈 id로 같은 회차를 두 번 넘겨도 하나다', () async {
+    final e = entry(date: DateTime(2026, 12, 7)).copyWith(id: '');
+    await repo.record(ownerId: 'u1', history: e);
+    await repo.record(ownerId: 'u1', history: e);
+
+    final result = await repo.loadRange(
+      ownerId: 'u1',
+      from: DateTime(2026, 12, 1),
+      to: DateTime(2026, 12, 31),
+    );
+
+    expect(_ok(result).length, 1);
+  });
+
+  test('다른 소유자의 기록은 보이지 않는다', () async {
+    await repo.record(ownerId: 'u2', history: entry(date: DateTime(2026, 12, 7)));
+
+    final result = await repo.loadRange(
+      ownerId: 'u1',
+      from: DateTime(2026, 12, 1),
+      to: DateTime(2026, 12, 31),
+    );
+
+    expect(_ok(result), isEmpty);
+  });
+
+  test('보드 삭제는 그 보드의 기록을 지운다', () async {
+    await repo.record(ownerId: 'u1', history: entry(boardId: 'b1', date: DateTime(2026, 12, 7)));
+    await repo.record(ownerId: 'u1', history: entry(seriesId: 's2', boardId: 'b2', date: DateTime(2026, 12, 8)));
+
+    await repo.deleteByBoard(ownerId: 'u1', boardId: 'b1');
+
+    final result = await repo.loadRange(
+      ownerId: 'u1',
+      from: DateTime(2026, 12, 1),
+      to: DateTime(2026, 12, 31),
+    );
+
+    expect(_ok(result).single.boardId, 'b2');
+  });
+
+  test('계정 탈퇴는 전부 지운다', () async {
+    await repo.record(ownerId: 'u1', history: entry(date: DateTime(2026, 12, 7)));
+    await repo.deleteByOwner(ownerId: 'u1');
+
+    final result = await repo.loadRange(
+      ownerId: 'u1',
+      from: DateTime(2026, 12, 1),
+      to: DateTime(2026, 12, 31),
+    );
+
+    expect(_ok(result), isEmpty);
+  });
+
+  test('범위의 양 끝은 포함한다', () async {
+    await repo.record(ownerId: 'u1', history: entry(date: DateTime(2026, 12, 1)));
+    await repo.record(ownerId: 'u1', history: entry(seriesId: 's2', date: DateTime(2026, 12, 31)));
+
+    final result = await repo.loadRange(
+      ownerId: 'u1',
+      from: DateTime(2026, 12, 1),
+      to: DateTime(2026, 12, 31),
+    );
+
+    expect(_ok(result).length, 2);
+  });
+}

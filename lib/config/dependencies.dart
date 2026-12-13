@@ -7,6 +7,8 @@ import '../data/repositories/auth/auth_repository_memory.dart';
 import '../data/repositories/board/board_repository.dart';
 import '../data/repositories/board/board_repository_firebase.dart';
 import '../data/repositories/board/board_repository_memory.dart';
+import '../data/repositories/history/task_history_repository.dart';
+import '../data/repositories/history/task_history_repository_memory.dart';
 import '../data/repositories/settings/settings_repository.dart';
 import '../data/repositories/settings/settings_repository_local.dart';
 import '../data/repositories/task/task_repository.dart';
@@ -102,6 +104,11 @@ List<SingleChildWidget> providersLocal({
     ),
     Provider<BoardRepository>(
       create: (context) => BoardRepositoryMemory(localDataService: local),
+    ),
+    // Firebase 구현은 Task 6에서 온다 — 그때까지 데모 빌드만 히스토리를
+    // 가진다. providersFirebase에 아직 없는 이유다.
+    Provider<TaskHistoryRepository>(
+      create: (_) => TaskHistoryRepositoryMemory(),
     ),
 
     ..._sharedProviders(sharedPreferencesService),
