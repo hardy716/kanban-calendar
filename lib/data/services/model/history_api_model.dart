@@ -28,7 +28,12 @@ TaskHistory historyFromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) =>
 TaskHistory historyFromData(String id, Map<String, dynamic> data) {
   return TaskHistory(
     id: id,
-    seriesId: data['seriesId'] as String,
+    // `as String`(nullable 아닌 캐스트)을 그대로 쓰면 seriesId가 없는 문서
+    // 하나가 스트림을 통째로 죽인다 — `boardId`·`title`과 같은 이유로 다른
+    // 캐스트들과 나란히 가드한다. 빈 문자열은 의미 있는 시리즈를 가리키지
+    // 않지만, 이 함수의 계약은 "절대 던지지 않는다"이지 "항상 유효한 값을
+    // 돌려준다"가 아니다.
+    seriesId: data['seriesId'] as String? ?? '',
     boardId: data['boardId'] as String? ?? '',
     title: data['title'] as String? ?? '',
     occurrenceDate: firestoreDate(data['occurrenceDate']) ?? DateTime(1970),
