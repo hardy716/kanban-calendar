@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/services/model/task_api_model.dart';
+import 'package:kanban_board/domain/models/task/recurrence.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 
@@ -39,6 +41,65 @@ void main() {
       expect(map.containsKey('dueDate'), isTrue);
       expect(map['startDate'], isNull);
       expect(map['dueDate'], isNull);
+    });
+  });
+
+  group('taskFromFirestore — recurrence 하위호환', () {
+    // DocumentSnapshot은 `@sealed`라 직접 가짜를 만들 수 없다
+    // (board_api_model.dart의 같은 주석 참고) — FakeFirebaseFirestore로
+    // 실제 DocumentSnapshot을 받아야 taskFromFirestore를 테스트할 수 있다.
+    late FakeFirebaseFirestore fake;
+
+    setUp(() {
+      fake = FakeFirebaseFirestore();
+    });
+
+    test('recurrence 키가 아예 없는 v1.0.0 문서도 터지지 않고 null로 읽는다', () async {
+      // v1.0.0이 쓴 문서 그대로 — recurrence/recurrenceUntil 키가 없다.
+      await fake.collection('tasks').doc('t1').set({
+        'title': 'Legacy task',
+        'description': '',
+        'status': 'backlog',
+        'boardId': 'b1',
+        'createdAt': Timestamp.fromDate(DateTime(2026, 1, 1)),
+      });
+
+      final doc = await fake.collection('tasks').doc('t1').get();
+      final task = taskFromFirestore(doc);
+
+      expect(task.recurrence, isNull);
+      expect(task.recurrenceUntil, isNull);
+    });
+
+    test('recurrence가 Map이 아니어도(깨진 문서) 터지지 않고 null로 읽는다', () async {
+      await fake.collection('tasks').doc('t2').set({
+        'title': 'Corrupt task',
+        'description': '',
+        'status': 'backlog',
+        'boardId': 'b1',
+        'createdAt': Timestamp.fromDate(DateTime(2026, 1, 1)),
+        'recurrence': 'not-a-map',
+      });
+
+      final doc = await fake.collection('tasks').doc('t2').get();
+
+      expect(() => taskFromFirestore(doc), returnsNormally);
+      expect(taskFromFirestore(doc).recurrence, isNull);
+    });
+
+    test('recurrence가 있으면 읽어 들인다', () async {
+      await fake.collection('tasks').doc('t3').set({
+        'title': 'Recurring task',
+        'description': '',
+        'status': 'backlog',
+        'boardId': 'b1',
+        'createdAt': Timestamp.fromDate(DateTime(2026, 1, 1)),
+        'recurrence': {'type': 'daily'},
+      });
+
+      final doc = await fake.collection('tasks').doc('t3').get();
+
+      expect(taskFromFirestore(doc).recurrence, const Recurrence.daily());
     });
   });
 
