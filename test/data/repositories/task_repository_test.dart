@@ -11,6 +11,8 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/task/task_repository.dart';
+import 'package:kanban_board/data/services/model/board_api_model.dart';
+import 'package:kanban_board/domain/models/group/group_role.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 import 'package:kanban_board/utils/result.dart';
@@ -64,6 +66,27 @@ class InMemoryTaskRepository implements TaskRepository {
   Stream<List<Task>> watchAll({required String ownerId}) async* {
     yield _sorted(_owned(ownerId));
     yield* _changes.stream.map((_) => _sorted(_owned(ownerId)));
+  }
+
+  /// Task 모델에는 `groupId`·`minRole` 필드가 없다(전송 레이어 전용 —
+  /// `task_api_model.dart` 참고) — 이 대역에도 없다. 그래서 `groupOwnerId`
+  /// 태그를 `tasksByOwner`의 키로 써서 그룹을 가른다. [myRole]은 받기만
+  /// 하고 거르는 데 쓰지 않는다 — 역할별 minRole 필터링은 실제 문서
+  /// 필드로 거르는 FakeFirebaseFirestore 테스트
+  /// (`task_repository_firebase_test.dart`)의 몫이다.
+  @override
+  Stream<List<Task>> watchGroupTasks({
+    required String groupId,
+    required GroupRole myRole,
+    String? boardId,
+  }) async* {
+    final tag = groupOwnerId(groupId);
+    List<Task> current() => _sorted(
+          _owned(tag).where((task) => boardId == null || task.boardId == boardId),
+        );
+
+    yield current();
+    yield* _changes.stream.map((_) => current());
   }
 
   @override
@@ -348,6 +371,60 @@ void main() {
 
     await repository.restore(ownerId: 'o1', task: created);
     expect(_value(await repository.loadAll(ownerId: 'o1')).single, created);
+  });
+
+  // Plan 03 Task 7 필수 검증 3·4 — 그룹 쿼리는 개인 태스크를, 개인
+  // 쿼리는 그룹 태스크를 섞지 않는다. 역할별 minRole 필터링(viewer가
+  // editor 전용 태스크를 못 받는지)은 실제 문서 필드가 있는
+  // task_repository_firebase_test.dart가 본다 — 이 대역은 `groupOwnerId`
+  // 태그 하나로만 가르므로 그 구분을 표현할 수 없다.
+  group('watchGroupTasks', () {
+    test('그룹 쿼리 결과에 개인 태스크가 섞이지 않는다', () async {
+      await repository.add(ownerId: 'o1', task: _task(title: 'personal'));
+      await repository.add(
+        ownerId: groupOwnerId('grp'),
+        task: _task(title: 'group'),
+      );
+
+      final loaded = await repository
+          .watchGroupTasks(groupId: 'grp', myRole: GroupRole.admin)
+          .first;
+
+      expect(loaded.map((t) => t.title), ['group']);
+    });
+
+    test('개인 쿼리 결과에 그룹 태스크가 섞이지 않는다', () async {
+      await repository.add(ownerId: 'o1', task: _task(title: 'personal'));
+      await repository.add(
+        ownerId: groupOwnerId('grp'),
+        task: _task(title: 'group'),
+      );
+
+      final loaded = _value(await repository.loadAll(ownerId: 'o1'));
+
+      expect(loaded.map((t) => t.title), ['personal']);
+    });
+
+    test('boardId를 주면 그 보드로 좁힌다', () async {
+      await repository.add(
+        ownerId: groupOwnerId('grp'),
+        task: _task(boardId: 'b1', title: 'on b1'),
+      );
+      await repository.add(
+        ownerId: groupOwnerId('grp'),
+        task: _task(boardId: 'b2', title: 'on b2'),
+      );
+
+      final loaded = await repository
+          .watchGroupTasks(
+            groupId: 'grp',
+            myRole: GroupRole.admin,
+            boardId: 'b1',
+          )
+          .first;
+
+      expect(loaded.map((t) => t.title), ['on b1']);
+    });
   });
 
   test('watchByBoard는 변경이 생기면 다시 흘린다', () async {

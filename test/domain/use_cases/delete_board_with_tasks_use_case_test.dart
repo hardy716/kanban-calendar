@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
+import 'package:kanban_board/domain/models/group/group_role.dart';
 import 'package:kanban_board/domain/models/history/task_history.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
@@ -80,6 +81,21 @@ class _FailingHistoryRepository implements TaskHistoryRepository {
   @override
   Future<Result<void>> deleteByOwner({required String ownerId}) =>
       _delegate.deleteByOwner(ownerId: ownerId);
+
+  /// 이 테스트의 관심사(삭제 순서)와 무관하다 — 그대로 위임한다.
+  @override
+  Stream<List<TaskHistory>> watchGroupHistory({
+    required String groupId,
+    required GroupRole myRole,
+    required DateTime from,
+    required DateTime to,
+  }) =>
+      _delegate.watchGroupHistory(
+        groupId: groupId,
+        myRole: myRole,
+        from: from,
+        to: to,
+      );
 }
 
 Board _board(String id) => Board(

@@ -12,6 +12,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/board/board_repository.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
+import 'package:kanban_board/domain/models/group/group_role.dart';
 import 'package:kanban_board/utils/result.dart';
 
 /// 메모리에 들고 있는 [BoardRepository]. ViewModel 테스트가 쓴다.
@@ -50,6 +51,29 @@ class InMemoryBoardRepository implements BoardRepository {
   Stream<List<Board>> watchAll({required String ownerId}) async* {
     yield _sorted(_owned(ownerId));
     yield* _changes.stream.map((_) => _sorted(_owned(ownerId)));
+  }
+
+  /// `board.groupId`·`board.minRole` 필드로 직접 거른다 — `boardsByOwner`의
+  /// 키(ownerId)와 무관하다. 이 대역은 `BoardRepositoryFirebase`의 쿼리
+  /// 모양이 아니라 **계약**(그룹 문서만, 역할에 맞는 것만)을 보여주면
+  /// 되므로, 테스트가 `Board(groupId: ..., minRole: ...)`를 직접 만들어
+  /// 넣을 수 있다 — 데모 메모리 구현과 달리 `add()`를 거칠 필요가 없다.
+  List<Board> _sortedGroup(String groupId, GroupRole myRole) {
+    final allowed = myRole.allowedMinRoleNames;
+    final matches = boardsByOwner.values.expand((boards) => boards).where(
+          (board) =>
+              board.groupId == groupId && allowed.contains(board.minRole?.name),
+        );
+    return _sorted(matches);
+  }
+
+  @override
+  Stream<List<Board>> watchGroupBoards({
+    required String groupId,
+    required GroupRole myRole,
+  }) async* {
+    yield _sortedGroup(groupId, myRole);
+    yield* _changes.stream.map((_) => _sortedGroup(groupId, myRole));
   }
 
   @override
@@ -252,6 +276,100 @@ void main() {
     final loaded = _value(await repository.loadAll(ownerId: 'o1'));
     expect(loaded.map((board) => board.name), ['mine']);
     expect(_value(await repository.loadAll(ownerId: 'o3')), isEmpty);
+  });
+
+  // Plan 03 Task 7 — 그룹 범위 쿼리. "개인 메서드와 그룹 메서드는 따로
+  // 둔다"의 계약 쪽을 이 대역으로 확인한다. 실제 쿼리 모양(`groupId`
+  // 동등 + `minRole` whereIn)은 FakeFirebaseFirestore를 쓰는
+  // board_repository_firebase_test.dart가 보고, 규칙으로 실제 거부되는지는
+  // firestore_rules_test가 본다 — 이 파일은 그 셋 중 "계약"만 본다.
+  group('watchGroupBoards', () {
+    // 그룹 보드의 ownerId는 production과 같은 모양("group:<gid>")으로
+    // 둔다 — `boardsByOwner`의 키가 실제 ownerId 필터와 어긋나면(예: 그룹
+    // 보드를 'o1' 버킷에 넣으면) "개인 쿼리에 그룹 보드가 섞이지 않는다"는
+    // 검증이 버킷 배치만으로 거짓 통과한다.
+    String tag(String groupId) => 'group:$groupId';
+
+    Board groupBoard({
+      required String id,
+      required String groupId,
+      required GroupRole minRole,
+    }) =>
+        Board(
+          id: id,
+          name: id,
+          ownerId: tag(groupId),
+          createdAt: DateTime(2026, 1, 1),
+          groupId: groupId,
+          minRole: minRole,
+        );
+
+    test('필수 검증 3 — 그룹 쿼리 결과에 개인 보드가 섞이지 않는다', () async {
+      await repository.add(ownerId: 'o1', name: 'personal');
+      repository.boardsByOwner[tag('grp')] = [
+        groupBoard(id: 'g1', groupId: 'grp', minRole: GroupRole.viewer),
+      ];
+
+      final loaded = await repository
+          .watchGroupBoards(groupId: 'grp', myRole: GroupRole.admin)
+          .first;
+
+      expect(loaded.map((b) => b.id), ['g1']);
+    });
+
+    test('필수 검증 4 — 개인 쿼리 결과에 그룹 보드가 섞이지 않는다', () async {
+      repository.boardsByOwner[tag('grp')] = [
+        groupBoard(id: 'g1', groupId: 'grp', minRole: GroupRole.viewer),
+      ];
+      final personalAdded =
+          _value(await repository.add(ownerId: 'o1', name: 'personal'));
+
+      final personal = _value(await repository.loadAll(ownerId: 'o1'));
+
+      expect(personal.map((b) => b.id), [personalAdded.id]);
+      expect(personal.every((b) => b.groupId == null), isTrue);
+    });
+
+    test('viewer는 editor 전용 보드를 받지 못한다', () async {
+      repository.boardsByOwner[tag('grp')] = [
+        groupBoard(id: 'gv', groupId: 'grp', minRole: GroupRole.viewer),
+        groupBoard(id: 'ge', groupId: 'grp', minRole: GroupRole.editor),
+        groupBoard(id: 'ga', groupId: 'grp', minRole: GroupRole.admin),
+      ];
+
+      final asViewer = await repository
+          .watchGroupBoards(groupId: 'grp', myRole: GroupRole.viewer)
+          .first;
+      expect(asViewer.map((b) => b.id).toSet(), {'gv'});
+
+      final asEditor = await repository
+          .watchGroupBoards(groupId: 'grp', myRole: GroupRole.editor)
+          .first;
+      expect(asEditor.map((b) => b.id).toSet(), {'gv', 'ge'});
+
+      final asAdmin = await repository
+          .watchGroupBoards(groupId: 'grp', myRole: GroupRole.admin)
+          .first;
+      expect(asAdmin.map((b) => b.id).toSet(), {'gv', 'ge', 'ga'});
+    });
+
+    test('다른 그룹의 보드는 섞이지 않는다', () async {
+      repository.boardsByOwner[tag('grp')] = [
+        groupBoard(id: 'mine', groupId: 'grp', minRole: GroupRole.viewer),
+      ];
+      repository.boardsByOwner[tag('other-grp')] = [
+        groupBoard(
+          id: 'other',
+          groupId: 'other-grp',
+          minRole: GroupRole.viewer,
+        ),
+      ];
+
+      final loaded = await repository
+          .watchGroupBoards(groupId: 'grp', myRole: GroupRole.admin)
+          .first;
+      expect(loaded.map((b) => b.id), ['mine']);
+    });
   });
 
   test('delete는 그 보드만 지운다', () async {

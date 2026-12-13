@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import '../../../domain/models/group/group_role.dart';
 import '../../../domain/models/task/task.dart';
 import '../../../domain/models/task/task_status.dart';
 import '../../../utils/dates.dart';
 import '../../../utils/result.dart';
 import '../../services/local/local_data_service.dart';
+import '../../services/model/board_api_model.dart';
 import 'task_repository.dart';
 
 /// 메모리에만 사는 [TaskRepository]. 데모 빌드가 쓴다.
@@ -72,6 +74,29 @@ class TaskRepositoryMemory implements TaskRepository {
     await _ensureSeeded();
     yield _sorted(_owned(ownerId));
     yield* _changes.stream.map((_) => _sorted(_owned(ownerId)));
+  }
+
+  /// `BoardRepositoryMemory.watchGroupBoards`와 같은 수다: 그룹 쓰기 경로가
+  /// 데모에 아직 없어(Task 10·12의 몫) `_owners`에는 `groupOwnerId(groupId)`
+  /// 태그만 들어갈 수 있다. 그 태그로 기존 `_owned`·`_inBoard`를 그대로
+  /// 재사용한다 — 개인 쿼리와 똑같이 "ownerId 동등"으로 가른다는 점에서
+  /// 메커니즘이 일관적이다.
+  ///
+  /// [myRole]은 받기만 하고 거르는 데 쓰지 않는다 — 단일 사용자 데모에는
+  /// 역할별로 숨길 범위가 없다.
+  @override
+  Stream<List<Task>> watchGroupTasks({
+    required String groupId,
+    required GroupRole myRole,
+    String? boardId,
+  }) async* {
+    await _ensureSeeded();
+    final tag = groupOwnerId(groupId);
+    List<Task> filtered() =>
+        boardId == null ? _sorted(_owned(tag)) : _inBoard(tag, boardId);
+
+    yield filtered();
+    yield* _changes.stream.map((_) => filtered());
   }
 
   @override

@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:logging/logging.dart';
 
+import '../../../domain/models/group/group_role.dart';
 import '../../../domain/models/history/task_history.dart';
 import '../../../utils/dates.dart';
 import '../../../utils/result.dart';
@@ -45,6 +46,26 @@ class TaskHistoryRepositoryFirebase implements TaskHistoryRepository {
           .where('occurrenceDate',
               isLessThanOrEqualTo: Timestamp.fromDate(dateOnly(to)));
 
+  /// 그룹 범위 쿼리. `groupId` 동등 + `minRole` whereIn + `occurrenceDate`
+  /// 범위다. `ownerId` 필터는 걸지 않는다 — `groupId`가 그 역할을 한다.
+  ///
+  /// **`minRole` whereIn은 접근 조건이다** — 없으면 문서가 있어도
+  /// permission-denied로 거부된다. [GroupRole.allowedMinRoleNames] 하나로
+  /// 목록을 만든다.
+  Query<Map<String, dynamic>> _groupRangeQuery(
+    String groupId,
+    GroupRole myRole,
+    DateTime from,
+    DateTime to,
+  ) =>
+      _ref
+          .where('groupId', isEqualTo: groupId)
+          .where('minRole', whereIn: myRole.allowedMinRoleNames)
+          .where('occurrenceDate',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(dateOnly(from)))
+          .where('occurrenceDate',
+              isLessThanOrEqualTo: Timestamp.fromDate(dateOnly(to)));
+
   List<TaskHistory> _toHistory(QuerySnapshot<Map<String, dynamic>> snapshot) =>
       snapshot.docs.map(historyFromFirestore).toList();
 
@@ -55,6 +76,15 @@ class TaskHistoryRepositoryFirebase implements TaskHistoryRepository {
     required DateTime to,
   }) =>
       _rangeQuery(ownerId, from, to).snapshots().map(_toHistory);
+
+  @override
+  Stream<List<TaskHistory>> watchGroupHistory({
+    required String groupId,
+    required GroupRole myRole,
+    required DateTime from,
+    required DateTime to,
+  }) =>
+      _groupRangeQuery(groupId, myRole, from, to).snapshots().map(_toHistory);
 
   @override
   Future<Result<List<TaskHistory>>> loadRange({

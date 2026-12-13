@@ -1,3 +1,4 @@
+import '../../../domain/models/group/group_role.dart';
 import '../../../domain/models/history/task_history.dart';
 import '../../../utils/result.dart';
 
@@ -11,10 +12,27 @@ import '../../../utils/result.dart';
 /// 소유자 필터는 전부 여기서 건다 — Firestore 보안 규칙이 컬렉션 쿼리를
 /// 필터만 보고 검증하므로, ownerId 동등 필터가 없는 쿼리는 빈 결과가 아니라
 /// permission-denied로 거부된다.
+///
+/// **개인 메서드와 그룹 메서드는 따로 둔다** — `BoardRepository`와 같은
+/// 이유다.
 abstract class TaskHistoryRepository {
   /// [from]과 [to] 사이(양 끝 포함)의 기록을 실시간으로 흘린다.
   Stream<List<TaskHistory>> watchRange({
     required String ownerId,
+    required DateTime from,
+    required DateTime to,
+  });
+
+  /// 한 그룹의 [from]과 [to] 사이(양 끝 포함) 기록을 실시간으로 흘린다.
+  ///
+  /// **`groupId` 동등 + `minRole` whereIn + `occurrenceDate` 범위뿐이다.**
+  /// `ownerId` 필터는 걸지 않는다 — `groupId`가 그 역할을 한다. `minRole`
+  /// whereIn은 접근 조건이다: 없으면 문서가 있어도 permission-denied로
+  /// 거부된다(`BoardRepository.watchGroupBoards` docstring 참고).
+  /// [myRole]을 [GroupRole.allowedMinRoleNames]로 바꿔 그 목록을 만든다.
+  Stream<List<TaskHistory>> watchGroupHistory({
+    required String groupId,
+    required GroupRole myRole,
     required DateTime from,
     required DateTime to,
   });

@@ -1,4 +1,5 @@
 import '../../../domain/models/board/board.dart';
+import '../../../domain/models/group/group_role.dart';
 import '../../../utils/result.dart';
 
 /// 보드 데이터의 단일 진실.
@@ -9,8 +10,33 @@ import '../../../utils/result.dart';
 /// 소유자 필터도 전부 구현의 몫이다 — Firestore 보안 규칙이 컬렉션 쿼리를
 /// 필터만 보고 검증하므로, ownerId 동등 필터가 없는 쿼리는 빈 결과가
 /// 아니라 permission-denied로 거부된다.
+///
+/// **개인 메서드와 그룹 메서드는 따로 둔다.** `watchAll`에 `groupId?`를
+/// 섞어 "지금 개인인지 그룹인지"를 인자 하나로 가르는 설계는 호출부마다
+/// 그 판단을 떠넘기고, 판단이 한 번 틀리면 조용히 남의 그룹 데이터를
+/// 긁는다. [watchGroupBoards]가 별도 메서드인 이유다.
 abstract class BoardRepository {
   Stream<List<Board>> watchAll({required String ownerId});
+
+  /// 한 그룹의 보드를 실시간으로 흘린다.
+  ///
+  /// **`groupId` 동등 필터만 건다 — `ownerId` 필터는 걸지 않는다.**
+  /// `groupId`가 이미 그 역할을 하고, 그룹 소유 문서의 `ownerId`는
+  /// `"group:<gid>"`라는 전송 레이어 표시일 뿐이라 쿼리 조건으로 쓸
+  /// 이유가 없다.
+  ///
+  /// **`minRole` 필터는 접근 조건이지 최적화가 아니다.** 에뮬레이터
+  /// 스파이크로 확인된 사실이다 — `minRole` 필터가 없는 그룹 쿼리는
+  /// 문서가 하나여도 거부된다(Firestore가 쿼리를 필터만 보고 검증하는데,
+  /// 그 필터로는 `minRole`이 없는 기형 문서가 섞일 가능성을 배제하지
+  /// 못하기 때문이다). [myRole]을 [GroupRole.allowedMinRoleNames]로
+  /// 바꿔 그 필터를 만든다 — 구현이 각자 "이 역할이면 어떤 minRole까지
+  /// 보이는가"를 다시 조립하면 한 곳만 틀려도 viewer가 admin 전용
+  /// 보드를 받는다.
+  Stream<List<Board>> watchGroupBoards({
+    required String groupId,
+    required GroupRole myRole,
+  });
 
   Future<Result<List<Board>>> loadAll({required String ownerId});
 

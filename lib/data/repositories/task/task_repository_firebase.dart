@@ -4,6 +4,7 @@ import '../shared/firebase_app_error.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:logging/logging.dart';
 
+import '../../../domain/models/group/group_role.dart';
 import '../../../domain/models/task/task.dart';
 import '../../../domain/models/task/task_status.dart';
 import '../../../utils/dates.dart';
@@ -56,6 +57,31 @@ class TaskRepositoryFirebase implements TaskRepository {
   Query<Map<String, dynamic>> _ownerQuery(String ownerId) =>
       _tasksRef.where('ownerId', isEqualTo: ownerId);
 
+  /// 그룹 태스크 쿼리. `groupId` 동등 + `minRole` whereIn 위에 [boardId]가
+  /// 있으면 동등 필터를 하나 더한다. `ownerId` 필터는 걸지 않는다 —
+  /// `groupId`가 그 역할을 한다. orderBy도 걸지 않는다 — 그룹 쿼리의
+  /// 복합 인덱스(Task 14, `firestore.indexes.json`)가 `(groupId, minRole)`
+  /// 와 `(groupId, minRole, boardId)`까지만 정의하고 정렬 필드를 더하지
+  /// 않으므로, 날짜 정렬이 필요하면 호출부가 직접 한다(달력 뷰가 소유자
+  /// 전체 쿼리에서 이미 그렇게 하는 것과 같다).
+  ///
+  /// **`minRole` whereIn은 접근 조건이다** — 없으면 문서가 있어도
+  /// permission-denied로 거부된다. [GroupRole.allowedMinRoleNames] 하나로
+  /// 목록을 만든다.
+  Query<Map<String, dynamic>> _groupQuery(
+    String groupId,
+    GroupRole myRole,
+    String? boardId,
+  ) {
+    var q = _tasksRef
+        .where('groupId', isEqualTo: groupId)
+        .where('minRole', whereIn: myRole.allowedMinRoleNames);
+    if (boardId != null) {
+      q = q.where('boardId', isEqualTo: boardId);
+    }
+    return q;
+  }
+
   List<Task> _toTasks(QuerySnapshot<Map<String, dynamic>> snapshot) =>
       snapshot.docs.map(taskFromFirestore).toList();
 
@@ -69,6 +95,14 @@ class TaskRepositoryFirebase implements TaskRepository {
   @override
   Stream<List<Task>> watchAll({required String ownerId}) =>
       _ownerQuery(ownerId).snapshots().map(_toTasks);
+
+  @override
+  Stream<List<Task>> watchGroupTasks({
+    required String groupId,
+    required GroupRole myRole,
+    String? boardId,
+  }) =>
+      _groupQuery(groupId, myRole, boardId).snapshots().map(_toTasks);
 
   @override
   Future<Result<List<Task>>> loadByBoard({

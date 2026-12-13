@@ -15,6 +15,7 @@ import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/models/calendar/calendar_entry.dart';
 import 'package:kanban_board/domain/models/filter/period_scope.dart';
 import 'package:kanban_board/domain/models/filter/board_filter.dart';
+import 'package:kanban_board/domain/models/group/group_role.dart';
 import 'package:kanban_board/domain/models/history/task_history.dart';
 import 'package:kanban_board/domain/models/task/recurrence.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
@@ -115,6 +116,18 @@ class _RecordingHistoryRepository implements TaskHistoryRepository {
   @override
   Future<Result<void>> deleteByOwner({required String ownerId}) async =>
       const Result.ok(null);
+
+  /// 이 대역은 개인 범위 스코프 전환만 본다 — 그룹 쿼리는 이 테스트의
+  /// 관심사가 아니다. 빈 스트림이면 충분하다.
+  @override
+  Stream<List<TaskHistory>> watchGroupHistory({
+    required String groupId,
+    required GroupRole myRole,
+    required DateTime from,
+    required DateTime to,
+  }) async* {
+    yield const <TaskHistory>[];
+  }
 }
 
 void main() {

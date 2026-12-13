@@ -1,3 +1,4 @@
+import '../../../domain/models/group/group_role.dart';
 import '../../../domain/models/task/task.dart';
 import '../../../domain/models/task/task_status.dart';
 import '../../../utils/result.dart';
@@ -7,6 +8,10 @@ import '../../../utils/result.dart';
 /// 소유자 필터는 전부 여기서 건다 — Firestore 보안 규칙이 컬렉션 쿼리를
 /// 필터만 보고 검증하므로, ownerId 동등 필터가 없는 쿼리는 빈 결과가
 /// 아니라 permission-denied로 거부된다.
+///
+/// **개인 메서드와 그룹 메서드는 따로 둔다** — `BoardRepository`와 같은
+/// 이유다. [watchGroupTasks]가 별도 메서드인 이유를 그 클래스 docstring이
+/// 설명한다.
 abstract class TaskRepository {
   /// 한 보드의 태스크를 실시간으로 흘린다.
   Stream<List<Task>> watchByBoard({
@@ -16,6 +21,21 @@ abstract class TaskRepository {
 
   /// 소유자의 모든 보드에 걸친 태스크를 실시간으로 흘린다.
   Stream<List<Task>> watchAll({required String ownerId});
+
+  /// 한 그룹의 태스크를 실시간으로 흘린다. [boardId]를 주면 그 보드로
+  /// 좁힌다 — null이면 그룹 전체(여러 보드에 걸친) 태스크다.
+  ///
+  /// **`groupId` 동등 + `minRole` whereIn뿐이다.** `ownerId` 필터는 걸지
+  /// 않는다 — `groupId`가 그 역할을 한다. `minRole` whereIn은 접근 조건이지
+  /// 최적화가 아니다: 그 필터가 없는 그룹 쿼리는 문서가 있어도
+  /// permission-denied로 거부된다(`BoardRepository.watchGroupBoards`
+  /// docstring 참고). [myRole]을 [GroupRole.allowedMinRoleNames]로 바꿔
+  /// 그 목록을 만든다 — 구현마다 다시 조립하지 않는다.
+  Stream<List<Task>> watchGroupTasks({
+    required String groupId,
+    required GroupRole myRole,
+    String? boardId,
+  });
 
   Future<Result<List<Task>>> loadByBoard({
     required String ownerId,

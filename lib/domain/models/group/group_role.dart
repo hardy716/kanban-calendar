@@ -35,4 +35,18 @@ enum GroupRole {
 
   /// `this`가 [other]와 같거나 더 높은 권한인가.
   bool isAtLeast(GroupRole other) => rank >= other.rank;
+
+  /// 이 역할로 읽을 수 있는 `minRole` 값의 이름 목록. `where('minRole',
+  /// whereIn: ...)` 쿼리에 그대로 쓴다 — viewer → `['viewer']`, editor →
+  /// `['viewer','editor']`, admin → 셋 전부. [isAtLeast]와 같은 비교를
+  /// 쓰므로 둘이 어긋날 수 없다.
+  ///
+  /// **모든 그룹 쿼리가 이 함수 하나만 거친다.** 보드·태스크·히스토리
+  /// Repository가 각자 이 목록을 조립하면 한 곳만 틀려도 viewer가 admin
+  /// 전용 문서를 쿼리로 받아 버린다 — `minRole` 필터는 최적화가 아니라
+  /// Firestore 규칙이 요구하는 접근 조건이다(스파이크 참고).
+  List<String> get allowedMinRoleNames => [
+        for (final role in GroupRole.values)
+          if (isAtLeast(role)) role.name,
+      ];
 }

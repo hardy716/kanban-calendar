@@ -1686,3 +1686,76 @@ describe('규칙 조회 제한 — tasks 컬렉션 재확인 (Task 6)', () => {
     )));
   });
 });
+
+// Plan 03 Task 7 — 그룹 범위 쿼리(Repository의 watchGroupBoards·
+// watchGroupTasks·watchGroupHistory).
+//
+// boards(스파이크 섹션)와 tasks(위 describe)는 이미 "minRole 필터 없는
+// 쿼리가 거부되는가"를 확인했다 — taskHistory만 그 확인이 없었다. Task 6이
+// taskHistory의 그룹 생성/읽기/삭제 규칙은 채웠지만, list 쿼리 모양에서
+// 스파이크의 전제가 성립하는지는 아직 아무 테스트도 보지 않았다. 여기서
+// 채운다. boards·tasks와 중복하지 않는다 — 그 둘은 위에서 이미 확인했다.
+describe('규칙 조회 제한 — taskHistory 컬렉션 재확인 (Task 7)', () => {
+  // 같은 그룹 히스토리 20개 쿼리가 minRole 필터와 함께 통과하는가.
+  // boards·tasks에서 이미 확인한 스파이크를 taskHistory의 실제 쓰기 규칙
+  // 위에서 다시 확인한다.
+  test('같은 그룹 히스토리 20개 쿼리가 minRole 필터와 함께 통과한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    for (let i = 0; i < 20; i++) {
+      await seed(`taskHistory/gh${i}`, groupHistory(GID, {
+        minRole: 'viewer',
+        seriesId: `s${i}`,
+      }));
+    }
+
+    const db = verified(ALICE);
+    const q = query(
+      collection(db, 'taskHistory'),
+      where('groupId', '==', GID),
+      where('minRole', 'in', ['viewer', 'editor']),
+    );
+    const snap = await assertSucceeds(getDocs(q));
+    assert.equal(snap.size, 20);
+  });
+
+  // minRole 필터 없는 쿼리가 거부되는가 — 접근 조건임을 taskHistory
+  // 컬렉션에서도 고정한다(Task 7 필수 검증 2).
+  test('minRole 필터를 뺀 taskHistory 쿼리는 문서가 있어도 거부된다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('taskHistory/gh1', groupHistory(GID, { minRole: 'viewer' }));
+
+    const db = verified(ALICE);
+    await assertFails(getDocs(query(
+      collection(db, 'taskHistory'),
+      where('groupId', '==', GID),
+    )));
+  });
+
+  // occurrenceDate 범위까지 더한 실제 watchGroupHistory 쿼리 모양도
+  // 통과하는가 — groupId 동등 + minRole whereIn + occurrenceDate 범위 셋을
+  // 한 쿼리에 같이 건다(TaskHistoryRepositoryFirebase._groupRangeQuery와
+  // 같은 모양).
+  test('groupId + minRole + occurrenceDate 범위를 같이 건 쿼리도 통과한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('taskHistory/gh-in', groupHistory(GID, {
+      minRole: 'viewer',
+      occurrenceDate: new Date(2026, 11, 7),
+    }));
+    await seed('taskHistory/gh-out', groupHistory(GID, {
+      minRole: 'viewer',
+      seriesId: 's2',
+      occurrenceDate: new Date(2026, 10, 30),
+    }));
+
+    const db = verified(ALICE);
+    const q = query(
+      collection(db, 'taskHistory'),
+      where('groupId', '==', GID),
+      where('minRole', 'in', ['viewer', 'editor']),
+      where('occurrenceDate', '>=', new Date(2026, 11, 1)),
+      where('occurrenceDate', '<=', new Date(2026, 11, 31)),
+    );
+    const snap = await assertSucceeds(getDocs(q));
+    assert.equal(snap.size, 1);
+  });
+});

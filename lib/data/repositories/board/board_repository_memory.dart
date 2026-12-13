@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import '../../../domain/models/board/board.dart';
+import '../../../domain/models/group/group_role.dart';
 import '../../../utils/result.dart';
 import '../../services/local/local_data_service.dart';
+import '../../services/model/board_api_model.dart';
 import 'board_repository.dart';
 
 /// 메모리에만 사는 [BoardRepository]. 데모 빌드가 쓴다.
@@ -62,6 +64,27 @@ class BoardRepositoryMemory implements BoardRepository {
     await _ensureSeeded();
     yield _sorted(ownerId);
     yield* _changes.stream.map((_) => _sorted(ownerId));
+  }
+
+  /// 데모 빌드에는 그룹 보드를 만드는 경로가 아직 없다(Task 10·12의
+  /// 몫) — `add()`가 `groupId`·`minRole`을 받지 않는다. 그래도 그룹
+  /// 소유 표시 자체는 일반 `ownerId` 문자열이므로, `_sorted`가 이미
+  /// 하는 동등 필터를 `groupOwnerId(groupId)`로 그대로 재사용한다 —
+  /// Firebase 쪽이 `groupId` 필드로 가르는 것과 메커니즘은 다르지만,
+  /// `"group:<gid>"`는 어떤 uid와도 같지 않다는 같은 불변 조건 위에 선다.
+  ///
+  /// [myRole]은 받기만 하고 거르는 데 쓰지 않는다 — 메모리 데모는 보안
+  /// 규칙이 없는 단일 사용자 환경이라 역할별로 숨길 "남의 열람 범위"가
+  /// 애초에 없다. Firebase 구현과 같은 시그니처를 유지하려고 받는다.
+  @override
+  Stream<List<Board>> watchGroupBoards({
+    required String groupId,
+    required GroupRole myRole,
+  }) async* {
+    await _ensureSeeded();
+    final tag = groupOwnerId(groupId);
+    yield _sorted(tag);
+    yield* _changes.stream.map((_) => _sorted(tag));
   }
 
   @override

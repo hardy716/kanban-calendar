@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:logging/logging.dart';
 
 import '../../../domain/models/board/board.dart';
+import '../../../domain/models/group/group_role.dart';
 import '../../../utils/result.dart';
 import '../../services/firestore_service.dart';
 import '../../services/model/board_api_model.dart';
@@ -40,12 +41,34 @@ class BoardRepositoryFirebase implements BoardRepository {
       .where('ownerId', isEqualTo: ownerId)
       .orderBy('createdAt', descending: true);
 
+  /// 그룹 보드 쿼리. `groupId` 동등 + `minRole` whereIn뿐이다 —
+  /// `ownerId` 필터는 걸지 않는다(`groupId`가 그 역할을 한다). orderBy도
+  /// 걸지 않는다: `firestore.indexes.json`의 그룹 복합 인덱스(Task 14)는
+  /// `(groupId, minRole)`까지만 정의하므로, 정렬을 더하면 그 인덱스로
+  /// 감당할 수 없는 쿼리가 된다.
+  ///
+  /// **`minRole` whereIn은 최적화가 아니라 접근 조건이다** — 없으면
+  /// 문서가 있어도 permission-denied로 거부된다(클래스 docstring의
+  /// `watchGroupBoards` 참고). [GroupRole.allowedMinRoleNames] 하나로
+  /// 목록을 만든다 — 이 레포지토리가 직접 조립하지 않는다.
+  Query<Map<String, dynamic>> _groupQuery(String groupId, GroupRole myRole) =>
+      _boardsRef
+          .where('groupId', isEqualTo: groupId)
+          .where('minRole', whereIn: myRole.allowedMinRoleNames);
+
   List<Board> _toBoards(QuerySnapshot<Map<String, dynamic>> snapshot) =>
       snapshot.docs.map(boardFromFirestore).toList();
 
   @override
   Stream<List<Board>> watchAll({required String ownerId}) =>
       _ownerQuery(ownerId).snapshots().map(_toBoards);
+
+  @override
+  Stream<List<Board>> watchGroupBoards({
+    required String groupId,
+    required GroupRole myRole,
+  }) =>
+      _groupQuery(groupId, myRole).snapshots().map(_toBoards);
 
   @override
   Future<Result<List<Board>>> loadAll({required String ownerId}) =>

@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import '../../../domain/models/group/group_role.dart';
 import '../../../domain/models/history/task_history.dart';
 import '../../../utils/dates.dart';
 import '../../../utils/result.dart';
+import '../../services/model/board_api_model.dart';
 import '../../services/model/history_api_model.dart';
 import 'task_history_repository.dart';
 
@@ -36,6 +38,24 @@ class TaskHistoryRepositoryMemory implements TaskHistoryRepository {
   }) async* {
     yield _range(ownerId, from, to);
     yield* _controller.stream.map((_) => _range(ownerId, from, to));
+  }
+
+  /// `TaskRepositoryMemory.watchGroupTasks`와 같은 수다: 그룹 쓰기 경로가
+  /// 데모에 아직 없어 `_byOwner`의 바깥 키에는 `groupOwnerId(groupId)`
+  /// 태그만 들어갈 수 있다. 그 태그로 기존 `_range`를 그대로 재사용한다.
+  ///
+  /// [myRole]은 받기만 하고 거르는 데 쓰지 않는다 — 단일 사용자 데모에는
+  /// 역할별로 숨길 범위가 없다.
+  @override
+  Stream<List<TaskHistory>> watchGroupHistory({
+    required String groupId,
+    required GroupRole myRole,
+    required DateTime from,
+    required DateTime to,
+  }) async* {
+    final tag = groupOwnerId(groupId);
+    yield _range(tag, from, to);
+    yield* _controller.stream.map((_) => _range(tag, from, to));
   }
 
   @override

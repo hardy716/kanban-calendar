@@ -14,6 +14,8 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/task/task_repository_firebase.dart';
 import 'package:kanban_board/data/services/firestore_service.dart';
+import 'package:kanban_board/data/services/model/board_api_model.dart';
+import 'package:kanban_board/domain/models/group/group_role.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 import 'package:kanban_board/utils/app_error.dart';
@@ -308,5 +310,106 @@ void main() {
     final doc = await tasks().doc(created.id).get();
     expect(doc.data()!['title'], 'after');
     expect(doc.data()!['updatedAt'], isNotNull);
+  });
+
+  // Plan 03 Task 7 — 그룹 범위 쿼리. 클래스 docstring 참고: FakeFirebaseFirestore는
+  // 규칙도 복합 인덱스도 모른다 — 여기서 보는 것은 쿼리 모양뿐이다.
+  group('watchGroupTasks', () {
+    Future<String> seedGroup({
+      required String groupId,
+      required GroupRole minRole,
+      String boardId = 'gb1',
+      String title = 'group task',
+    }) async {
+      final data = <String, dynamic>{
+        'ownerId': groupOwnerId(groupId),
+        'groupId': groupId,
+        'minRole': minRole.name,
+        'boardId': boardId,
+        'title': title,
+        'description': '',
+        'status': TaskStatus.backlog.name,
+        'createdAt': Timestamp.fromDate(DateTime(2026, 1, 1)),
+      };
+      final ref = await tasks().add(data);
+      return ref.id;
+    }
+
+    test('필수 검증 3 — 그룹 쿼리 결과에 개인 태스크가 섞이지 않는다', () async {
+      await seed(ownerId: 'o1', boardId: 'b1', title: 'personal');
+      await seedGroup(groupId: 'g1', minRole: GroupRole.viewer, title: 'group');
+
+      final loaded = await repository
+          .watchGroupTasks(groupId: 'g1', myRole: GroupRole.admin)
+          .first;
+
+      expect(loaded.map((t) => t.title), ['group']);
+    });
+
+    test('필수 검증 4 — 개인 쿼리 결과에 그룹 태스크가 섞이지 않는다', () async {
+      await seedGroup(groupId: 'g1', minRole: GroupRole.viewer, title: 'group');
+      await seed(ownerId: 'o1', boardId: 'b1', title: 'personal');
+
+      final loaded = _value(await repository.loadAll(ownerId: 'o1'));
+
+      expect(loaded.map((t) => t.title), ['personal']);
+    });
+
+    // 추가 필수 검증 — viewer의 watchGroupTasks는 minRole: 'editor' 태스크를
+    // 받지 못한다. **레포지토리를 거쳐서** 확인한다(직접 쿼리를 짜지 않는다).
+    test('viewer는 minRole이 editor인 태스크를 받지 못한다', () async {
+      await seedGroup(groupId: 'g1', minRole: GroupRole.viewer, title: 'v');
+      await seedGroup(groupId: 'g1', minRole: GroupRole.editor, title: 'e');
+
+      final asViewer = await repository
+          .watchGroupTasks(groupId: 'g1', myRole: GroupRole.viewer)
+          .first;
+      expect(asViewer.map((t) => t.title).toSet(), {'v'});
+
+      final asEditor = await repository
+          .watchGroupTasks(groupId: 'g1', myRole: GroupRole.editor)
+          .first;
+      expect(asEditor.map((t) => t.title).toSet(), {'v', 'e'});
+    });
+
+    test('boardId를 주면 그 보드로 좁힌다', () async {
+      await seedGroup(
+        groupId: 'g1',
+        minRole: GroupRole.viewer,
+        boardId: 'gb1',
+        title: 'on gb1',
+      );
+      await seedGroup(
+        groupId: 'g1',
+        minRole: GroupRole.viewer,
+        boardId: 'gb2',
+        title: 'on gb2',
+      );
+
+      final loaded = await repository
+          .watchGroupTasks(
+            groupId: 'g1',
+            myRole: GroupRole.admin,
+            boardId: 'gb1',
+          )
+          .first;
+
+      expect(loaded.map((t) => t.title), ['on gb1']);
+    });
+
+    test('다른 그룹의 태스크는 섞이지 않는다', () async {
+      await seedGroup(groupId: 'g1', minRole: GroupRole.viewer, title: 'mine');
+      await seedGroup(
+        groupId: 'g2',
+        minRole: GroupRole.viewer,
+        title: 'other group',
+      );
+
+      final loaded = await repository
+          .watchGroupTasks(groupId: 'g1', myRole: GroupRole.admin)
+          .first;
+
+      expect(loaded.map((t) => t.title), ['mine']);
+    });
   });
 }

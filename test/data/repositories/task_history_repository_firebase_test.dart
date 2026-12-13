@@ -15,6 +15,8 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_firebase.dart';
 import 'package:kanban_board/data/services/firestore_service.dart';
+import 'package:kanban_board/data/services/model/board_api_model.dart';
+import 'package:kanban_board/domain/models/group/group_role.dart';
 import 'package:kanban_board/domain/models/history/task_history.dart';
 import 'package:kanban_board/utils/result.dart';
 
@@ -158,5 +160,135 @@ void main() {
     final snap = await firestore.collection('taskHistory').get();
     expect(snap.docs.length, 1);
     expect(snap.docs.single.data()['boardId'], 'b2');
+  });
+
+  // Plan 03 Task 7 — 그룹 범위 쿼리. 파일 머리말 참고: FakeFirebaseFirestore는
+  // 규칙도 복합 인덱스도 모른다 — 여기서 보는 것은 쿼리 모양뿐이다.
+  group('watchGroupHistory', () {
+    Future<String> seedGroup({
+      required String groupId,
+      required GroupRole minRole,
+      required DateTime occurrenceDate,
+      String title = 'group history',
+    }) async {
+      final data = <String, dynamic>{
+        'ownerId': groupOwnerId(groupId),
+        'groupId': groupId,
+        'minRole': minRole.name,
+        'seriesId': 's1',
+        'boardId': 'gb1',
+        'title': title,
+        'occurrenceDate': Timestamp.fromDate(occurrenceDate),
+        'done': false,
+      };
+      final ref = await firestore.collection('taskHistory').add(data);
+      return ref.id;
+    }
+
+    test('필수 검증 3 — 그룹 쿼리 결과에 개인 기록이 섞이지 않는다', () async {
+      await repo.record(
+        ownerId: 'u1',
+        history: entry(date: DateTime(2026, 12, 7)).copyWith(title: 'personal'),
+      );
+      await seedGroup(
+        groupId: 'g1',
+        minRole: GroupRole.viewer,
+        occurrenceDate: DateTime(2026, 12, 7),
+        title: 'group',
+      );
+
+      final loaded = await repo
+          .watchGroupHistory(
+            groupId: 'g1',
+            myRole: GroupRole.admin,
+            from: DateTime(2026, 12, 1),
+            to: DateTime(2026, 12, 31),
+          )
+          .first;
+
+      expect(loaded.map((h) => h.title), ['group']);
+    });
+
+    test('필수 검증 4 — 개인 쿼리 결과에 그룹 기록이 섞이지 않는다', () async {
+      await seedGroup(
+        groupId: 'g1',
+        minRole: GroupRole.viewer,
+        occurrenceDate: DateTime(2026, 12, 7),
+        title: 'group',
+      );
+      await repo.record(
+        ownerId: 'u1',
+        history: entry(date: DateTime(2026, 12, 7)).copyWith(title: 'personal'),
+      );
+
+      final loaded = await repo.loadRange(
+        ownerId: 'u1',
+        from: DateTime(2026, 12, 1),
+        to: DateTime(2026, 12, 31),
+      );
+
+      expect(_ok(loaded).map((h) => h.title), ['personal']);
+    });
+
+    test('viewer는 minRole이 editor인 기록을 받지 못한다', () async {
+      await seedGroup(
+        groupId: 'g1',
+        minRole: GroupRole.viewer,
+        occurrenceDate: DateTime(2026, 12, 7),
+        title: 'v',
+      );
+      await seedGroup(
+        groupId: 'g1',
+        minRole: GroupRole.editor,
+        occurrenceDate: DateTime(2026, 12, 7),
+        title: 'e',
+      );
+
+      final asViewer = await repo
+          .watchGroupHistory(
+            groupId: 'g1',
+            myRole: GroupRole.viewer,
+            from: DateTime(2026, 12, 1),
+            to: DateTime(2026, 12, 31),
+          )
+          .first;
+      expect(asViewer.map((h) => h.title).toSet(), {'v'});
+
+      final asEditor = await repo
+          .watchGroupHistory(
+            groupId: 'g1',
+            myRole: GroupRole.editor,
+            from: DateTime(2026, 12, 1),
+            to: DateTime(2026, 12, 31),
+          )
+          .first;
+      expect(asEditor.map((h) => h.title).toSet(), {'v', 'e'});
+    });
+
+    test('범위 밖은 제외한다', () async {
+      await seedGroup(
+        groupId: 'g1',
+        minRole: GroupRole.viewer,
+        occurrenceDate: DateTime(2026, 11, 30),
+        title: 'out',
+      );
+      await seedGroup(
+        groupId: 'g1',
+        minRole: GroupRole.viewer,
+        occurrenceDate: DateTime(2026, 12, 7),
+        title: 'in',
+      );
+
+      final loaded = await repo
+          .watchGroupHistory(
+            groupId: 'g1',
+            myRole: GroupRole.admin,
+            from: DateTime(2026, 12, 1),
+            to: DateTime(2026, 12, 31),
+          )
+          .first;
+
+      expect(loaded.map((h) => h.title), ['in']);
+    });
   });
 }

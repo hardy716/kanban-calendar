@@ -14,6 +14,8 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/board/board_repository_firebase.dart';
 import 'package:kanban_board/data/services/firestore_service.dart';
+import 'package:kanban_board/data/services/model/board_api_model.dart';
+import 'package:kanban_board/domain/models/group/group_role.dart';
 import 'package:kanban_board/utils/result.dart';
 
 /// 성공만 꺼낸다. 실패면 테스트를 실패시킨다.
@@ -234,5 +236,104 @@ void main() {
     final first = await repository.watchAll(ownerId: 'o1').first;
 
     expect(first.map((board) => board.name), ['mine']);
+  });
+
+  // Plan 03 Task 7 — 그룹 범위 쿼리.
+  //
+  // FakeFirebaseFirestore는 보안 규칙을 모른다 — 여기서 통과한다고 해서
+  // `minRole` 필터를 뺀 쿼리가 실제 Firestore에서도 통과한다는 뜻이 아니다.
+  // 그 거부는 firestore_rules_test(에뮬레이터)만 증명할 수 있다. 이 블록이
+  // 보는 것은 "코드가 어떤 모양의 쿼리를 짜는가"(groupId 동등 + minRole
+  // whereIn, ownerId 필터 없음)뿐이다.
+  //
+  // 복합 인덱스도 마찬가지다 — fake_cloud_firestore는 인덱스를 강제하지
+  // 않으므로, 아래가 통과해도 그것은 "운영 Firestore에서 인덱스 없이
+  // 돈다"는 증거가 아니다. 인덱스는 Task 14가 담당하고 어느 테스트도
+  // 검증하지 않는다.
+  group('watchGroupBoards', () {
+    /// 레포지토리를 거치지 않고 그룹 보드를 심는다. production이 쓰는
+    /// `groupOwnerId`로 ownerId를 만든다 — 이 과정 자체가 Task 7이 닫는
+    /// 라운드트립의 절반이다(`groupOwnerId`로 쓴 문서가 그 함수가 만든
+    /// 태그로 그대로 다시 읽히는지).
+    Future<String> seedGroup({
+      required String groupId,
+      required GroupRole minRole,
+      String name = 'group board',
+    }) async {
+      final data = <String, dynamic>{
+        'ownerId': groupOwnerId(groupId),
+        'groupId': groupId,
+        'minRole': minRole.name,
+        'name': name,
+        'createdAt': Timestamp.fromDate(DateTime(2026, 1, 1)),
+      };
+      final ref = await boards().add(data);
+      return ref.id;
+    }
+
+    test('필수 검증 3 — 그룹 쿼리 결과에 개인 보드가 섞이지 않는다', () async {
+      await seed(ownerId: 'o1', name: 'personal');
+      await seedGroup(groupId: 'g1', minRole: GroupRole.viewer, name: 'group');
+
+      final loaded = await repository
+          .watchGroupBoards(groupId: 'g1', myRole: GroupRole.admin)
+          .first;
+
+      expect(loaded.map((b) => b.name), ['group']);
+    });
+
+    test('필수 검증 4 — 개인 쿼리 결과에 그룹 보드가 섞이지 않는다', () async {
+      await seedGroup(groupId: 'g1', minRole: GroupRole.viewer, name: 'group');
+      await seed(ownerId: 'o1', name: 'personal');
+
+      final loaded = _value(await repository.loadAll(ownerId: 'o1'));
+
+      expect(loaded.map((b) => b.name), ['personal']);
+    });
+
+    test('groupOwnerId 라운드트립 — 심은 ownerId가 groupOwnerId와 글자 그대로 같다', () async {
+      final id = await seedGroup(groupId: 'g1', minRole: GroupRole.viewer);
+
+      final doc = await boards().doc(id).get();
+      expect(doc.data()!['ownerId'], groupOwnerId('g1'));
+      expect(doc.data()!['ownerId'], 'group:g1');
+    });
+
+    test('viewer는 viewer 보드만, editor는 viewer·editor를, admin은 전부 받는다',
+        () async {
+      await seedGroup(groupId: 'g1', minRole: GroupRole.viewer, name: 'v');
+      await seedGroup(groupId: 'g1', minRole: GroupRole.editor, name: 'e');
+      await seedGroup(groupId: 'g1', minRole: GroupRole.admin, name: 'a');
+
+      final asViewer = await repository
+          .watchGroupBoards(groupId: 'g1', myRole: GroupRole.viewer)
+          .first;
+      expect(asViewer.map((b) => b.name).toSet(), {'v'});
+
+      final asEditor = await repository
+          .watchGroupBoards(groupId: 'g1', myRole: GroupRole.editor)
+          .first;
+      expect(asEditor.map((b) => b.name).toSet(), {'v', 'e'});
+
+      final asAdmin = await repository
+          .watchGroupBoards(groupId: 'g1', myRole: GroupRole.admin)
+          .first;
+      expect(asAdmin.map((b) => b.name).toSet(), {'v', 'e', 'a'});
+    });
+
+    test('다른 그룹의 보드는 섞이지 않는다', () async {
+      await seedGroup(groupId: 'g1', minRole: GroupRole.viewer, name: 'mine');
+      await seedGroup(
+        groupId: 'g2',
+        minRole: GroupRole.viewer,
+        name: 'other group',
+      );
+
+      final loaded = await repository
+          .watchGroupBoards(groupId: 'g1', myRole: GroupRole.admin)
+          .first;
+
+      expect(loaded.map((b) => b.name), ['mine']);
+    });
   });
 }
