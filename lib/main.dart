@@ -7,15 +7,19 @@ import 'package:provider/provider.dart';
 
 import 'config/dependencies.dart';
 import 'data/repositories/auth/auth_repository.dart';
+import 'data/repositories/task/task_repository.dart';
 import 'data/services/firebase_init.dart';
 import 'data/services/shared_preferences_service.dart';
+import 'domain/use_cases/task/advance_recurring_tasks_use_case.dart';
 import 'routing/router.dart';
 import 'ui/core/localization/generated/app_localizations.dart';
+import 'ui/core/ui/recurrence_advancer.dart';
 import 'ui/settings/view_models/locale_viewmodel.dart';
 import 'ui/core/localization/timeago_locales.dart';
 import 'ui/core/themes/theme.dart';
 import 'ui/settings/view_models/theme_viewmodel.dart';
 import 'utils/logging.dart';
+import 'utils/result.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -107,21 +111,52 @@ class _MyAppState extends State<MyApp> {
     // null이면 기기 언어를 따른다 — 사용자가 고른 적이 없다는 뜻이다.
     final locale = context.watch<LocaleViewModel>().locale;
 
-    return MaterialApp.router(
-      onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
-      debugShowCheckedModeBanner: false,
-      locale: locale,
-      supportedLocales: AppLocalizations.supportedLocales,
-      localizationsDelegates: const [
-        AppLocalizations.delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      theme: AppTheme.lightTheme,
-      darkTheme: AppTheme.darkTheme,
-      themeMode: themeMode,
-      routerConfig: _router,
+    // `MaterialApp.router`를 감싼다 — 라우터 안쪽 화면과 무관하게 앱
+    // 전체에 한 번 일어나야 하는 일이라, 특정 화면의 ViewModel이 아니라
+    // 여기서 돈다. `RecurrenceAdvancer`의 dartdoc 참고.
+    return RecurrenceAdvancer(
+      onAdvance: () async {
+        // 세션이 없으면 할 일이 없다. 로그인 전에 Repository를 건드리면
+        // Firestore 보안 규칙이 ownerId 필터 없는 쿼리를 permission-denied로
+        // 거부한다.
+        final ownerId = context.read<AuthRepository>().userId;
+        if (ownerId == null) return;
+
+        // await 전에 전부 꺼내 둔다 — await 뒤에 context.read를 부르면
+        // "await 사이에 context를 쓰지 말라"는 분석기 경고가 뜬다. 위젯이
+        // 그 사이 사라져도(앱 종료) context가 가리키는 element가 더 이상
+        // 유효하지 않을 수 있어서다.
+        final taskRepository = context.read<TaskRepository>();
+        final advanceRecurringTasks =
+            context.read<AdvanceRecurringTasksUseCase>();
+
+        final tasks = await taskRepository.loadAll(ownerId: ownerId);
+        if (tasks case Ok(value: final list)) {
+          await advanceRecurringTasks(
+            ownerId: ownerId,
+            tasks: list,
+            today: DateTime.now(),
+          );
+        }
+        // Error면 아무것도 하지 않는다 — 배경 작업이고, 다음 실행에서
+        // 같은 일을 다시 시도하면 된다. UseCase 쪽과 같은 규율이다.
+      },
+      child: MaterialApp.router(
+        onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
+        debugShowCheckedModeBanner: false,
+        locale: locale,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        theme: AppTheme.lightTheme,
+        darkTheme: AppTheme.darkTheme,
+        themeMode: themeMode,
+        routerConfig: _router,
+      ),
     );
   }
 }
