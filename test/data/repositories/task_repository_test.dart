@@ -123,6 +123,31 @@ class InMemoryTaskRepository implements TaskRepository {
     return Result.ok(created);
   }
 
+  /// 호출된 (groupId, minRole, title)을 전부 적어 둔다 — `Task` 모델에는
+  /// `minRole` 필드가 없어([minRoleUpdateCalls]와 같은 이유) 되돌아온
+  /// 태스크만 봐서는 호출부가 어떤 minRole을 넘겼는지 알 수 없다.
+  /// `KanbanViewModel` 테스트가 "보드에서 복사한 값으로 호출했는가"를
+  /// 이 목록으로 확인한다.
+  final List<({String groupId, GroupRole minRole, String title})>
+      addGroupTaskCalls = [];
+
+  @override
+  Future<Result<Task>> addGroupTask({
+    required String groupId,
+    required GroupRole minRole,
+    required Task task,
+  }) async {
+    final failure = failWith;
+    if (failure != null) return Result.error(failure);
+
+    addGroupTaskCalls
+        .add((groupId: groupId, minRole: minRole, title: task.title));
+    final created = task.copyWith(id: 'mem-${_nextId++}');
+    _owned(groupOwnerId(groupId)).add(created);
+    _changes.add(null);
+    return Result.ok(created);
+  }
+
   @override
   Future<Result<void>> update(Task task) async {
     final failure = failWith;
@@ -160,6 +185,24 @@ class InMemoryTaskRepository implements TaskRepository {
     // 같은 id로 되살린다 — [add]와 다른 점이 이것뿐이다.
     _owned(ownerId).removeWhere((existing) => existing.id == task.id);
     _owned(ownerId).add(task);
+    _changes.add(null);
+    return const Result.ok(null);
+  }
+
+  /// [restore]와 [addGroupTask]가 갈리는 것과 같은 이유 — 그룹 보드에서
+  /// 지운 태스크의 Undo도 `groupOwnerId(groupId)` 태그로 되살린다.
+  @override
+  Future<Result<void>> restoreGroupTask({
+    required String groupId,
+    required GroupRole minRole,
+    required Task task,
+  }) async {
+    final failure = failWith;
+    if (failure != null) return Result.error(failure);
+
+    final tag = groupOwnerId(groupId);
+    _owned(tag).removeWhere((existing) => existing.id == task.id);
+    _owned(tag).add(task);
     _changes.add(null);
     return const Result.ok(null);
   }
@@ -447,6 +490,70 @@ void main() {
           .first;
 
       expect(loaded.map((t) => t.title), ['on b1']);
+    });
+  });
+
+  // Task 13.5 — 그룹 태스크 생성·복원. `Task` 모델에 `groupId`·`minRole`
+  // 필드가 없어 이 대역은 `groupOwnerId` 태그로만 그룹 소유를 표현한다 —
+  // 그 세 필드가 실제로 Firestore 문서에 쓰이는지는
+  // task_repository_firebase_test.dart가 본다.
+  group('addGroupTask', () {
+    test('그룹 쿼리로 읽힌다 — groupOwnerId 태그로 쓰인다', () async {
+      await repository.addGroupTask(
+        groupId: 'grp',
+        minRole: GroupRole.editor,
+        task: _task(title: 'group task'),
+      );
+
+      final loaded = await repository
+          .watchGroupTasks(groupId: 'grp', myRole: GroupRole.admin)
+          .first;
+      expect(loaded.map((t) => t.title), ['group task']);
+
+      // 개인 쿼리에는 섞이지 않는다.
+      expect(_value(await repository.loadAll(ownerId: 'grp')), isEmpty);
+    });
+
+    test('Firestore가 id를 새로 발급한다 — 넘긴 id는 버린다', () async {
+      final created = _value(
+        await repository.addGroupTask(
+          groupId: 'grp',
+          minRole: GroupRole.viewer,
+          task: _task(id: 'ignored'),
+        ),
+      );
+
+      expect(created.id, isNot('ignored'));
+    });
+  });
+
+  group('restoreGroupTask', () {
+    test('삭제한 그룹 태스크를 같은 id로 되살린다', () async {
+      final created = _value(
+        await repository.addGroupTask(
+          groupId: 'grp',
+          minRole: GroupRole.editor,
+          task: _task(title: 'restore me'),
+        ),
+      );
+
+      await repository.delete(created.id);
+      expect(
+        await repository
+            .watchGroupTasks(groupId: 'grp', myRole: GroupRole.admin)
+            .first,
+        isEmpty,
+      );
+
+      await repository.restoreGroupTask(
+        groupId: 'grp',
+        minRole: GroupRole.editor,
+        task: created,
+      );
+      final restored = await repository
+          .watchGroupTasks(groupId: 'grp', myRole: GroupRole.admin)
+          .first;
+      expect(restored.single, created);
     });
   });
 

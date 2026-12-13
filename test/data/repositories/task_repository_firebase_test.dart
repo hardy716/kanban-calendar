@@ -480,4 +480,84 @@ void main() {
       expect(loaded.map((t) => t.title), ['mine']);
     });
   });
+
+  // Task 13.5 — 그룹 태스크 생성·복원. FakeFirebaseFirestore는 규칙을
+  // 모르므로(파일 머리말 참고) 여기서 보는 것은 "쓰는 문서가 규칙이 요구하는
+  // 세 필드(ownerId·groupId·minRole)를 정확히 담는가"뿐이다. 그 문서가
+  // 실제로 규칙을 통과하는지는 firestore_rules_test/rules.test.mjs가
+  // 에뮬레이터로 본다.
+  group('addGroupTask', () {
+    test('ownerId·groupId·minRole을 함께 쓴다', () async {
+      final created = _value(
+        await repository.addGroupTask(
+          groupId: 'g1',
+          minRole: GroupRole.editor,
+          task: newTask(title: 'group task'),
+        ),
+      );
+
+      final doc = await tasks().doc(created.id).get();
+      expect(doc.exists, isTrue);
+      expect(doc.data()!['ownerId'], groupOwnerId('g1'));
+      expect(doc.data()!['groupId'], 'g1');
+      expect(doc.data()!['minRole'], 'editor');
+      expect(doc.data()!['title'], 'group task');
+    });
+
+    test('Firestore가 id를 새로 발급한다 — 넘긴 id는 버린다', () async {
+      final created = _value(
+        await repository.addGroupTask(
+          groupId: 'g1',
+          minRole: GroupRole.viewer,
+          task: newTask(id: 'ignored'),
+        ),
+      );
+
+      expect(created.id, isNotEmpty);
+      expect(created.id, isNot('ignored'));
+    });
+
+    test('watchGroupTasks로 바로 읽힌다', () async {
+      await repository.addGroupTask(
+        groupId: 'g1',
+        minRole: GroupRole.viewer,
+        task: newTask(title: 'visible'),
+      );
+
+      final loaded = await repository
+          .watchGroupTasks(groupId: 'g1', myRole: GroupRole.viewer)
+          .first;
+      expect(loaded.map((t) => t.title), ['visible']);
+    });
+  });
+
+  group('restoreGroupTask', () {
+    test('삭제한 그룹 태스크를 같은 id로, 같은 세 필드로 되살린다', () async {
+      final created = _value(
+        await repository.addGroupTask(
+          groupId: 'g1',
+          minRole: GroupRole.editor,
+          task: newTask(title: 'Undo me'),
+        ),
+      );
+      expect(await repository.delete(created.id), isA<Ok<void>>());
+      expect((await tasks().doc(created.id).get()).exists, isFalse);
+
+      expect(
+        await repository.restoreGroupTask(
+          groupId: 'g1',
+          minRole: GroupRole.editor,
+          task: created,
+        ),
+        isA<Ok<void>>(),
+      );
+
+      final doc = await tasks().doc(created.id).get();
+      expect(doc.exists, isTrue);
+      expect(doc.data()!['title'], 'Undo me');
+      expect(doc.data()!['ownerId'], groupOwnerId('g1'));
+      expect(doc.data()!['groupId'], 'g1');
+      expect(doc.data()!['minRole'], 'editor');
+    });
+  });
 }

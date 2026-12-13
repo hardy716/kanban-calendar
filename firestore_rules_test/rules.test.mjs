@@ -1434,6 +1434,43 @@ describe('tasks — 그룹 생성/읽기/수정/삭제', () => {
     );
   });
 
+  // Plan 03 Task 13.5 필수 검증 3 — `TaskRepositoryFirebase.addGroupTask`가
+  // 실제로 쓰는 문서 모양(위 groupTask()와 달리 선택 필드를 **명시적
+  // null**로 채운다 — `Task.toFirestore()`가 그렇게 쓴다)이 규칙을
+  // 통과하는가. 위의 "editor는 그룹 태스크를 만든다"는 손으로 지어낸
+  // 최소 모양이라, 이 테스트가 코드가 실제로 보내는 모양을 확인하는
+  // 첫 검증이다.
+  test('Dart 코드가 쓰는 그대로의 모양(옵션 필드 명시적 null 포함)이 '
+    + '통과한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('boards/gb1', groupBoard(GID, { minRole: 'viewer' }));
+    await assertSucceeds(
+      setDoc(doc(verified(ALICE), 'tasks/t1'), groupTask(GID, {
+        minRole: 'viewer',
+        // Task.toFirestore()가 항상 명시적으로 쓰는 선택 필드들.
+        startDate: null,
+        dueDate: null,
+        updatedAt: null,
+        recurrence: null,
+        recurrenceUntil: null,
+      })),
+    );
+  });
+
+  // Plan 03 Task 13.5 필수 검증 5 — minRole이 보드와 다르면(이번엔 반대
+  // 방향, admin이 editor 보드에 admin 태스크를 만드는 시도) 여전히
+  // 거부되는가. UI는 보드에서 복사하므로 정상 경로에서는 안 일어나지만,
+  // 그 보장이 실제로 서 있는지 코드가 보낼 만한 다른 방향의 불일치로도
+  // 확인한다.
+  test('admin이 만들어도 태스크의 minRole이 보드와 다르면 거부된다',
+    async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await seed('boards/gb1', groupBoard(GID, { minRole: 'editor' }));
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'tasks/t1'), groupTask(GID, { minRole: 'admin' })),
+    );
+  });
+
   // 필수 검증 2 — editor가 minRole:'admin' 보드의 태스크를 읽지 못한다.
   test('editor는 minRole:admin인 태스크를 읽지 못한다', async () => {
     await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));

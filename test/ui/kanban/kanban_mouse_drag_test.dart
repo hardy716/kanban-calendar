@@ -11,6 +11,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kanban_board/data/services/model/board_api_model.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
@@ -60,12 +61,44 @@ void main() {
         createdAt: DateTime(2026, 10, 1),
       ),
     ];
+
+    // 아래 viewer/editor 드래그 테스트는 `groupViewModel`에 `g1`을 태워
+    // 보낸다 — Task 13.5 전에는 `KanbanViewModel`이 그 선택과 무관하게
+    // 항상 개인 `watchByBoard`로 구독했으므로 위의 개인 시드만으로도
+    // 카드가 보였다. 지금은 그룹을 보고 있으면 `watchGroupTasks`를
+    // 타므로, 그 경로가 실제로 읽을 그룹 태그 보드·태스크도 함께 심어야
+    // 한다 — 안 그러면 두 테스트가 "drag me" 카드를 찾지 못해 터진다
+    // (바로 이 변경으로 실제로 터졌던 회귀다).
+    boards.boardsByOwner[groupOwnerId('g1')] = [
+      Board(
+        id: boardId,
+        name: 'Group Sprint',
+        ownerId: groupOwnerId('g1'),
+        createdAt: DateTime(2026, 10, 1),
+        groupId: 'g1',
+        minRole: GroupRole.viewer,
+      ),
+    ];
+    tasks.tasksByOwner[groupOwnerId('g1')] = [
+      Task(
+        id: 't1',
+        title: 'drag me',
+        status: TaskStatus.backlog,
+        boardId: boardId,
+        createdAt: DateTime(2026, 10, 1),
+      ),
+    ];
   });
 
   tearDown(() => tasks.dispose());
 
-  TaskStatus statusOf(String id) =>
-      tasks.tasksByOwner[ownerId]!.firstWhere((t) => t.id == id).status;
+  /// 개인·그룹 두 태그를 가리지 않고 id로 찾는다 — 아래 드래그 테스트가
+  /// 개인 보드(`ownerId`)와 그룹 보드(`groupOwnerId('g1')`) 양쪽에서
+  /// 돈다.
+  TaskStatus statusOf(String id) => tasks.tasksByOwner.values
+      .expand((list) => list)
+      .firstWhere((t) => t.id == id)
+      .status;
 
   Future<void> pumpView(WidgetTester tester, {GroupViewModel? groupViewModel}) async {
     // 세 칸이 한 화면에 보이는 넓이. 가로 자동 스크롤을 끌어들이지 않고

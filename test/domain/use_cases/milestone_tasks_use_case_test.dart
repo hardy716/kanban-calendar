@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/task/task_repository_memory.dart';
 import 'package:kanban_board/data/services/local/local_data_service.dart';
+import 'package:kanban_board/domain/models/group/group_role.dart';
 import 'package:kanban_board/domain/use_cases/task/milestone_tasks_use_case.dart';
 import 'package:kanban_board/utils/result.dart';
 
@@ -116,5 +117,47 @@ void main() {
     );
 
     expect(_ok(await tasks.loadAll(ownerId: 'u1')).single.boardId, 'b7');
+  });
+
+  // Task 13.5 — 그룹 보드의 마일스톤. `call`과 분리된 `callGroup`이
+  // `TaskRepository.addGroupTask`를 쓰는지, 개인 쿼리에 섞이지 않는지를
+  // 본다.
+  group('callGroup', () {
+    test('오프셋마다 그룹 태스크를 만들고, 개인 쿼리에는 섞이지 않는다',
+        () async {
+      await create.callGroup(
+        groupId: 'g1',
+        minRole: GroupRole.editor,
+        boardId: 'gb1',
+        title: '기념일',
+        anchor: DateTime(2026, 1, 1),
+        offsets: const [100, 200],
+      );
+
+      final group = await tasks
+          .watchGroupTasks(groupId: 'g1', myRole: GroupRole.admin)
+          .first;
+      expect(group.map((t) => t.title).toSet(),
+          {'기념일 D+100', '기념일 D+200'});
+
+      expect(_ok(await tasks.loadAll(ownerId: 'u1')), isEmpty,
+          reason: '개인 쿼리에 그룹 태스크가 섞이면 안 된다');
+    });
+
+    test('보드 id가 그대로 실린다', () async {
+      await create.callGroup(
+        groupId: 'g1',
+        minRole: GroupRole.viewer,
+        boardId: 'gb7',
+        title: '기념일',
+        anchor: DateTime(2026, 1, 1),
+        offsets: const [100],
+      );
+
+      final group = await tasks
+          .watchGroupTasks(groupId: 'g1', myRole: GroupRole.admin)
+          .first;
+      expect(group.single.boardId, 'gb7');
+    });
   });
 }

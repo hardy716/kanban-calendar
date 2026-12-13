@@ -46,12 +46,39 @@ abstract class TaskRepository {
 
   Future<Result<Task>> add({required String ownerId, required Task task});
 
+  /// 그룹 태스크를 만든다. [add]와 달리 `ownerId`·`groupId`·`minRole`
+  /// 셋을 함께 쓴다 — [BoardRepository.addGroupBoard]와 같은 이유로
+  /// `"group:"` 접두사 조립은 이 메서드의 구현(data/repositories) 안에서
+  /// `groupOwnerId(groupId)`로 한다. 호출부(ui/·domain/)가 직접 조립하면
+  /// 그 레이어가 `groupOwnerId`를 가진 data/services/를 import해야 하는데,
+  /// 그건 아키텍처 규칙이 막는다.
+  ///
+  /// **[minRole]은 호출부가 보드에서 복사한 값이어야 한다.** 태스크마다
+  /// 다른 공개범위를 UI가 고르게 하지 않는다 — 계획서 13.5의 계약이다.
+  /// 규칙이 생성 시 보드를 한 번 조회해 이 값과 보드의 `minRole`이 같은지
+  /// 강제하므로, 어긋나면 조용히 쓰이는 게 아니라 거부당한다.
+  Future<Result<Task>> addGroupTask({
+    required String groupId,
+    required GroupRole minRole,
+    required Task task,
+  });
+
   Future<Result<void>> update(Task task);
 
   Future<Result<void>> delete(String taskId);
 
   /// 삭제한 태스크를 같은 id로 되살린다. Undo가 쓴다.
   Future<Result<void>> restore({required String ownerId, required Task task});
+
+  /// 그룹 태스크를 되살린다. [restore]와 [add]/[addGroupTask]가 갈리는
+  /// 것과 같은 이유 — 그룹 보드에서 지운 태스크를 Undo로 되살릴 때도
+  /// `ownerId`·`groupId`·`minRole`을 다시 함께 써야 한다. [minRole]은
+  /// 역시 보드에서 복사한 값이다.
+  Future<Result<void>> restoreGroupTask({
+    required String groupId,
+    required GroupRole minRole,
+    required Task task,
+  });
 
   Future<Result<void>> move({
     required String taskId,

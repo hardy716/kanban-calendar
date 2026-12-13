@@ -130,6 +130,27 @@ class TaskRepositoryMemory implements TaskRepository {
     return Result.ok(created);
   }
 
+  /// 데모 빌드의 그룹 태스크 생성. `minRole`은 받기만 하고 쓰지 않는다 —
+  /// `Task` 모델에 그 필드가 없다(`watchGroupTasks`의 dartdoc 참고). 그룹
+  /// 소유 표시는 `_owners`의 `groupOwnerId(groupId)` 태그 하나로 충분하다
+  /// — 개인 `add`와 메커니즘이 같다.
+  @override
+  Future<Result<Task>> addGroupTask({
+    required String groupId,
+    required GroupRole minRole,
+    required Task task,
+  }) async {
+    await _ensureSeeded();
+    final created = task.copyWith(
+      id: 'mem-task-${_nextId++}',
+      createdAt: DateTime.now(),
+    );
+    _tasks.add(created);
+    _owners[created.id] = groupOwnerId(groupId);
+    _changes.add(null);
+    return Result.ok(created);
+  }
+
   @override
   Future<Result<void>> update(Task task) async {
     await _ensureSeeded();
@@ -162,6 +183,21 @@ class TaskRepositoryMemory implements TaskRepository {
     // Undo가 쓴다. **같은 id로** 되살리는 것이 계약이다.
     _tasks.add(task);
     _owners[task.id] = ownerId;
+    _changes.add(null);
+    return const Result.ok(null);
+  }
+
+  /// [restore]와 [addGroupTask]가 갈리는 것과 같은 이유 — 그룹 보드에서
+  /// 지운 태스크의 Undo도 `groupOwnerId(groupId)` 태그로 되살린다.
+  @override
+  Future<Result<void>> restoreGroupTask({
+    required String groupId,
+    required GroupRole minRole,
+    required Task task,
+  }) async {
+    await _ensureSeeded();
+    _tasks.add(task);
+    _owners[task.id] = groupOwnerId(groupId);
     _changes.add(null);
     return const Result.ok(null);
   }

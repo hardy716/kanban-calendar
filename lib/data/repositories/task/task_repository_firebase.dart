@@ -21,9 +21,10 @@ import 'task_repository.dart';
 /// 배치 크기. 그 세 가지가 Service로 내려가지 않고 여기 남은 이유는
 /// 전부 Firestore의 제약이 아니라 이 앱의 규칙이기 때문이다.
 ///
-/// **재시도**: [add]를 뺀 모든 연산을 `withRetry`로 감쌌다. 뺀 이유는
-/// 멱등이 아니어서다 — 시도마다 Firestore가 새 문서 id를 발급하므로,
-/// 쓰기는 성공했는데 응답만 못 받은 경우 재시도가 태스크를 두 개 만든다.
+/// **재시도**: [add]·[addGroupTask]를 뺀 모든 연산을 `withRetry`로 감쌌다.
+/// 뺀 이유는 멱등이 아니어서다 — 시도마다 Firestore가 새 문서 id를
+/// 발급하므로, 쓰기는 성공했는데 응답만 못 받은 경우 재시도가 태스크를
+/// 두 개 만든다.
 /// 나머지는 전부 멱등이다: 읽기는 당연하고, `update`·`move`는 같은 값을
 /// 다시 쓰며, `delete`는 이미 지워진 문서에 다시 걸어도 같은 결과고,
 /// `restore`는 id를 지정한 `set`이다. `deleteByBoard`는 쿼리부터 다시
@@ -155,6 +156,33 @@ class TaskRepositoryFirebase implements TaskRepository {
   }
 
   @override
+  /// [add]와 같은 이유로 재시도하지 않는다 — `.add()`가 시도마다 새 id를
+  /// 발급하므로, 응답만 못 받은 성공을 재시도하면 그룹 태스크가 두 개
+  /// 생긴다.
+  Future<Result<Task>> addGroupTask({
+    required String groupId,
+    required GroupRole minRole,
+    required Task task,
+  }) async {
+    try {
+      final data = task.toFirestore();
+      // 셋을 함께 쓴다 — `groupOwnerId`가 "group:" 접두사를 조립하는
+      // 유일한 자리다. 규칙의 생성 검사(`groupOwnerTagValid`·
+      // `get(boards/...).data.minRole == minRole`)가 이 세 필드로
+      // 정합성을 확인한다.
+      data['ownerId'] = groupOwnerId(groupId);
+      data['groupId'] = groupId;
+      data['minRole'] = minRole.name;
+
+      final docRef = await _tasksRef.add(data);
+      return Result.ok(task.copyWith(id: docRef.id));
+    } on Exception catch (e, s) {
+      _log.warning('addGroupTask failed', e, s);
+      return Result.error(firebaseAppError(e, s));
+    }
+  }
+
+  @override
   Future<Result<void>> update(Task task) =>
       withRetry(() async {
         try {
@@ -200,6 +228,29 @@ class TaskRepositoryFirebase implements TaskRepository {
           return const Result.ok(null);
         } on Exception catch (e, s) {
           _log.warning('restore failed for ${task.id}', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  @override
+  /// [restore]와 같은 이유로 멱등이라 재시도한다 — id 지정 `set()`이라
+  /// 몇 번을 다시 써도 결과가 같다.
+  Future<Result<void>> restoreGroupTask({
+    required String groupId,
+    required GroupRole minRole,
+    required Task task,
+  }) =>
+      withRetry(() async {
+        try {
+          final data = task.toFirestore();
+          data['ownerId'] = groupOwnerId(groupId);
+          data['groupId'] = groupId;
+          data['minRole'] = minRole.name;
+
+          await _tasksRef.doc(task.id).set(data);
+          return const Result.ok(null);
+        } on Exception catch (e, s) {
+          _log.warning('restoreGroupTask failed for ${task.id}', e, s);
           return Result.error(firebaseAppError(e, s));
         }
       });

@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/task/task_repository.dart';
+import 'package:kanban_board/data/services/model/board_api_model.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/models/filter/period_scope.dart';
 import 'package:kanban_board/domain/models/group/group_role.dart';
@@ -37,6 +38,13 @@ class _ControlledTaskRepository extends InMemoryTaskRepository {
   final StreamController<List<Task>> boardTasks =
       StreamController<List<Task>>.broadcast();
 
+  /// Task 13.5 — 그룹 태스크 구독용. [boardTasks]와 따로 두는 이유는
+  /// "개인 경로의 구독이 안 끊겼다"와 "그룹 경로의 구독이 안 끊겼다"를
+  /// 구분해서 봐야 하기 때문이다 — 하나로 합치면 둘 중 하나만 끊겨도
+  /// 공허하게 초록이 된다.
+  final StreamController<List<Task>> groupTasks =
+      StreamController<List<Task>>.broadcast();
+
   @override
   Stream<List<Task>> watchByBoard({
     required String ownerId,
@@ -45,8 +53,17 @@ class _ControlledTaskRepository extends InMemoryTaskRepository {
       boardTasks.stream;
 
   @override
+  Stream<List<Task>> watchGroupTasks({
+    required String groupId,
+    required GroupRole myRole,
+    String? boardId,
+  }) =>
+      groupTasks.stream;
+
+  @override
   void dispose() {
     boardTasks.close();
+    groupTasks.close();
     super.dispose();
   }
 }
@@ -501,5 +518,184 @@ void main() {
     expect(() => group.pushState(groupId: 'g1', role: GroupRole.viewer),
         returnsNormally);
     expect(notifications, 0);
+  });
+
+  // ─────────────────────────────────────────────────────────────────
+  // Task 13.5 — 칸반이 그룹 태스크를 읽고 쓴다. 위 Task 13 블록과 달리
+  // 여기서는 `load.execute()`를 실제로 돌려 **Repository를 거쳐** 그룹
+  // 보드의 이름·minRole이 채워지는지, 그 값으로 쓰기가 나가는지를 본다.
+  // ─────────────────────────────────────────────────────────────────
+
+  /// [boards]에 그룹 보드를 하나 심는다. `minRole`이 [boardMinRole]
+  /// (보드 자신의 공개범위)이라는 점이 중요하다 — 아래 테스트들이 이
+  /// 값과 "내 역할"(FakeGroupViewModel.myRole)을 **일부러 다르게** 둬서,
+  /// KanbanViewModel이 태스크를 쓸 때 내 역할이 아니라 **보드의 값**을
+  /// 복사하는지를 구분해서 본다.
+  void seedGroupBoard({
+    required String groupId,
+    required GroupRole boardMinRole,
+  }) {
+    boards.boardsByOwner[groupOwnerId(groupId)] = [
+      Board(
+        id: boardId,
+        name: 'Group Board',
+        ownerId: groupOwnerId(groupId),
+        createdAt: DateTime(2026, 10, 1),
+        groupId: groupId,
+        minRole: boardMinRole,
+      ),
+    ];
+  }
+
+  test('그룹 보드를 열면 그 보드의 그룹 태스크가 Repository를 통해 실제로 '
+      '보인다 — 개인 태스크는 섞이지 않는다', () async {
+    seedGroupBoard(groupId: 'g1', boardMinRole: GroupRole.viewer);
+    await tasks.addGroupTask(
+      groupId: 'g1',
+      minRole: GroupRole.viewer,
+      task: task(id: 'ignored', title: '그룹 태스크'),
+    );
+
+    final group = FakeGroupViewModel()
+      ..pushState(groupId: 'g1', role: GroupRole.admin);
+    addTearDown(group.dispose);
+    final viewModel = buildViewModel(groupViewModel: group);
+    addTearDown(viewModel.dispose);
+
+    await viewModel.load.execute();
+
+    expect(viewModel.load.completed, isTrue);
+    expect(viewModel.boardName, 'Group Board');
+    expect(viewModel.tasks.map((t) => t.title), ['그룹 태스크']);
+    // setUp()이 심어 둔 개인 태스크('Write spec', ownerId: u1)가 섞이지
+    // 않는다.
+    expect(viewModel.tasks.map((t) => t.id), isNot(contains('t1')));
+  });
+
+  test('개인 보드는 그대로다 — groupViewModel이 있어도 selectedGroupId가 '
+      'null(My)이면 개인 경로를 그대로 탄다', () async {
+    final group = FakeGroupViewModel(); // selectedGroupId == null (My)
+    addTearDown(group.dispose);
+    final viewModel = buildViewModel(groupViewModel: group);
+    addTearDown(viewModel.dispose);
+
+    await viewModel.load.execute();
+
+    // setUp()의 개인 태스크('t1')가 그대로 보인다 — 가장 아픈 회귀.
+    expect(viewModel.tasks.map((t) => t.id), ['t1']);
+  });
+
+  test('그룹 태스크 생성은 ownerId·groupId·minRole을 보드에서 복사해 쓴다 '
+      '— 내 역할이 아니라', () async {
+    // 보드의 minRole은 editor, 내 역할은 admin — 서로 다르게 둬서 "내
+    // 역할을 쓴다"는 틀린 구현을 이 테스트가 잡아낸다.
+    seedGroupBoard(groupId: 'g1', boardMinRole: GroupRole.editor);
+    final group = FakeGroupViewModel()
+      ..pushState(groupId: 'g1', role: GroupRole.admin);
+    addTearDown(group.dispose);
+    final viewModel = buildViewModel(groupViewModel: group);
+    addTearDown(viewModel.dispose);
+
+    await viewModel.load.execute();
+    await viewModel.addTask.execute(task(id: 'ignored', title: '새 태스크'));
+
+    expect(viewModel.addTask.completed, isTrue);
+    expect(tasks.addGroupTaskCalls, hasLength(1));
+    expect(tasks.addGroupTaskCalls.single.groupId, 'g1');
+    expect(tasks.addGroupTaskCalls.single.minRole, GroupRole.editor,
+        reason: '보드의 minRole(editor)을 써야 한다 — 내 역할(admin)이 아니라');
+    expect(
+      tasks.tasksByOwner[groupOwnerId('g1')]!.map((t) => t.title),
+      contains('새 태스크'),
+    );
+  });
+
+  test('보드의 minRole을 아직 모르면(load 전) addTask가 추측하지 않고 '
+      '실패한다', () async {
+    seedGroupBoard(groupId: 'g1', boardMinRole: GroupRole.viewer);
+    final group = FakeGroupViewModel()
+      ..pushState(groupId: 'g1', role: GroupRole.admin);
+    addTearDown(group.dispose);
+    final viewModel = buildViewModel(groupViewModel: group);
+    addTearDown(viewModel.dispose);
+
+    // load.execute()를 부르지 않는다 — _boardMinRole이 아직 null이다.
+    await viewModel.addTask.execute(task(id: 'ignored', title: '너무 이른 태스크'));
+
+    expect(viewModel.addTask.error, isTrue);
+    expect(viewModel.addTask.completed, isFalse);
+    expect(tasks.addGroupTaskCalls, isEmpty,
+        reason: 'minRole을 추측해 쓰면 안 된다 — 아예 쓰지 않아야 한다');
+  });
+
+  test('viewer는 addTask를 호출해도(규칙 쪽 방어) 쓰기가 그룹 쿼리로 '
+      '나간다 — UI 가림은 Task 13의 몫이고 여기서는 경로만 본다', () async {
+    // 이 테스트는 "규칙이 막는다"를 흉내 내지 않는다(이 대역은 규칙을
+    // 모른다) — viewer도 Repository 호출 경로 자체는 그룹 경로를 타는지
+    // 만 본다. 실제 거부는 firestore_rules_test가 에뮬레이터로 본다.
+    seedGroupBoard(groupId: 'g1', boardMinRole: GroupRole.viewer);
+    final group = FakeGroupViewModel()
+      ..pushState(groupId: 'g1', role: GroupRole.viewer);
+    addTearDown(group.dispose);
+    final viewModel = buildViewModel(groupViewModel: group);
+    addTearDown(viewModel.dispose);
+
+    await viewModel.load.execute();
+    await viewModel.addTask.execute(task(id: 'ignored', title: 'viewer 시도'));
+
+    expect(tasks.addGroupTaskCalls.single.groupId, 'g1');
+  });
+
+  test('dispose는 그룹 태스크 스트림 구독도 끊는다', () async {
+    final controlled = _ControlledTaskRepository();
+    addTearDown(controlled.dispose);
+
+    final group = FakeGroupViewModel()
+      ..pushState(groupId: 'g1', role: GroupRole.admin);
+    addTearDown(group.dispose);
+
+    final viewModel = buildViewModel(
+      taskRepository: controlled,
+      groupViewModel: group,
+    );
+
+    expect(
+      controlled.groupTasks.hasListener,
+      isTrue,
+      reason: '구독이 실제로 있어야 이 테스트가 공허하지 않다',
+    );
+    expect(controlled.boardTasks.hasListener, isFalse,
+        reason: '그룹 보드이므로 개인 경로는 전혀 구독하지 않아야 한다');
+
+    viewModel.dispose();
+
+    // Riverpod의 autoDispose가 하던 일을 손으로 해야 한다. 안 끊으면 떠난
+    // 그룹 보드의 snapshots() 리스너가 계속 돈다.
+    expect(controlled.groupTasks.hasListener, isFalse);
+  });
+
+  test('그룹 보드에서 삭제 Undo(restoreTask)도 groupId·minRole을 함께 '
+      '쓴다', () async {
+    seedGroupBoard(groupId: 'g1', boardMinRole: GroupRole.editor);
+    final group = FakeGroupViewModel()
+      ..pushState(groupId: 'g1', role: GroupRole.admin);
+    addTearDown(group.dispose);
+    final viewModel = buildViewModel(groupViewModel: group);
+    addTearDown(viewModel.dispose);
+
+    await viewModel.load.execute();
+    await viewModel.addTask.execute(task(id: 'ignored', title: '지울 태스크'));
+    final created = tasks.tasksByOwner[groupOwnerId('g1')]!.single;
+
+    await viewModel.deleteTask.execute(created.id);
+    expect(tasks.tasksByOwner[groupOwnerId('g1')], isEmpty);
+
+    await viewModel.restoreTask.execute(created);
+
+    expect(viewModel.restoreTask.completed, isTrue);
+    expect(
+      tasks.tasksByOwner[groupOwnerId('g1')]!.map((t) => t.id),
+      contains(created.id),
+    );
   });
 }

@@ -12,6 +12,7 @@ import '../../../domain/models/task/task.dart';
 import '../../../domain/models/task/task_status.dart';
 import '../../../domain/use_cases/task/milestone_tasks_use_case.dart';
 import '../../../domain/use_cases/task/visible_tasks_use_case.dart';
+import '../../../utils/app_error.dart';
 import '../../../utils/command.dart';
 import '../../../utils/result.dart';
 import '../../group/view_models/group_viewmodel.dart';
@@ -85,7 +86,22 @@ class KanbanViewModel extends ChangeNotifier {
         _milestoneTasksUseCase = milestoneTasksUseCase,
         _periodScope = periodScopeViewModel,
         _ownerId = ownerId,
-        _groupViewModel = groupViewModel {
+        _groupViewModel = groupViewModel,
+        // [isReadOnly]와 같은 신호(`groupViewModel?.selectedGroupId`)로
+        // "이 보드가 그룹 보드인가"를 한 번 고정한다 — 생성자에서 즉시
+        // 구독을 시작해야 하므로(바로 아래 주석) 보드 문서를 비동기로
+        // 읽어 `board.groupId`를 확인할 시간이 없다. `isReadOnly`가 이미
+        // 기대는 전제(이 화면은 그 그룹의 보드 목록을 거쳐 들어왔다 —
+        // `BoardListViewModel._resubscribeBoards`가 역할이 올 때까지
+        // 그룹 보드를 아예 보여주지 않으므로, 여기 닿았을 때는
+        // `selectedGroupId`가 이미 확정돼 있다)를 그대로 쓴다. 전제가
+        // 깨져도(딥링크 등) 규칙이 실제 쓰기·읽기를 거부하므로 조용한
+        // 데이터 유출로 이어지지 않는다.
+        //
+        // **이 화면이 살아 있는 동안은 바뀌지 않는다고 본다** — 그룹을
+        // 바꾸려면 보드 목록으로 돌아가야 하고, 그러면 `KanbanScreen.
+        // didUpdateWidget`이 이 ViewModel을 통째로 버리고 새로 만든다.
+        _groupId = groupViewModel?.selectedGroupId {
     load = Command0(_load);
     addTask = Command1(_addTask);
     updateTask = Command1(_updateTask);
@@ -96,9 +112,24 @@ class KanbanViewModel extends ChangeNotifier {
 
     // 구독은 생성자에서 시작한다 — 쓰기 결과가 스트림으로 돌아오므로,
     // load가 끝나기 전에 끊겨 있으면 첫 쓰기의 결과를 놓친다.
-    _subscription = _taskRepository
-        .watchByBoard(ownerId: _ownerId, boardId: boardId)
-        .listen(_onTasks, onError: _onStreamError);
+    //
+    // **두 경로를 nullable 인자 하나로 합치지 않는다** — `TaskRepository.
+    // watchGroupTasks`가 별도 메서드인 이유(그 dartdoc)와 같다. 그룹
+    // 쿼리는 `minRole` whereIn이 접근 조건이라(스파이크 참고) 역할 없이
+    // 부르면 문서 수와 무관하게 거부된다 — [_groupRole]이 그 값을
+    // 만든다.
+    final groupId = _groupId;
+    _subscription = groupId == null
+        ? _taskRepository
+            .watchByBoard(ownerId: _ownerId, boardId: boardId)
+            .listen(_onTasks, onError: _onStreamError)
+        : _taskRepository
+            .watchGroupTasks(
+              groupId: groupId,
+              myRole: _groupRole,
+              boardId: boardId,
+            )
+            .listen(_onTasks, onError: _onStreamError);
 
     // 그룹 선택·역할을 듣는다 — [isReadOnly]가 그 둘로 계산되므로, 보는
     // 동안 다른 관리자가 내 역할을 바꾸면(Task 13 Part 1의 바로 그
@@ -140,10 +171,29 @@ class KanbanViewModel extends ChangeNotifier {
   /// 개념 자체가 없으므로 항상 false다.
   final GroupViewModel? _groupViewModel;
 
+  /// 이 보드가 속한 그룹. null이면 개인 보드다 — 생성자 초기화 목록의
+  /// 주석 참고. 태스크 구독·생성·복원·마일스톤의 분기가 전부 이 하나의
+  /// 값만 본다.
+  final String? _groupId;
+
+  /// 이 보드의 `minRole` — 보드 자신의 공개범위이지 내 역할이 아니다.
+  /// [_load]가 그룹 보드의 첫 스냅샷에서 채운다. 그룹 태스크를
+  /// 만들거나(`addGroupTask`) 되살릴 때(`restoreGroupTask`) **그대로
+  /// 복사해 쓴다** — 태스크마다 다른 공개범위를 UI가 고르게 하지 않는다는
+  /// 계획서 13.5의 계약이다. [_groupId]가 null이면 쓰이지 않는다.
+  GroupRole? _boardMinRole;
+
   final String _ownerId;
   final Logger _log = Logger('KanbanViewModel');
 
   late final StreamSubscription<List<Task>> _subscription;
+
+  /// 그룹 쿼리의 `myRole` whereIn 인자. [_groupId]가 null이 아닐 때만
+  /// 쓰인다. `_groupViewModel.myRole`이 null이면(불변 조건 위반 —
+  /// `selectedGroupId`가 있으면 `GroupViewModel.myRole`은 항상 그 그룹의
+  /// 역할을 찾아낸다, 그 getter의 dartdoc 참고) viewer로 떨어뜨린다 —
+  /// 더 낮은 권한 쪽으로 떨어지므로 과다 노출이 아니라 과소 노출이다.
+  GroupRole get _groupRole => _groupViewModel?.myRole ?? GroupRole.viewer;
 
   /// 보드 전체를 다시 읽는다. 재시도 버튼도 이 명령을 그대로 쓴다 —
   /// 옛 `TaskActions.refresh()`가 하던 일(provider invalidate)이 ViewModel
@@ -307,61 +357,175 @@ class KanbanViewModel extends ChangeNotifier {
   }
 
   Future<Result<void>> _load() async {
-    final boards = await _boardRepository.loadAll(ownerId: _ownerId);
-    switch (boards) {
-      case Ok(:final value):
-        // 이름 하나만 쓴다. Repository에 "이름만 읽기"를 새로 만들지 않는
-        // 이유는 보드 목록 화면이 이미 같은 쿼리를 쓰고 있어서다.
-        final matches = value.where((board) => board.id == boardId);
-        _boardName = matches.isEmpty ? '' : matches.first.name;
-      case Error(:final error):
-        return Result.error(error);
+    final groupId = _groupId;
+    if (groupId == null) {
+      final boards = await _boardRepository.loadAll(ownerId: _ownerId);
+      switch (boards) {
+        case Ok(:final value):
+          // 이름 하나만 쓴다. Repository에 "이름만 읽기"를 새로 만들지 않는
+          // 이유는 보드 목록 화면이 이미 같은 쿼리를 쓰고 있어서다.
+          final matches = value.where((board) => board.id == boardId);
+          _boardName = matches.isEmpty ? '' : matches.first.name;
+        case Error(:final error):
+          return Result.error(error);
+      }
+
+      final tasks = await _taskRepository.loadByBoard(
+        ownerId: _ownerId,
+        boardId: boardId,
+      );
+      switch (tasks) {
+        case Ok(:final value):
+          _tasks = value;
+          _notify();
+          return const Result.ok(null);
+        case Error(:final error):
+          return Result.error(error);
+      }
     }
 
-    final tasks = await _taskRepository.loadByBoard(
-      ownerId: _ownerId,
-      boardId: boardId,
-    );
-    switch (tasks) {
-      case Ok(:final value):
-        _tasks = value;
+    // 그룹 보드: 1회성 전체 로드 API가 없다(`BoardRepository`의 머리말 —
+    // 그룹 범위에는 watch만 있다. `BoardListViewModel._load`가 그룹을
+    // 보는 동안 하는 일과 같은 이유). 보드 이름·[_boardMinRole]은 그
+    // 스트림의 첫 스냅샷으로 얻고, 태스크 목록은 생성자에서 이미 연
+    // `watchGroupTasks` 구독이 채운다 — 여기서 또 긁으면 같은 데이터를
+    // 두 경로로 받는 꼴이 된다.
+    try {
+      final boards = await _boardRepository
+          .watchGroupBoards(groupId: groupId, myRole: _groupRole)
+          .first;
+      final matches = boards.where((board) => board.id == boardId);
+      if (matches.isNotEmpty) {
+        final board = matches.first;
+        _boardName = board.name;
+        _boardMinRole = board.minRole;
         _notify();
-        return const Result.ok(null);
-      case Error(:final error):
-        return Result.error(error);
+      }
+      return const Result.ok(null);
+    } on Exception catch (e, s) {
+      _log.warning('failed to load group board $boardId', e, s);
+      return Result.error(Unexpected(e, s));
     }
   }
 
   /// 만들어진 태스크는 버린다 — 목록은 스트림이 가져온다.
+  ///
+  /// **두 경로를 nullable 인자 하나로 합치지 않는다** — 생성자의
+  /// 구독 분기와 같은 이유다. [_boardMinRole]이 아직 없으면([_load]가
+  /// 안 끝났거나 보드를 못 찾았다) 아무 값이나 추측해 쓰지 않는다 —
+  /// 추측이 틀리면 규칙이 보드와 비교해 거부하므로(안전하지만 혼란스러운
+  /// 실패) 추측 자체를 하지 않고 바로 실패를 알린다.
   Future<Result<void>> _addTask(Task task) async {
-    final result = await _taskRepository.add(ownerId: _ownerId, task: task);
+    final groupId = _groupId;
+    if (groupId == null) {
+      final result = await _taskRepository.add(ownerId: _ownerId, task: task);
+      return switch (result) {
+        Ok() => const Result.ok(null),
+        Error(:final error) => Result.error(error),
+      };
+    }
+
+    final minRole = _boardMinRole;
+    if (minRole == null) {
+      return Result.error(
+        Unexpected(
+          StateError('보드의 minRole을 아직 모른다 — load가 끝나지 않았다'),
+          StackTrace.current,
+        ),
+      );
+    }
+
+    final result = await _taskRepository.addGroupTask(
+      groupId: groupId,
+      minRole: minRole,
+      task: task,
+    );
     return switch (result) {
       Ok() => const Result.ok(null),
       Error(:final error) => Result.error(error),
     };
   }
 
+  /// `update`는 개인·그룹에서 같은 메서드다 — [Task.toFirestore]가
+  /// `ownerId`·`groupId`·`minRole`을 애초에 쓰지 않으므로, `.update()`의
+  /// 병합 특성상 그룹 태스크의 세 필드는 건드려지지 않은 채 그대로
+  /// 남는다. 규칙의 그룹 수정 검사(`request.resource.data.groupId ==
+  /// resource.data.groupId` 등)도 병합된 결과를 보므로 자동으로 통과한다.
   Future<Result<void>> _updateTask(Task task) =>
       _taskRepository.update(task);
 
+  /// `delete`도 같은 이유로 분기가 필요 없다 — 규칙이 `resource.data`
+  /// (이미 저장된 문서)로 개인/그룹을 가르지, 클라이언트가 보내는 값으로
+  /// 가르지 않는다.
   Future<Result<void>> _deleteTask(String taskId) =>
       _taskRepository.delete(taskId);
 
-  Future<Result<void>> _restoreTask(Task task) =>
-      _taskRepository.restore(ownerId: _ownerId, task: task);
+  /// Undo. [_addTask]와 같은 이유로 그룹 보드에서는 `restoreGroupTask`를
+  /// 쓴다 — [restore]가 되살리는 문서에 `groupId`·`minRole`이 없으면
+  /// 규칙의 `isGroupDoc` 검사를 통과하지 못해 개인 생성 규칙으로
+  /// 떨어지고, 그 규칙은 `ownerId`가 `"group:<gid>"`인 문서를 거부한다.
+  Future<Result<void>> _restoreTask(Task task) async {
+    final groupId = _groupId;
+    if (groupId == null) {
+      return _taskRepository.restore(ownerId: _ownerId, task: task);
+    }
+
+    final minRole = _boardMinRole;
+    if (minRole == null) {
+      return Result.error(
+        Unexpected(
+          StateError('보드의 minRole을 아직 모른다 — load가 끝나지 않았다'),
+          StackTrace.current,
+        ),
+      );
+    }
+
+    return _taskRepository.restoreGroupTask(
+      groupId: groupId,
+      minRole: minRole,
+      task: task,
+    );
+  }
 
   /// 존재 확인을 여기서 하지 않는다 — 없는 id면 Repository가 실패를
   /// 돌려주고, 그게 `moveTask.error`로 그대로 남는다. 드래그 도중 다른
-  /// 기기에서 지워진 태스크를 놓는 경우가 그렇다.
+  /// 기기에서 지워진 태스크를 놓는 경우가 그렇다. [_updateTask]와 같은
+  /// 이유로 그룹/개인 분기가 필요 없다 — `status`·`updatedAt`만 쓰므로
+  /// 그룹 태스크의 `groupId`·`minRole`은 건드려지지 않는다.
   Future<Result<void>> _moveTask(MoveTaskArgs args) =>
       _taskRepository.move(taskId: args.taskId, status: args.status);
 
-  /// `MilestoneTasksUseCase.call`은 개별 생성 실패를 로그로만 남기고
-  /// 예외를 던지지 않는다 — 그래서 여기도 항상 Ok를 돌려준다. 일부만
-  /// 실패해도 나머지는 이미 만들어졌으니 "실패했다"고 보고할 것이 없다.
+  /// `MilestoneTasksUseCase.call`/`callGroup`은 개별 생성 실패를 로그로만
+  /// 남기고 예외를 던지지 않는다 — 그래서 여기도 항상 Ok를 돌려준다.
+  /// 일부만 실패해도 나머지는 이미 만들어졌으니 "실패했다"고 보고할 것이
+  /// 없다. [_addTask]와 같은 이유로 `callGroup`은 추측한 minRole을 쓰지
+  /// 않는다.
   Future<Result<void>> _createMilestones(MilestoneArgs args) async {
-    await _milestoneTasksUseCase(
-      ownerId: _ownerId,
+    final groupId = _groupId;
+    if (groupId == null) {
+      await _milestoneTasksUseCase(
+        ownerId: _ownerId,
+        boardId: boardId,
+        title: args.title,
+        anchor: args.anchor,
+        offsets: args.offsets,
+      );
+      return const Result.ok(null);
+    }
+
+    final minRole = _boardMinRole;
+    if (minRole == null) {
+      return Result.error(
+        Unexpected(
+          StateError('보드의 minRole을 아직 모른다 — load가 끝나지 않았다'),
+          StackTrace.current,
+        ),
+      );
+    }
+
+    await _milestoneTasksUseCase.callGroup(
+      groupId: groupId,
+      minRole: minRole,
       boardId: boardId,
       title: args.title,
       anchor: args.anchor,
