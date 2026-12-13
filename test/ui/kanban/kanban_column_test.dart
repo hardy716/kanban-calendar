@@ -31,6 +31,8 @@ void main() {
     required ThemeData theme,
     required bool isMobile,
     required double columnWidth,
+    bool readOnly = false,
+    VoidCallback? onAddTask,
   }) {
     // 모바일은 앱에서 세로 스크롤 안에 들어가고(MainAxisSize.min),
     // 데스크톱은 Expanded로 높이가 묶인다(MainAxisSize.max + Expanded).
@@ -56,10 +58,11 @@ void main() {
               isMobile: isMobile,
               onTaskTap: (_) {},
               onTaskDelete: (_) {},
-              onAddTask: () {},
+              onAddTask: onAddTask ?? () {},
               onTaskDrop: (_, __) {},
               onDragStarted: () {},
               onDragEnd: () {},
+              readOnly: readOnly,
             ),
           ),
         ),
@@ -103,6 +106,72 @@ void main() {
       theme: AppTheme.lightTheme,
       isMobile: false,
       columnWidth: 320,
+    ));
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('In Progress'), findsOneWidget);
+  });
+
+  // ─────────────────────────────────────────────────────────────────
+  // Task 13 — readOnly면 헤더의 "+" 추가 버튼이 그려지지 않는다. 손으로
+  // 탭해서(핸들러가 null이라고만 보지 않는다) onAddTask가 안 불리는지도
+  // 확인한다.
+  // ─────────────────────────────────────────────────────────────────
+
+  testWidgets('readOnly 컬럼에는 추가(+) 아이콘이 없다', (tester) async {
+    setSurface(tester, 1440);
+    var tapped = false;
+    await tester.pumpWidget(build(
+      theme: AppTheme.lightTheme,
+      isMobile: false,
+      columnWidth: 320,
+      readOnly: true,
+      onAddTask: () => tapped = true,
+    ));
+    await tester.pump();
+
+    expect(find.byIcon(Icons.add), findsNothing);
+
+    // 아이콘이 있었을 자리(헤더 우상단 근처)를 그대로 눌러 본다 — 그
+    // 자리에 다른 위젯의 탭 영역이 번져 있지 않은지까지 확인한다.
+    final headerRect = tester.getRect(find.byType(KanbanColumn));
+    await tester.tapAt(
+      Offset(headerRect.right - 12, headerRect.top + 20),
+    );
+    await tester.pump();
+
+    expect(tapped, isFalse,
+        reason: '그 자리를 눌러도 onAddTask가 불리면 안 된다 — 아이콘만 '
+            '숨기고 탭 영역이 남아 있으면 "보이지 않는 버튼"이 된다');
+  });
+
+  testWidgets('readOnly가 아니면(기존 동작) 추가 아이콘이 있고 누르면 '
+      'onAddTask가 불린다', (tester) async {
+    setSurface(tester, 1440);
+    var tapped = false;
+    await tester.pumpWidget(build(
+      theme: AppTheme.lightTheme,
+      isMobile: false,
+      columnWidth: 320,
+      onAddTask: () => tapped = true,
+    ));
+    await tester.pump();
+
+    expect(find.byIcon(Icons.add), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pump();
+
+    expect(tapped, isTrue);
+  });
+
+  testWidgets('360px readOnly 컬럼도 오버플로가 없다', (tester) async {
+    setSurface(tester, 360);
+    await tester.pumpWidget(build(
+      theme: AppTheme.lightTheme,
+      isMobile: true,
+      columnWidth: 360,
+      readOnly: true,
     ));
     await tester.pump();
 

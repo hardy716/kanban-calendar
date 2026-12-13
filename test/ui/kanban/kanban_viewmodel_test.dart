@@ -10,10 +10,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/task/task_repository.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/models/filter/period_scope.dart';
+import 'package:kanban_board/domain/models/group/group_role.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 import 'package:kanban_board/domain/use_cases/task/milestone_tasks_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
+import 'package:kanban_board/ui/group/view_models/group_viewmodel.dart';
 import 'package:kanban_board/ui/kanban/view_models/kanban_viewmodel.dart';
 import 'package:kanban_board/ui/settings/view_models/period_scope_viewmodel.dart';
 
@@ -23,6 +25,8 @@ import '../../data/repositories/settings_repository_test.dart'
     show InMemorySettingsRepository;
 import '../../data/repositories/task_repository_test.dart'
     show InMemoryTaskRepository;
+import '../board_list/board_list_viewmodel_test.dart'
+    show FakeGroupViewModel;
 
 /// 스트림만 테스트가 직접 쥐는 [InMemoryTaskRepository].
 ///
@@ -104,6 +108,7 @@ void main() {
   KanbanViewModel buildViewModel({
     TaskRepository? taskRepository,
     PeriodScopeViewModel? periodScopeViewModel,
+    GroupViewModel? groupViewModel,
   }) =>
       KanbanViewModel(
         taskRepository: taskRepository ?? tasks,
@@ -113,6 +118,7 @@ void main() {
         periodScopeViewModel: periodScopeViewModel ?? periodScope,
         ownerId: ownerId,
         boardId: boardId,
+        groupViewModel: groupViewModel,
       );
 
   setUp(() {
@@ -407,5 +413,93 @@ void main() {
       tasks.tasksByOwner[ownerId]!.map((t) => t.id),
       contains(deleted.id),
     );
+  });
+
+  // ─────────────────────────────────────────────────────────────────
+  // Task 13 — isReadOnly. GroupViewModel을 직접 세우지 않는다
+  // (`FakeGroupViewModel`의 dartdoc 참고) — 이 파일의 관심사는
+  // KanbanViewModel이 그 ViewModel의 상태에 올바르게 반응하는가다.
+  // ─────────────────────────────────────────────────────────────────
+
+  test('groupViewModel이 없으면(개인 보드 호출부) isReadOnly는 항상 false다', () {
+    final viewModel = buildViewModel();
+    addTearDown(viewModel.dispose);
+
+    expect(viewModel.isReadOnly, isFalse);
+  });
+
+  test('My를 보고 있으면(selectedGroupId == null) 역할이 viewer여도 '
+      'isReadOnly는 false다 — My에는 역할 개념이 없다', () {
+    final group = FakeGroupViewModel()..myRole = GroupRole.viewer;
+    addTearDown(group.dispose);
+    final viewModel = buildViewModel(groupViewModel: group);
+    addTearDown(viewModel.dispose);
+
+    expect(group.selectedGroupId, isNull);
+    expect(viewModel.isReadOnly, isFalse);
+  });
+
+  test('그룹을 보고 있고 내 역할이 viewer이면 isReadOnly는 true다', () {
+    final group = FakeGroupViewModel()
+      ..pushState(groupId: 'g1', role: GroupRole.viewer);
+    addTearDown(group.dispose);
+    final viewModel = buildViewModel(groupViewModel: group);
+    addTearDown(viewModel.dispose);
+
+    expect(viewModel.isReadOnly, isTrue);
+  });
+
+  for (final role in [GroupRole.editor, GroupRole.admin]) {
+    test('그룹에서 ${role.name}는 isReadOnly가 false다', () {
+      final group = FakeGroupViewModel()
+        ..pushState(groupId: 'g1', role: role);
+      addTearDown(group.dispose);
+      final viewModel = buildViewModel(groupViewModel: group);
+      addTearDown(viewModel.dispose);
+
+      expect(viewModel.isReadOnly, isFalse);
+    });
+  }
+
+  test(
+      '필수 검증(Part 1 연계) — 그룹을 바꾸지 않아도 강등되면 isReadOnly가 '
+      '그 자리에서 true로 바뀐다', () {
+    final group = FakeGroupViewModel()
+      ..pushState(groupId: 'g1', role: GroupRole.admin);
+    addTearDown(group.dispose);
+    final viewModel = buildViewModel(groupViewModel: group);
+    addTearDown(viewModel.dispose);
+
+    expect(viewModel.isReadOnly, isFalse);
+
+    // selectGroup을 다시 부르지 않는다 — pushState는 "그룹은 그대로,
+    // 역할만 바뀌는" 스트림 재방출을 흉내 낸다(FakeGroupViewModel의
+    // dartdoc).
+    group.pushState(groupId: 'g1', role: GroupRole.viewer);
+
+    expect(viewModel.isReadOnly, isTrue,
+        reason: 'KanbanViewModel이 GroupViewModel을 구독하고 있어야 '
+            '그룹 전환 없이도 강등이 반영된다');
+  });
+
+  test('dispose는 GroupViewModel 리스너도 뗀다 — 떠난 보드가 다음 역할 '
+      '변경에 반응하지 않는다', () {
+    final group = FakeGroupViewModel()
+      ..pushState(groupId: 'g1', role: GroupRole.admin);
+    addTearDown(group.dispose);
+    final viewModel = buildViewModel(groupViewModel: group);
+
+    var notifications = 0;
+    viewModel.addListener(() => notifications++);
+    viewModel.dispose();
+
+    // dispose 뒤에 역할이 바뀌어도 dispose된 ChangeNotifier의
+    // notifyListeners가 불리면 안 된다 — 불리면 단정 위반으로 터진다는
+    // 것이 `_notify`의 `_disposed` 가드가 막는 일이고, 리스너 자체가
+    // 아예 안 불리는 것이 `removeListener`가 하는 일이다. 둘 다 터지지
+    // 않고 notifications가 그대로인 것으로 확인한다.
+    expect(() => group.pushState(groupId: 'g1', role: GroupRole.viewer),
+        returnsNormally);
+    expect(notifications, 0);
   });
 }

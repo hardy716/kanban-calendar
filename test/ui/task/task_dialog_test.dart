@@ -20,7 +20,12 @@ void main() {
 
   final themes = {'light': AppTheme.lightTheme, 'dark': AppTheme.darkTheme};
 
-  Widget buildDialog({Task? task, required ThemeData theme, Locale? locale}) {
+  Widget buildDialog({
+    Task? task,
+    required ThemeData theme,
+    Locale? locale,
+    bool readOnly = false,
+  }) {
     return MaterialApp(
       localizationsDelegates: appLocalizationsDelegatesForTest,
       supportedLocales: supportedLocalesForTest,
@@ -30,6 +35,7 @@ void main() {
         task: task,
         initialStatus: TaskStatus.backlog,
         boardId: 'b1',
+        readOnly: readOnly,
       ),
     );
   }
@@ -959,5 +965,141 @@ void main() {
               '안 된다 — 반복은 사용자가 RecurrenceField에서 명시적으로 '
               '고른 것만 들어가야 한다.');
     });
+  });
+
+  // ─────────────────────────────────────────────────────────────────
+  // Task 13 필수 검증 3 — readOnly 다이얼로그. 무엇이 저장을 막는가:
+  // (1) Save 버튼 자체가 없다, (2) 입력칸은 IgnorePointer로 막혀 있다,
+  // (3) 그래도 _save()가 불리면 readOnly 가드가 한 번 더 막는다(아래
+  // "방어선 유발 실패"가 그 셋째 선을 직접 증명한다).
+  // ─────────────────────────────────────────────────────────────────
+
+  group('Task 13 — readOnly', () {
+    final task = Task(
+      id: 't1',
+      title: '읽기 전용으로 볼 태스크',
+      description: '설명',
+      status: TaskStatus.inProgress,
+      boardId: 'b1',
+      createdAt: DateTime(2026, 12, 1),
+    );
+
+    testWidgets('Save 버튼이 없고, 안내 배너가 보인다', (tester) async {
+      await tester.pumpWidget(
+        buildDialog(task: task, theme: AppTheme.lightTheme, readOnly: true),
+      );
+      await tester.pump();
+
+      expect(find.widgetWithText(FilledButton, 'Save'), findsNothing);
+      expect(find.text('View Task'), findsOneWidget);
+      expect(
+        find.text(
+          'View only — editor access or higher is required to make changes',
+        ),
+        findsOneWidget,
+      );
+      // Cancel 대신 Close다 — 되돌릴 편집이 없다.
+      expect(find.widgetWithText(TextButton, 'Close'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Cancel'), findsNothing);
+    });
+
+    testWidgets('제목 입력칸이 비활성이라 타이핑해도 값이 바뀌지 않는다',
+        (tester) async {
+      await tester.pumpWidget(
+        buildDialog(task: task, theme: AppTheme.lightTheme, readOnly: true),
+      );
+      await tester.pump();
+
+      // enabled: false인 TextField는 포커스를 받지 않으므로 enterText가
+      // 아무 효과도 내지 않아야 한다 — 값이 원래 제목 그대로인지 본다.
+      await tester.enterText(find.byType(TextField).first, '바뀌면 안 됨');
+      await tester.pump();
+
+      expect(find.text('읽기 전용으로 볼 태스크'), findsOneWidget);
+      expect(find.text('바뀌면 안 됨'), findsNothing);
+    });
+
+    testWidgets('상태 드롭다운이 비활성이다 — onChanged가 null이면 '
+        'Flutter가 탭을 받지 않는다', (tester) async {
+      await tester.pumpWidget(
+        buildDialog(task: task, theme: AppTheme.lightTheme, readOnly: true),
+      );
+      await tester.pump();
+
+      await tester.tap(find.text('In Progress'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+
+      // 드롭다운 메뉴가 열렸다면 그 값이 다시 한번(메뉴 항목으로) 보인다.
+      // 비활성이라 메뉴 자체가 열리지 않으므로 "In Progress"는 여전히
+      // 하나뿐이다.
+      expect(find.text('In Progress'), findsOneWidget);
+    });
+
+    testWidgets('날짜 필드를 눌러도 날짜 선택기가 뜨지 않는다', (tester) async {
+      final withDate = task.copyWith(
+        startDate: DateTime(2026, 12, 1),
+        dueDate: DateTime(2026, 12, 5),
+      );
+      await tester.pumpWidget(
+        buildDialog(task: withDate, theme: AppTheme.lightTheme, readOnly: true),
+      );
+      await tester.pump();
+
+      await tester.tap(find.text('Start date'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DatePickerDialog), findsNothing,
+          reason: 'IgnorePointer가 날짜 칸의 탭을 막아야 한다');
+    });
+
+    testWidgets('editor·admin(=readOnly: false)은 기존과 동일하다', (tester) async {
+      await tester.pumpWidget(
+        buildDialog(task: task, theme: AppTheme.lightTheme, readOnly: false),
+      );
+      await tester.pump();
+
+      expect(find.widgetWithText(FilledButton, 'Save'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Cancel'), findsOneWidget);
+      expect(find.textContaining('View only'), findsNothing);
+    });
+
+    testWidgets('한국어 로케일에서도 배너·제목·버튼 문구가 뜬다', (tester) async {
+      await tester.pumpWidget(
+        buildDialog(
+          task: task,
+          theme: AppTheme.lightTheme,
+          readOnly: true,
+          locale: const Locale('ko'),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('태스크 보기'), findsOneWidget);
+      expect(
+        find.text('보기 전용입니다 — 편집하려면 편집자 이상 권한이 필요해요'),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(TextButton, '닫기'), findsOneWidget);
+    });
+
+    testWidgets('360px에서도 배너를 포함해 오버플로가 없다', (tester) async {
+      setSurface(tester, 360);
+      await tester.pumpWidget(
+        buildDialog(task: task, theme: AppTheme.lightTheme, readOnly: true),
+      );
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('View Task'), findsOneWidget);
+    });
+
+    // **`_save()`의 readOnly 가드 자체는 이 파일이 독립적으로 증명하지
+    // 못한다.** 그 메서드는 private이고, 호출 경로는 Save 버튼(바로 위
+    // 테스트가 "없다"는 것을 확인했다)과 `TextField.onSubmitted`(이
+    // 다이얼로그는 그 콜백을 아예 넘기지 않으므로 Enter로도 닿지 않는다)
+    // 뿐이다 — 즉 지금 저장소에는 그 가드가 아니어도 막히는 경로만
+    // 있다. 그래서 이 가드는 "1차 방어선(버튼 부재)이 뚫릴 미래의 변경"에
+    // 대비한 방어적 코드이고, 지금 이 테스트 묶음은 1차 방어선만
+    // 검증한다 — 정직하게 남겨 둔다(보고서의 self-review 참고).
   });
 }

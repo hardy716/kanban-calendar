@@ -7,12 +7,14 @@ import '../../../data/repositories/board/board_repository.dart';
 import '../../../data/repositories/task/task_repository.dart';
 import '../../../domain/models/filter/board_filter.dart';
 import '../../../domain/models/filter/period_scope.dart';
+import '../../../domain/models/group/group_role.dart';
 import '../../../domain/models/task/task.dart';
 import '../../../domain/models/task/task_status.dart';
 import '../../../domain/use_cases/task/milestone_tasks_use_case.dart';
 import '../../../domain/use_cases/task/visible_tasks_use_case.dart';
 import '../../../utils/command.dart';
 import '../../../utils/result.dart';
+import '../../group/view_models/group_viewmodel.dart';
 import '../../settings/view_models/period_scope_viewmodel.dart';
 
 /// [KanbanViewModel.moveTask]의 인자 묶음.
@@ -76,12 +78,14 @@ class KanbanViewModel extends ChangeNotifier {
     required PeriodScopeViewModel periodScopeViewModel,
     required String ownerId,
     required this.boardId,
+    GroupViewModel? groupViewModel,
   })  : _taskRepository = taskRepository,
         _boardRepository = boardRepository,
         _visibleTasksUseCase = visibleTasksUseCase,
         _milestoneTasksUseCase = milestoneTasksUseCase,
         _periodScope = periodScopeViewModel,
-        _ownerId = ownerId {
+        _ownerId = ownerId,
+        _groupViewModel = groupViewModel {
     load = Command0(_load);
     addTask = Command1(_addTask);
     updateTask = Command1(_updateTask);
@@ -95,6 +99,19 @@ class KanbanViewModel extends ChangeNotifier {
     _subscription = _taskRepository
         .watchByBoard(ownerId: _ownerId, boardId: boardId)
         .listen(_onTasks, onError: _onStreamError);
+
+    // 그룹 선택·역할을 듣는다 — [isReadOnly]가 그 둘로 계산되므로, 보는
+    // 동안 다른 관리자가 내 역할을 바꾸면(Task 13 Part 1의 바로 그
+    // 시나리오) 이 화면도 다시 그려야 한다. nullable인 이유는
+    // [AddBoardArgs]·`TaskDialog.boardOptions`와 같은 자리다 — 이 의존성을
+    // 전혀 모르는 기존 호출부(개인 보드만 다루는 수십 개의 테스트)가
+    // 아무것도 바꾸지 않고 그대로 컴파일되게 한다. null이면 그룹 개념이
+    // 아예 없는 것으로 보고 [isReadOnly]가 항상 false다 — My(개인)의
+    // 실제 동작과 같다. dispose에서 반드시 뗀다: 이 리스너는 화면보다
+    // 오래 사는 앱 전역 ChangeNotifier에 달려 있어서, 떼지 않으면 떠난
+    // 보드의 콜백이 다음 역할 변경 때도 불린다 — `_periodScope` 리스너와
+    // 같은 이유다.
+    _groupViewModel?.addListener(_onGroupChanged);
 
     // 전역 스코프를 듣는다 — 단위·기준일이 바뀔 때마다(달력에서 바꿨어도!)
     // 보이는 태스크를 다시 계산하라고 화면에 알려야 한다. dispose에서
@@ -117,6 +134,11 @@ class KanbanViewModel extends ChangeNotifier {
   /// 단위·기준일의 단일 주인. 달력과 공유하므로 이 ViewModel은 복제하지
   /// 않고 구독만 한다 — [scope]는 이것으로 위임한다.
   final PeriodScopeViewModel _periodScope;
+
+  /// 지금 보고 있는 그룹의 단일 진실. [isReadOnly]는 이것으로 위임한다 —
+  /// null이면(이 생성자를 쓰는 기존 개인 보드 호출부, 또는 테스트) 그룹
+  /// 개념 자체가 없으므로 항상 false다.
+  final GroupViewModel? _groupViewModel;
 
   final String _ownerId;
   final Logger _log = Logger('KanbanViewModel');
@@ -173,6 +195,29 @@ class KanbanViewModel extends ChangeNotifier {
   /// AppBar에 띄울 보드 이름. [load] 전에는 빈 문자열이다.
   String get boardName => _boardName;
 
+  /// **드래그·추가·수정 수단을 가려야 하는가**(Task 13 — viewer 읽기
+  /// 전용 UI). 규칙이 막는 조작을 UI가 먼저 가리지 않으면 거부당하는
+  /// 조작이 버그처럼 보인다는 것이 이 Task 전체의 전제다.
+  ///
+  /// [_groupViewModel]이 null이면(개인 보드만 다루는 호출부) 항상
+  /// false다 — My(개인)에는 역할 개념이 없다는 계약을 "null이면 안전한
+  /// 기본값"으로 만든 것이다. 그 외에는 **지금 보고 있는 그룹에서 내
+  /// 역할이 viewer인가**만 본다. editor·admin은 이 화면에서 달라질 것이
+  /// 없다.
+  ///
+  /// `_groupViewModel.selectedGroupId`·`myRole`을 그대로 믿는다 — 이
+  /// 화면은 그 그룹의 보드 목록을 거쳐 들어왔으므로 둘 다 "지금 이
+  /// 보드가 속한 그룹"을 가리킨다는 전제다. `BoardListViewModel.
+  /// canManageBoards`·`_boardOwnerId`가 이미 같은 전제로 움직이고
+  /// 있고, 전제가 깨져도(예: 깊은 링크) 규칙이 실제 쓰기를 거부하므로
+  /// 조용한 데이터 유출로 이어지지 않는다.
+  bool get isReadOnly {
+    final gv = _groupViewModel;
+    if (gv == null) return false;
+    if (gv.selectedGroupId == null) return false;
+    return gv.myRole == GroupRole.viewer;
+  }
+
   /// 뷰 단위를 바꾼다. 전역 스코프의 [PeriodScopeViewModel.setUnit]으로
   /// 위임한다.
   ///
@@ -198,6 +243,8 @@ class KanbanViewModel extends ChangeNotifier {
     // ChangeNotifier에 매달아 둔 것이므로, 떼지 않으면 다음 스코프 변경이
     // 떠난 보드의 콜백을 또 부른다.
     _periodScope.removeListener(_onScopeChanged);
+    // 그룹 선택·역할 리스너도 같은 이유로 뗀다 — 생성자의 주석 참고.
+    _groupViewModel?.removeListener(_onGroupChanged);
     _disposed = true;
 
     // 명령들은 dispose하지 않는다. Undo SnackBar는 ScaffoldMessenger에
@@ -220,6 +267,16 @@ class KanbanViewModel extends ChangeNotifier {
   /// 없다. 가드를 넣으면 오히려 `removeListener`를 빠뜨리는 회귀를
   /// 조용히 숨긴다.
   void _onScopeChanged() {
+    _notify();
+  }
+
+  /// 그룹 선택이나 내 역할이 바뀔 때마다 호출된다. [isReadOnly]가 그
+  /// 둘로 계산되므로, 다시 계산하라고 화면에 알리기만 하면 된다 — 값
+  /// 자체를 캐시하지 않는다(위 [_onScopeChanged]와 같은 이유). 같은
+  /// 그룹을 보는 동안 역할만 바뀌어도 이 콜백이 불린다는 것이
+  /// `GroupViewModel.myRole`이 스트림에서 직접 유도되는(Task 13 Part 1)
+  /// 핵심 효과다 — 그룹을 다시 선택할 필요가 없다.
+  void _onGroupChanged() {
     _notify();
   }
 

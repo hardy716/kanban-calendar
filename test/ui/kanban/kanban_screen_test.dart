@@ -11,10 +11,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/models/filter/period_scope.dart';
+import 'package:kanban_board/domain/models/group/group_role.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 import 'package:kanban_board/domain/use_cases/task/milestone_tasks_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
+import 'package:kanban_board/ui/group/view_models/group_viewmodel.dart';
 import 'package:kanban_board/ui/settings/view_models/period_scope_viewmodel.dart';
 import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
 import 'package:kanban_board/ui/kanban/view_models/kanban_viewmodel.dart';
@@ -28,6 +30,8 @@ import '../../data/repositories/board_repository_test.dart'
     show InMemoryBoardRepository;
 import '../../data/repositories/task_repository_test.dart'
     show InMemoryTaskRepository;
+import '../board_list/board_list_viewmodel_test.dart'
+    show FakeGroupViewModel;
 import '../../data/repositories/settings_repository_test.dart' show InMemorySettingsRepository;
 
 
@@ -92,7 +96,10 @@ void main() {
 
   tearDown(() => tasks.dispose());
 
-  KanbanViewModel buildViewModel({PeriodScopeViewModel? periodScopeViewModel}) =>
+  KanbanViewModel buildViewModel({
+    PeriodScopeViewModel? periodScopeViewModel,
+    GroupViewModel? groupViewModel,
+  }) =>
       KanbanViewModel(
         taskRepository: tasks,
         boardRepository: boards,
@@ -101,6 +108,7 @@ void main() {
         periodScopeViewModel: periodScopeViewModel ?? periodScope,
         ownerId: ownerId,
         boardId: boardId,
+        groupViewModel: groupViewModel,
       );
 
   // 화면이 dispose에서 ViewModel을 끊으므로 테스트가 따로 끊지 않는다.
@@ -247,5 +255,70 @@ void main() {
         reason: '지울 필터가 없으니 그 버튼도 없다');
     // 본문은 여전히 KanbanBoardView다 — 다른 화면으로 바뀌지 않는다.
     expect(find.byType(KanbanBoardView), findsOneWidget);
+  });
+
+  // ─────────────────────────────────────────────────────────────────
+  // Task 13 필수 검증 2·5·8 — viewer에게는 추가 버튼이 없다. editor·admin·
+  // 개인 보드(My)는 그대로다.
+  // ─────────────────────────────────────────────────────────────────
+
+  testWidgets('viewer에게는 태스크 추가 FAB도 마일스톤 FAB도 없다', (tester) async {
+    final group = FakeGroupViewModel()
+      ..pushState(groupId: 'g1', role: GroupRole.viewer);
+    addTearDown(group.dispose);
+
+    await tester.pumpWidget(
+      buildScreen(buildViewModel(groupViewModel: group)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FloatingActionButton), findsNothing,
+        reason: '태스크 추가·마일스톤 추가 FAB 둘 다 없어야 한다');
+    expect(find.text('Add Task'), findsNothing);
+  });
+
+  for (final role in [GroupRole.editor, GroupRole.admin]) {
+    testWidgets('그룹에서 ${role.name}는 여전히 추가 FAB이 보인다', (tester) async {
+      final group = FakeGroupViewModel()
+        ..pushState(groupId: 'g1', role: role);
+      addTearDown(group.dispose);
+
+      await tester.pumpWidget(
+        buildScreen(buildViewModel(groupViewModel: group)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Add Task'), findsOneWidget);
+    });
+  }
+
+  testWidgets(
+      '필수 검증 8 — 개인 보드(My)는 영향이 없다: groupViewModel이 없어도 '
+      '추가 FAB이 그대로 보인다', (tester) async {
+    await tester.pumpWidget(buildScreen(buildViewModel()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add Task'), findsOneWidget,
+        reason: 'My에는 역할 개념이 없다 — groupViewModel을 아예 넘기지 '
+            '않는 이 화면 호출부가 이미 그 사실을 UI로 증명한다');
+  });
+
+  testWidgets(
+      '그룹을 바꾸지 않아도 강등되면 FAB이 그 자리에서 사라진다(Part 1 연계)',
+      (tester) async {
+    final group = FakeGroupViewModel()
+      ..pushState(groupId: 'g1', role: GroupRole.admin);
+    addTearDown(group.dispose);
+
+    await tester.pumpWidget(
+      buildScreen(buildViewModel(groupViewModel: group)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Add Task'), findsOneWidget);
+
+    group.pushState(groupId: 'g1', role: GroupRole.viewer);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add Task'), findsNothing);
   });
 }

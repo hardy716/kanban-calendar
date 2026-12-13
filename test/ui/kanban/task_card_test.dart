@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/ui/core/themes/theme.dart';
@@ -140,5 +141,126 @@ void main() {
         expect(find.byIcon(Icons.event), findsOneWidget);
       });
     }
+  });
+
+  // ─────────────────────────────────────────────────────────────────
+  // Task 13 — readOnly: 삭제 아이콘이 없고, 드래그 제스처를 실제로
+  // 시도해도 아무 콜백이 불리지 않는다. onTap은 그대로 살아 있다 —
+  // viewer도 태스크를 열어 볼 수는 있어야 한다.
+  // ─────────────────────────────────────────────────────────────────
+
+  Widget buildInteractiveCard(
+    Task task, {
+    required bool readOnly,
+    VoidCallback? onTap,
+    VoidCallback? onDelete,
+    VoidCallback? onDragStarted,
+  }) {
+    return MaterialApp(
+      localizationsDelegates: appLocalizationsDelegatesForTest,
+      supportedLocales: supportedLocalesForTest,
+      locale: testLocale,
+      home: Scaffold(
+        body: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 320,
+            child: TaskCard(
+              task: task,
+              onTap: onTap,
+              onDelete: onDelete,
+              onDragStarted: onDragStarted,
+              readOnly: readOnly,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('readOnly 카드에는 삭제(x) 아이콘이 없다', (tester) async {
+    final task = baseTask();
+    await tester.pumpWidget(
+      buildInteractiveCard(task, readOnly: true, onDelete: () {}),
+    );
+    await tester.pump();
+
+    expect(find.byIcon(Icons.close), findsNothing);
+  });
+
+  testWidgets('readOnly 카드는 끌어도 onDragStarted가 불리지 않는다 — '
+      'Draggable 자체가 없다', (tester) async {
+    final task = baseTask();
+    var dragStarted = false;
+    await tester.pumpWidget(
+      buildInteractiveCard(
+        task,
+        readOnly: true,
+        onDragStarted: () => dragStarted = true,
+      ),
+    );
+    await tester.pump();
+
+    final center = tester.getCenter(find.byType(TaskCard));
+    final gesture = await tester.startGesture(
+      center,
+      kind: PointerDeviceKind.mouse,
+    );
+    await gesture.moveTo(center + const Offset(0, 80));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(dragStarted, isFalse,
+        reason: '제스처를 실제로 끝까지 시도해도 콜백이 불리지 않아야 한다 '
+            '— readOnly 카드에는 Draggable이 아예 없다');
+    // Draggable·LongPressDraggable 계열 위젯이 트리에 하나도 없다는
+    // 것까지 확인한다 — "콜백만 비웠다"가 아니라 "집을 수 있는 것
+    // 자체가 없다"는 더 강한 증거다.
+    expect(find.byWidgetPredicate((w) => w is Draggable), findsNothing);
+  });
+
+  testWidgets('readOnly여도 onTap은 그대로 불린다 — viewer도 열람은 할 수 있다',
+      (tester) async {
+    final task = baseTask();
+    var tapped = false;
+    await tester.pumpWidget(
+      buildInteractiveCard(task, readOnly: true, onTap: () => tapped = true),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byType(TaskCard));
+    await tester.pump();
+
+    expect(tapped, isTrue);
+  });
+
+  testWidgets('readOnly가 아니면(기존 동작) 삭제 아이콘이 있고 끌 수도 있다',
+      (tester) async {
+    final task = baseTask();
+    var dragStarted = false;
+    await tester.pumpWidget(
+      buildInteractiveCard(
+        task,
+        readOnly: false,
+        onDelete: () {},
+        onDragStarted: () => dragStarted = true,
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byIcon(Icons.close), findsOneWidget);
+
+    final center = tester.getCenter(find.byType(TaskCard));
+    final gesture = await tester.startGesture(
+      center,
+      kind: PointerDeviceKind.mouse,
+    );
+    await gesture.moveTo(center + const Offset(0, 80));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(dragStarted, isTrue);
   });
 }

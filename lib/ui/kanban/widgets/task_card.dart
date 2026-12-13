@@ -14,6 +14,12 @@ class TaskCard extends StatefulWidget {
   final VoidCallback? onDragEnd;
   final DragUpdateCallback? onDragUpdate;
 
+  /// viewer 읽기 전용(Task 13). true면 이 카드는 **끌 수 없고**(아래
+  /// [build]의 분기 참고) 삭제 아이콘도 그리지 않는다. [onTap]은 그대로
+  /// 둔다 — viewer도 태스크를 열어 볼 수는 있어야 한다(읽기 전용
+  /// 다이얼로그로 여는 것은 호출부의 몫).
+  final bool readOnly;
+
   const TaskCard({
     super.key,
     required this.task,
@@ -22,6 +28,7 @@ class TaskCard extends StatefulWidget {
     this.onDragStarted,
     this.onDragEnd,
     this.onDragUpdate,
+    this.readOnly = false,
   });
 
   @override
@@ -37,6 +44,20 @@ class _TaskCardState extends State<TaskCard> {
     final l10n = AppLocalizations.of(context);
     final dateLabel = taskDateLabel(widget.task.startDate, widget.task.dueDate);
     final overdue = widget.task.isOverdueOn(DateUtils.dateOnly(DateTime.now()));
+
+    final content = _buildContent(theme, l10n, dateLabel, overdue);
+
+    // **readOnly면 Draggable 자체를 만들지 않는다.** onDragStarted 등
+    // 콜백만 null로 넘기는 정도로는 부족하다 — Draggable 위젯이 여전히
+    // 있으면 포인터는 그것을 그대로 집어 feedback이 따라오고(콜백이 안
+    // 불릴 뿐 제스처 자체는 성립한다), 드롭하면 `KanbanColumn`의
+    // DragTarget이 여전히 데이터를 받는다. 위젯을 통째로 들어내야 "어떤
+    // 입력으로도 집을 수 없다"가 구조로 보장된다 — `TaskBar.isInteractive`가
+    // 탭 하나만 거르면 됐던 것과 달리(`task_bar.dart`의 dartdoc 참고),
+    // 여기는 제스처 인식기 자체가 존재해선 안 된다.
+    if (widget.readOnly) {
+      return content;
+    }
 
     // 마우스는 바로 끌리고, 터치는 길게 눌러야 한다 —
     // [PointerAwareDraggable]의 dartdoc 참고.
@@ -111,7 +132,19 @@ class _TaskCardState extends State<TaskCard> {
           ),
         ),
       ),
-      child: MouseRegion(
+      child: content,
+    );
+  }
+
+  /// readOnly 여부와 무관하게 똑같은 카드 본문 — drag 레이어만 readOnly일
+  /// 때 빠진다(위 [build] 참고).
+  Widget _buildContent(
+    ThemeData theme,
+    AppLocalizations l10n,
+    String? dateLabel,
+    bool overdue,
+  ) {
+    return MouseRegion(
         onEnter: (_) => setState(() => _isHovering = true),
         onExit: (_) => setState(() => _isHovering = false),
         child: Card(
@@ -134,7 +167,10 @@ class _TaskCardState extends State<TaskCard> {
                           ),
                         ),
                       ),
-                      if (widget.onDelete != null)
+                      // !readOnly를 한 번 더 확인한다 — 호출부가 실수로
+                      // onDelete를 넘겨도 이 카드 혼자서 삭제 아이콘을
+                      // 막는다(TaskCard 생성자의 [readOnly] dartdoc).
+                      if (!widget.readOnly && widget.onDelete != null)
                         InkWell(
                           onTap: widget.onDelete,
                           borderRadius: BorderRadius.circular(4),
@@ -227,8 +263,7 @@ class _TaskCardState extends State<TaskCard> {
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 }
 

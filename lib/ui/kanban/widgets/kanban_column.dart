@@ -21,6 +21,14 @@ class KanbanColumn extends StatefulWidget {
   final DragUpdateCallback? onDragUpdate;
   final bool isMobile;
 
+  /// viewer 읽기 전용(Task 13). true면 헤더의 "+" 추가 버튼을 그리지
+  /// 않고, 각 [TaskCard]도 끌 수 없는 모드로 넘긴다(TaskCard.readOnly의
+  /// dartdoc 참고). [onAddTask]·[onTaskDrop]은 그대로 받되 쓰이지 않는다 —
+  /// 콜백을 nullable로 바꾸지 않는 이유는 호출부(`KanbanBoardView`)가
+  /// 이미 하나의 콜백을 모든 칸에 똑같이 넘기고 있어서, 칸마다 null
+  /// 여부를 분기하게 만들 이유가 없기 때문이다.
+  final bool readOnly;
+
   const KanbanColumn({
     super.key,
     required this.status,
@@ -33,6 +41,7 @@ class KanbanColumn extends StatefulWidget {
     required this.onDragEnd,
     this.onDragUpdate,
     this.isMobile = false,
+    this.readOnly = false,
   });
 
   @override
@@ -121,10 +130,17 @@ class _KanbanColumnState extends State<KanbanColumn> {
                         return TaskCard(
                           task: task,
                           onTap: () => widget.onTaskTap(task),
-                          onDelete: () => widget.onTaskDelete(task),
+                          // readOnly면 삭제 콜백 자체를 넘기지 않는다 —
+                          // TaskCard도 readOnly일 때 혼자 막지만(그
+                          // 클래스의 dartdoc 참고), 콜백을 아예 안 주는
+                          // 쪽이 "두 군데가 서로 다른 답을 줄 수도 있다"는
+                          // 걱정을 원천적으로 없앤다.
+                          onDelete:
+                              widget.readOnly ? null : () => widget.onTaskDelete(task),
                           onDragStarted: widget.onDragStarted,
                           onDragEnd: widget.onDragEnd,
                           onDragUpdate: widget.onDragUpdate,
+                          readOnly: widget.readOnly,
                         );
                       },
                     ),
@@ -215,18 +231,23 @@ class _KanbanColumnState extends State<KanbanColumn> {
                     ),
                   ),
                   const Spacer(),
-                  InkWell(
-                    onTap: widget.onAddTask,
-                    borderRadius: BorderRadius.circular(4),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        Icons.add,
-                        size: 20,
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                  // readOnly면 그리지 않는다 — 규칙이 태스크 생성 자체를
+                  // viewer에게 거부하므로(`firestore.rules`의 tasks
+                  // create는 `hasRole(..., 'editor')`), 이 버튼이 있으면
+                  // 누른 뒤에야 거부당하는 조작이 된다.
+                  if (!widget.readOnly)
+                    InkWell(
+                      onTap: widget.onAddTask,
+                      borderRadius: BorderRadius.circular(4),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(
+                          Icons.add,
+                          size: 20,
+                          color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),

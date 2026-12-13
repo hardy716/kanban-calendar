@@ -15,6 +15,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cancel => 'Cancel';
 
   @override
+  String get close => 'Close';
+
+  @override
   String get save => 'Save';
 
   @override
@@ -120,6 +123,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get editTask => 'Edit Task';
+
+  @override
+  String get viewTask => 'View Task';
+
+  @override
+  String get viewerReadOnlyNotice =>
+      'View only — editor access or higher is required to make changes';
 
   @override
   String get errorLoadingTasks => 'Error loading tasks';

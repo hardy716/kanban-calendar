@@ -140,4 +140,42 @@ void main() {
     expect((picked! as WeeklyRecurrence).weekdays,
         {DateTime.friday, DateTime.monday});
   });
+
+  // Task 13 — viewer 읽기 전용 TaskDialog가 enabled: false로 넘긴다.
+  // due==null 분기와 같은 기준으로 본다: 비활성 look이 아니라 진짜로
+  // 막는지(탭해도 onChanged가 안 불리는지).
+  testWidgets('enabled가 false면 마감일이 있어도 탭해서 바꿀 수 없다',
+      (tester) async {
+    var changes = 0;
+    await tester.pumpWidget(wrap(RecurrenceField(
+      recurrence: null,
+      dueDate: DateTime(2026, 12, 16),
+      onChanged: (_) => changes++,
+      enabled: false,
+    )));
+
+    await tester.tap(find.text('반복 안 함'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+
+    expect(changes, 0,
+        reason: 'IgnorePointer가 막아야 한다 — 드롭다운이 열려 항목을 '
+            '고를 수 있으면 "비활성으로 보이기만 한다"는 뜻이다');
+  });
+
+  testWidgets('enabled 기본값은 true다 — 기존 호출부는 영향이 없다',
+      (tester) async {
+    Recurrence? picked;
+    await tester.pumpWidget(wrap(RecurrenceField(
+      recurrence: null,
+      dueDate: DateTime(2026, 12, 16),
+      onChanged: (r) => picked = r,
+    )));
+
+    await tester.tap(find.text('반복 안 함'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('매주').last);
+    await tester.pumpAndSettle();
+
+    expect(picked, isA<WeeklyRecurrence>());
+  });
 }

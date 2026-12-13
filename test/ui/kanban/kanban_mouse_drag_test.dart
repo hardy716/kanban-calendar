@@ -14,8 +14,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
+import 'package:kanban_board/domain/models/group/group_role.dart';
 import 'package:kanban_board/domain/use_cases/task/milestone_tasks_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
+import 'package:kanban_board/ui/group/view_models/group_viewmodel.dart';
 import 'package:kanban_board/ui/kanban/view_models/kanban_viewmodel.dart';
 import 'package:kanban_board/ui/kanban/widgets/kanban_board_view.dart';
 import 'package:kanban_board/ui/settings/view_models/period_scope_viewmodel.dart';
@@ -28,6 +30,8 @@ import '../../data/repositories/settings_repository_test.dart'
     show InMemorySettingsRepository;
 import '../../data/repositories/task_repository_test.dart'
     show InMemoryTaskRepository;
+import '../board_list/board_list_viewmodel_test.dart'
+    show FakeGroupViewModel;
 
 void main() {
   const ownerId = 'u1';
@@ -63,7 +67,7 @@ void main() {
   TaskStatus statusOf(String id) =>
       tasks.tasksByOwner[ownerId]!.firstWhere((t) => t.id == id).status;
 
-  Future<void> pumpView(WidgetTester tester) async {
+  Future<void> pumpView(WidgetTester tester, {GroupViewModel? groupViewModel}) async {
     // 세 칸이 한 화면에 보이는 넓이. 가로 자동 스크롤을 끌어들이지 않고
     // 옆 칸에 바로 놓을 수 있어야 한다.
     tester.view.physicalSize = const Size(1440, 800);
@@ -81,6 +85,7 @@ void main() {
       ),
       ownerId: ownerId,
       boardId: boardId,
+      groupViewModel: groupViewModel,
     );
     addTearDown(viewModel.dispose);
     await viewModel.load.execute();
@@ -155,5 +160,75 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(statusOf('t1'), TaskStatus.ready);
+  });
+
+  // ─────────────────────────────────────────────────────────────────
+  // Task 13 필수 검증 1 — viewer는 카드를 끌 수 없다. "핸들러가 null"이
+  // 아니라 **제스처를 실제로 시도해서** 콜백이 안 불리는지 본다 — 이
+  // 파일의 위 세 테스트가 바로 그 제스처(마우스 즉시 드래그)를 실제로
+  // 성공시키는 경로이므로, 그 경로가 viewer에서 막히는지도 같은 방식으로
+  // 봐야 "집을 수 없다"를 증명한 것이 된다.
+  // ─────────────────────────────────────────────────────────────────
+
+  testWidgets('viewer는 마우스로 끌어도 카드가 옮겨지지 않는다 — Draggable 자체가 없다',
+      (tester) async {
+    final group = FakeGroupViewModel()
+      ..pushState(groupId: 'g1', role: GroupRole.viewer);
+    addTearDown(group.dispose);
+
+    await pumpView(tester, groupViewModel: group);
+    expect(statusOf('t1'), TaskStatus.backlog);
+
+    // 읽기 전용임을 알리는 배너가 보인다 — 드래그가 조용히 막히기만 하면
+    // 고장처럼 보인다는 것이 Task 13의 전제다.
+    expect(
+      find.text(
+        'View only — editor access or higher is required to make changes',
+      ),
+      findsOneWidget,
+    );
+
+    final from = tester.getCenter(find.text('drag me'));
+    final to = tester.getCenter(find.text('Ready'));
+
+    final gesture = await tester.startGesture(
+      from,
+      kind: PointerDeviceKind.mouse,
+    );
+    await gesture.moveTo(Offset(from.dx, from.dy + 20));
+    await tester.pump();
+    await gesture.moveTo(Offset(to.dx, to.dy + 60));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(statusOf('t1'), TaskStatus.backlog,
+        reason: '카드가 Draggable이 아니므로 어떤 입력으로 끌어도 '
+            'onTaskDrop/moveTask가 불리지 않는다');
+  });
+
+  testWidgets('editor는 viewer와 달리 여전히 카드를 끌 수 있다', (tester) async {
+    final group = FakeGroupViewModel()
+      ..pushState(groupId: 'g1', role: GroupRole.editor);
+    addTearDown(group.dispose);
+
+    await pumpView(tester, groupViewModel: group);
+
+    final from = tester.getCenter(find.text('drag me'));
+    final to = tester.getCenter(find.text('Ready'));
+
+    final gesture = await tester.startGesture(
+      from,
+      kind: PointerDeviceKind.mouse,
+    );
+    await gesture.moveTo(Offset(from.dx, from.dy + 20));
+    await tester.pump();
+    await gesture.moveTo(Offset(to.dx, to.dy + 60));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(statusOf('t1'), TaskStatus.ready,
+        reason: 'editor·admin은 Task 13 이전과 동작이 같아야 한다');
   });
 }

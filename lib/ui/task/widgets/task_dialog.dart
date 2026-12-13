@@ -8,6 +8,7 @@ import '../../../domain/models/task/recurrence.dart';
 import '../../../domain/models/task/task.dart';
 import '../../../domain/models/task/task_status.dart';
 import '../../core/localization/generated/app_localizations.dart';
+import '../../core/ui/read_only_banner.dart';
 import '../../core/ui/status_label.dart';
 import 'recurrence_field.dart';
 
@@ -31,6 +32,14 @@ class TaskDialog extends StatefulWidget {
   final DateTime? initialStartDate;
   final DateTime? initialDueDate;
 
+  /// viewer 읽기 전용(Task 13). true면 모든 입력이 막히고 저장 버튼
+  /// 자체가 없다 — "무엇이 저장을 막는가"는 [_TaskDialogState.build]의
+  /// `IgnorePointer` 주석을 참고. 이 다이얼로그는 Repository를 전혀
+  /// 모르는 순수 폼이라(머리말 어디에도 `Repository`/`UseCase` 의존성이
+  /// 없다) 역할 판단을 스스로 하지 않는다 — 호출부(`KanbanBoardView`
+  /// 등)가 `KanbanViewModel.isReadOnly`를 보고 이 값을 건넨다.
+  final bool readOnly;
+
   const TaskDialog({
     super.key,
     this.task,
@@ -39,6 +48,7 @@ class TaskDialog extends StatefulWidget {
     this.boardOptions = const [],
     this.initialStartDate,
     this.initialDueDate,
+    this.readOnly = false,
   });
 
   @override
@@ -144,6 +154,10 @@ class _TaskDialogState extends State<TaskDialog> {
   }
 
   void _save() {
+    // 읽기 전용에서는 저장 버튼 자체가 안 그려지지만(아래 build의
+    // OverflowBar), 다른 경로(예: 키보드 단축키)로 불려도 막는다 — 방어선을
+    // 하나로만 두지 않는다.
+    if (widget.readOnly) return;
     if (_titleController.text.trim().isEmpty) {
       return;
     }
@@ -222,11 +236,23 @@ class _TaskDialogState extends State<TaskDialog> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  widget.task == null ? l10n.addTask : l10n.editTask,
+                  // readOnly일 때는 "수정"이 아니라 "보기"라고 말한다 —
+                  // 제목이 편집을 약속하는데 정작 아무것도 저장할 수
+                  // 없으면 그 자체가 읽기 전용임을 숨기는 모양이 된다.
+                  widget.readOnly
+                      ? l10n.viewTask
+                      : (widget.task == null ? l10n.addTask : l10n.editTask),
                   style: theme.textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
+                // **읽기 전용임을 알린다.** 아래 입력칸들이 그냥 비활성으로
+                // 보이기만 하면 "고장났나?"로 읽힐 수 있다 — 이 배너가 왜
+                // 고칠 수 없는지를 말로 적는다(`ReadOnlyBanner`의 dartdoc).
+                if (widget.readOnly) ...[
+                  const SizedBox(height: 12),
+                  ReadOnlyBanner(text: l10n.viewerReadOnlyNotice),
+                ],
                 const SizedBox(height: 24),
                 // 칸들이 **뷰포트 안에 들어가게** 배치한다. 스크롤에 기대지
                 // 않는다.
@@ -252,7 +278,22 @@ class _TaskDialogState extends State<TaskDialog> {
                       child: ConstrainedBox(
                         constraints:
                             BoxConstraints(minHeight: viewport.maxHeight),
-                        child: IntrinsicHeight(
+                        // **IgnorePointer 하나로 아래 모든 칸(상태·보드
+                        // 드롭다운, 날짜 선택기, 반복 설정)을 막는다** —
+                        // `RecurrenceField`가 "마감일이 없으면" 막을 때
+                        // 쓰는 것과 같은 메커니즘이다(`recurrence_field.dart`
+                        // 의 dartdoc 참고). 칸마다 `onTap`/`onChanged`를
+                        // 따로 null로 바꾸지 않는 이유: 칸 수만큼 "여기도
+                        // 막았나"를 손으로 세야 하고, 하나라도 빠뜨리면
+                        // 저장은 못 해도 값은 바뀌는 — 눌렀는데 반응이 없진
+                        // 않지만 사실 아무 효과가 없는 — 혼란스러운 중간
+                        // 상태가 생긴다. 제목·설명 TextField는 추가로
+                        // `enabled: false`를 직접 준다(아래) — 포인터가
+                        // 아니라 키보드 포커스로 들어오는 입력까지
+                        // 막으려면 그쪽이 필요하다.
+                        child: IgnorePointer(
+                          ignoring: widget.readOnly,
+                          child: IntrinsicHeight(
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -263,7 +304,15 @@ class _TaskDialogState extends State<TaskDialog> {
                                   labelText: l10n.taskTitle,
                                   hintText: l10n.enterTaskTitle,
                                 ),
-                                autofocus: true,
+                                // readOnly에서는 포커스를 주지 않는다 —
+                                // 자동으로 포커스를 받으면 키보드가 그
+                                // 즉시 떠서, 위의 IgnorePointer가 막는
+                                // "탭으로 들어오는" 편집과 달리 **키보드로
+                                // 들어오는** 입력은 막지 못한다. `enabled:
+                                // false`가 포커스 자체를 거부하므로 둘을
+                                // 함께 쓴다.
+                                enabled: !widget.readOnly,
+                                autofocus: !widget.readOnly,
                                 textInputAction: TextInputAction.next,
                               ),
                               const SizedBox(height: 16),
@@ -297,6 +346,8 @@ class _TaskDialogState extends State<TaskDialog> {
                                   // 칸이 커져도 글은 위에서 시작해야 한다.
                                   textAlignVertical: TextAlignVertical.top,
                                   textInputAction: TextInputAction.newline,
+                                  // 제목 칸과 같은 이유(바로 위 주석).
+                                  enabled: !widget.readOnly,
                                 ),
                               ),
                               const SizedBox(height: 16),
@@ -316,13 +367,19 @@ class _TaskDialogState extends State<TaskDialog> {
                                       ),
                                     )
                                     .toList(),
-                                onChanged: (value) {
-                                  if (value != null) {
-                                    setState(() {
-                                      _selectedStatus = value;
-                                    });
-                                  }
-                                },
+                                // null이면 Flutter가 드롭다운 자체를
+                                // 비활성으로 그린다 — IgnorePointer와
+                                // 별개로, 키보드 포커스로 열어도 반응하지
+                                // 않는다.
+                                onChanged: widget.readOnly
+                                    ? null
+                                    : (value) {
+                                        if (value != null) {
+                                          setState(() {
+                                            _selectedStatus = value;
+                                          });
+                                        }
+                                      },
                               ),
                               if (widget.boardOptions.isNotEmpty) ...[
                                 const SizedBox(height: 16),
@@ -341,13 +398,16 @@ class _TaskDialogState extends State<TaskDialog> {
                                         ),
                                       )
                                       .toList(),
-                                  onChanged: (value) {
-                                    if (value != null) {
-                                      setState(() {
-                                        _selectedBoardId = value;
-                                      });
-                                    }
-                                  },
+                                  // 상태 드롭다운과 같은 이유(위 주석).
+                                  onChanged: widget.readOnly
+                                      ? null
+                                      : (value) {
+                                          if (value != null) {
+                                            setState(() {
+                                              _selectedBoardId = value;
+                                            });
+                                          }
+                                        },
                                 ),
                               ],
                               const SizedBox(height: 16),
@@ -419,6 +479,7 @@ class _TaskDialogState extends State<TaskDialog> {
                                     dueDate: _dueDate,
                                     onChanged: (r) =>
                                         setState(() => _recurrence = r),
+                                    enabled: !widget.readOnly,
                                   );
 
                                   // 좁은 폭에서 Row로 두면 오버플로가 난다.
@@ -464,6 +525,7 @@ class _TaskDialogState extends State<TaskDialog> {
                               ],
                             ],
                           ),
+                          ),
                         ),
                       ),
                     ),
@@ -481,12 +543,19 @@ class _TaskDialogState extends State<TaskDialog> {
                   children: [
                     TextButton(
                       onPressed: () => Navigator.of(context).pop(),
-                      child: Text(l10n.cancel),
+                      // readOnly에서는 "닫기"다 — "취소"는 되돌릴 편집이
+                      // 있다는 뜻인데, 여기서는 애초에 아무것도 바뀌지
+                      // 않았다.
+                      child: Text(widget.readOnly ? l10n.close : l10n.cancel),
                     ),
-                    FilledButton(
-                      onPressed: _save,
-                      child: Text(widget.task == null ? l10n.add : l10n.save),
-                    ),
+                    // 저장 버튼 자체가 없다 — readOnly에서 이 다이얼로그가
+                    // 저장을 막는 1차 방어선은 이 버튼의 부재다. _save()의
+                    // 가드(위)는 2차 방어선이다.
+                    if (!widget.readOnly)
+                      FilledButton(
+                        onPressed: _save,
+                        child: Text(widget.task == null ? l10n.add : l10n.save),
+                      ),
                   ],
                 ),
               ],

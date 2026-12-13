@@ -107,14 +107,27 @@ class _KanbanScreenState extends State<KanbanScreen> {
         // "TaskAddButton 근처에서 연다"고 말하는 자리다. Column으로 쌓으면
         // 둘 다 같은 화면 모서리에 붙어 있어 사용자가 "태스크 추가"
         // 옆이라는 것을 바로 알 수 있다.
-        floatingActionButton: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            MilestoneAddButton(viewModel: widget.viewModel),
-            const SizedBox(height: 12),
-            TaskAddButton(viewModel: widget.viewModel),
-          ],
+        //
+        // **viewer에게는 둘 다 없다**(Task 13) — `ListenableBuilder`로
+        // 감싸는 이유는 이 Scaffold 자체가 ViewModel 변화에 반응하지
+        // 않기 때문이다(title만 따로 듣는다, 위 AppBar 참고). 역할이
+        // 같은 그룹을 보는 동안 바뀌면(Part 1) 이 FAB도 그 자리에서
+        // 사라져야 하므로, 여기서도 듣는다.
+        floatingActionButton: ListenableBuilder(
+          listenable: widget.viewModel,
+          builder: (context, _) {
+            if (widget.viewModel.isReadOnly) return const SizedBox.shrink();
+
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                MilestoneAddButton(viewModel: widget.viewModel),
+                const SizedBox(height: 12),
+                TaskAddButton(viewModel: widget.viewModel),
+              ],
+            );
+          },
         ),
       );
 }

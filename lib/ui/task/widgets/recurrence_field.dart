@@ -24,11 +24,18 @@ class RecurrenceField extends StatelessWidget {
   final DateTime? dueDate;
   final ValueChanged<Recurrence?> onChanged;
 
+  /// false면 조작을 막는다 — viewer 읽기 전용 [TaskDialog](Task 13)가
+  /// 쓴다. 메커니즘은 규칙 1([dueDate]가 없을 때)과 같은 `IgnorePointer`다
+  /// — 이 칸만 따로 `enabled` 같은 선택 항목을 Dropdown에 심지 않고, 두
+  /// 비활성 사유를 같은 방법으로 막는다.
+  final bool enabled;
+
   const RecurrenceField({
     super.key,
     required this.recurrence,
     required this.dueDate,
     required this.onChanged,
+    this.enabled = true,
   });
 
   static const _none = 'none';
@@ -74,7 +81,12 @@ class RecurrenceField extends StatelessWidget {
 
     final type = _typeOf(recurrence);
 
-    return Column(
+    // [enabled]가 false면(규칙 1과 별개로, 호출부가 전체를 읽기 전용으로
+    // 둔 경우) 나머지를 통째로 막는다 — due==null 분기와 같은 메커니즘을
+    // 재사용한다.
+    return IgnorePointer(
+      ignoring: !enabled,
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         DropdownButtonFormField<String>(
@@ -131,6 +143,7 @@ class RecurrenceField extends StatelessWidget {
           Text(l10n.recurrenceYearlyLabel(month, day)),
         ],
       ],
+      ),
     );
   }
 

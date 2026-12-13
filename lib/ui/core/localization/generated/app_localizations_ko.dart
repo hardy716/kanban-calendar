@@ -15,6 +15,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get cancel => '취소';
 
   @override
+  String get close => '닫기';
+
+  @override
   String get save => '저장';
 
   @override
@@ -118,6 +121,12 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get editTask => '태스크 수정';
+
+  @override
+  String get viewTask => '태스크 보기';
+
+  @override
+  String get viewerReadOnlyNotice => '보기 전용입니다 — 편집하려면 편집자 이상 권한이 필요해요';
 
   @override
   String get errorLoadingTasks => '태스크를 불러오지 못했습니다';

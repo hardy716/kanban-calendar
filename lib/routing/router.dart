@@ -145,6 +145,10 @@ GoRouter router(AuthRepository authRepository) => GoRouter(
                     // 세션이 없으면 위의 redirect가 이미 /login으로 보냈다.
                     ownerId: context.read<AuthRepository>().userId ?? '',
                     boardId: boardId,
+                    // 앱 전역 그룹 선택 — `_sharedProviders`에 lazy:false로
+                    // 등록돼 있어 여기서는 읽기만 한다. viewer 읽기 전용
+                    // UI(Task 13)가 이것으로 `isReadOnly`를 계산한다.
+                    groupViewModel: context.read(),
                   ),
                 );
               },

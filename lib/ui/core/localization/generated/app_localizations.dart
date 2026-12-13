@@ -110,6 +110,12 @@ abstract class AppLocalizations {
   /// **'Cancel'**
   String get cancel;
 
+  /// No description provided for @close.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get close;
+
   /// No description provided for @save.
   ///
   /// In en, this message translates to:
@@ -295,6 +301,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Edit Task'**
   String get editTask;
+
+  /// No description provided for @viewTask.
+  ///
+  /// In en, this message translates to:
+  /// **'View Task'**
+  String get viewTask;
+
+  /// No description provided for @viewerReadOnlyNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'View only — editor access or higher is required to make changes'**
+  String get viewerReadOnlyNotice;
 
   /// No description provided for @errorLoadingTasks.
   ///

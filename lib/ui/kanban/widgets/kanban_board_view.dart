@@ -7,6 +7,7 @@ import '../../../utils/command.dart';
 import '../../../utils/result.dart';
 import '../../core/ui/breakpoints.dart';
 import '../../core/ui/error_indicator.dart';
+import '../../core/ui/read_only_banner.dart';
 import '../view_models/kanban_viewmodel.dart';
 import 'kanban_column.dart';
 import '../../task/widgets/task_dialog.dart';
@@ -152,6 +153,7 @@ class _KanbanBoardViewState extends State<KanbanBoardView> {
       onDragStarted: _onDragStarted,
       onDragEnd: _onDragEnd,
       onDragUpdate: (details) => _onDragUpdate(details, contentKey),
+      readOnly: _viewModel.isReadOnly,
     );
   }
 
@@ -187,7 +189,7 @@ class _KanbanBoardViewState extends State<KanbanBoardView> {
 
     final isMobile = MediaQuery.sizeOf(context).width < kMobileBreakpoint;
 
-    return Stack(
+    final board = Stack(
       children: [
         isMobile
             ? SingleChildScrollView(
@@ -288,6 +290,25 @@ class _KanbanBoardViewState extends State<KanbanBoardView> {
               },
             ),
           ),
+      ],
+    );
+
+    // viewer 읽기 전용(Task 13)이 아니면 기존 그대로 — 여기서 분기를
+    // 추가해도 대부분의 테스트(groupViewModel이 없거나 My를 보는 경우)의
+    // 위젯 트리는 한 글자도 바뀌지 않는다.
+    if (!_viewModel.isReadOnly) return board;
+
+    // **읽기 전용임을 알린다.** 드래그·추가 버튼이 그냥 사라지면 고장처럼
+    // 보인다는 것이 Task 13의 전제다 — `ReadOnlyBanner`의 dartdoc 참고.
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          child: ReadOnlyBanner(
+            text: AppLocalizations.of(context).viewerReadOnlyNotice,
+          ),
+        ),
+        Expanded(child: board),
       ],
     );
   }
@@ -434,6 +455,12 @@ class _KanbanBoardViewState extends State<KanbanBoardView> {
         task: task,
         initialStatus: initialStatus,
         boardId: _viewModel.boardId,
+        // viewer는 이 경로로 **열람**만 한다 — 추가 버튼·카드의 "+"가
+        // 이미 readOnly일 때 사라지므로(KanbanColumn.readOnly) 실제로는
+        // task != null(기존 카드를 탭)로만 여기 들어오지만, 가정이
+        // 깨져도(예: 호출부 변경) 읽기 전용 다이얼로그가 저장을 막아
+        // 준다.
+        readOnly: _viewModel.isReadOnly,
       ),
     ).then((newTask) {
       if (newTask == null) return;
