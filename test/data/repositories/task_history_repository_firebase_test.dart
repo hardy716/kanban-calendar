@@ -1,0 +1,162 @@
+// [TaskHistoryRepositoryFirebase]가 쿼리를 **어떻게 쓰는지**를 검증한다.
+//
+// FakeFirebaseFirestore에 직접 물린다 — task_repository_firebase_test.dart와
+// 같은 이유다: 보안 규칙을 모르는 가짜라 소유자 필터가 빠져도 permission-denied
+// 대신 그냥 더 많은 문서를 준다. 그래서 record가 결정적 id로 쓰는지, ownerId가
+// 붙는지, 범위가 양 끝을 포함하는지를 **결과로** 확인한다.
+//
+// 검증하지 않는 것: 복합 인덱스가 실제로 필요한지. fake_cloud_firestore는
+// 인덱스를 강제하지 않으므로, 여기 테스트가 통과해도 그것은 "코드가 올바른
+// 모양으로 쿼리를 짠다"는 증거일 뿐 "운영 Firestore에서 그 쿼리가 인덱스 없이
+// 돈다"는 증거가 아니다.
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kanban_board/data/repositories/history/task_history_repository_firebase.dart';
+import 'package:kanban_board/data/services/firestore_service.dart';
+import 'package:kanban_board/domain/models/history/task_history.dart';
+import 'package:kanban_board/utils/result.dart';
+
+/// Ok면 값을, Error면 테스트를 실패시킨다.
+///
+/// `(result as Ok<T>).value`로 캐스트하면 Error일 때 CastError가 나서
+/// "무엇이 잘못됐는지"가 아니라 "캐스트가 실패했다"만 보인다.
+T _ok<T>(Result<T> result) => switch (result) {
+      Ok(:final value) => value,
+      Error(:final error) => fail('기대한 Ok 대신 Error: $error'),
+    };
+
+void main() {
+  late FakeFirebaseFirestore firestore;
+  late TaskHistoryRepositoryFirebase repo;
+
+  setUp(() {
+    firestore = FakeFirebaseFirestore();
+    repo = TaskHistoryRepositoryFirebase(
+      firestoreService: FirestoreService(firestore: firestore),
+    );
+  });
+
+  TaskHistory entry({required DateTime date, bool done = false}) => TaskHistory(
+        id: 's1_${date.year}${date.month}${date.day}',
+        seriesId: 's1',
+        boardId: 'b1',
+        title: '쓰레기 버리기',
+        occurrenceDate: date,
+        done: done,
+      );
+
+  test('record는 결정적 id로 쓴다 — 두 번 써도 문서가 하나다', () async {
+    final e = entry(date: DateTime(2026, 12, 7));
+    await repo.record(ownerId: 'u1', history: e);
+    await repo.record(ownerId: 'u1', history: e.copyWith(done: true));
+
+    final snap = await firestore.collection('taskHistory').get();
+    expect(snap.docs.length, 1);
+    expect(snap.docs.single.id, 's1_20261207');
+    expect(snap.docs.single.data()['done'], isTrue);
+  });
+
+  test('record는 ownerId를 붙인다 — 모델에는 없는 전송 레이어 필드다', () async {
+    await repo.record(ownerId: 'u1', history: entry(date: DateTime(2026, 12, 7)));
+
+    final snap = await firestore.collection('taskHistory').get();
+    expect(snap.docs.single.data()['ownerId'], 'u1');
+  });
+
+  test('record는 recordedAt에 서버 타임스탬프를 쓴다', () async {
+    await repo.record(ownerId: 'u1', history: entry(date: DateTime(2026, 12, 7)));
+
+    final snap = await firestore.collection('taskHistory').get();
+    // fake_cloud_firestore가 FieldValue.serverTimestamp()를 실제로 어떻게
+    // 표현하는지는 구현 세부사항이다. 필드가 존재하고 null이 아님만 확인한다.
+    expect(snap.docs.single.data().containsKey('recordedAt'), isTrue);
+    expect(snap.docs.single.data()['recordedAt'], isNotNull);
+  });
+
+  test('loadRange는 범위 밖을 제외한다', () async {
+    await repo.record(ownerId: 'u1', history: entry(date: DateTime(2026, 11, 30)));
+    await repo.record(ownerId: 'u1', history: entry(date: DateTime(2026, 12, 7)));
+
+    final result = await repo.loadRange(
+      ownerId: 'u1',
+      from: DateTime(2026, 12, 1),
+      to: DateTime(2026, 12, 31),
+    );
+
+    expect(_ok(result).length, 1);
+    expect(_ok(result).single.occurrenceDate, DateTime(2026, 12, 7));
+  });
+
+  test('loadRange는 from과 to 양 끝을 포함한다', () async {
+    await repo.record(ownerId: 'u1', history: entry(date: DateTime(2026, 12, 1)));
+    await repo.record(ownerId: 'u1', history: entry(date: DateTime(2026, 12, 31)));
+
+    final result = await repo.loadRange(
+      ownerId: 'u1',
+      from: DateTime(2026, 12, 1),
+      to: DateTime(2026, 12, 31),
+    );
+
+    expect(_ok(result).length, 2, reason: '양 끝 모두 범위 안이다');
+  });
+
+  test('시각 성분이 있는 occurrenceDate도 그날로 찾힌다', () async {
+    // 저장 시 dateOnly로 정규화하지만, 읽기는 다른 클라이언트가 쓴
+    // 시각 성분 있는 값도 견뎌야 한다 — Repository를 거치지 않고 직접 써 본다.
+    await firestore.collection('taskHistory').doc('s1_20261207').set({
+      'seriesId': 's1',
+      'boardId': 'b1',
+      'title': 't',
+      'occurrenceDate': Timestamp.fromDate(DateTime(2026, 12, 7, 15, 30)),
+      'done': false,
+      'ownerId': 'u1',
+    });
+
+    final result = await repo.loadRange(
+      ownerId: 'u1',
+      from: DateTime(2026, 12, 1),
+      to: DateTime(2026, 12, 31),
+    );
+
+    expect(_ok(result).length, 1,
+        reason: '시각 성분이 있어도 날짜 범위 안이면 찾혀야 한다');
+  });
+
+  test('deleteByOwner는 남의 기록을 건드리지 않는다', () async {
+    await repo.record(ownerId: 'u1', history: entry(date: DateTime(2026, 12, 7)));
+    await repo.record(ownerId: 'u2', history: entry(date: DateTime(2026, 12, 7)));
+
+    await repo.deleteByOwner(ownerId: 'u1');
+
+    final snap = await firestore.collection('taskHistory').get();
+    expect(snap.docs.length, 1);
+    expect(snap.docs.single.data()['ownerId'], 'u2');
+  });
+
+  test('deleteByBoard는 남의 기록을 건드리지 않는다', () async {
+    await repo.record(ownerId: 'u1', history: entry(date: DateTime(2026, 12, 7)));
+    await repo.record(ownerId: 'u2', history: entry(date: DateTime(2026, 12, 7)));
+
+    await repo.deleteByBoard(ownerId: 'u1', boardId: 'b1');
+
+    final snap = await firestore.collection('taskHistory').get();
+    expect(snap.docs.length, 1);
+    expect(snap.docs.single.data()['ownerId'], 'u2');
+  });
+
+  test('deleteByBoard는 같은 소유자의 다른 보드 기록을 지우지 않는다', () async {
+    await repo.record(ownerId: 'u1', history: entry(date: DateTime(2026, 12, 7)));
+    await repo.record(
+      ownerId: 'u1',
+      history: entry(date: DateTime(2026, 12, 8)).copyWith(boardId: 'b2'),
+    );
+
+    await repo.deleteByBoard(ownerId: 'u1', boardId: 'b1');
+
+    final snap = await firestore.collection('taskHistory').get();
+    expect(snap.docs.length, 1);
+    expect(snap.docs.single.data()['boardId'], 'b2');
+  });
+}

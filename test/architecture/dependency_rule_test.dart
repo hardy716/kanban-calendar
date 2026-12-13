@@ -32,6 +32,9 @@ const _firebaseAllowedPackages = <String, Set<String>>{
   // 보드 데이터의 단일 진실 — Firestore 쿼리만 쓴다. firebase_auth는 넣지
   // 않는다: 소유자 id는 호출부가 인자로 넘긴다.
   'data/repositories/board': {'cloud_firestore'},
+  // 지나간 반복 회차 기록의 단일 진실 — Firestore 쿼리·배치만 쓴다.
+  // firebase_auth는 넣지 않는다: 소유자 id는 호출부가 인자로 넘긴다.
+  'data/repositories/history': {'cloud_firestore'},
   // Repository 구현들이 함께 쓰는 조각들의 집. FirebaseException의 .code를
   // 읽어 AppError로 분류하는 firebase_app_error.dart와, 재시도 정책인
   // retry.dart가 있다. 이 둘은 한동안 `data/repositories/` 바로 아래

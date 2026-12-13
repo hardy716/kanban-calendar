@@ -1,0 +1,148 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:logging/logging.dart';
+
+import '../../../domain/models/history/task_history.dart';
+import '../../../utils/dates.dart';
+import '../../../utils/result.dart';
+import '../../services/firestore_service.dart';
+import '../../services/model/history_api_model.dart';
+import '../shared/firebase_app_error.dart';
+import '../shared/retry.dart';
+import 'task_history_repository.dart';
+
+/// [TaskHistoryRepository]의 Firebase 구현.
+///
+/// **모든 연산이 멱등이라 전부 `withRetry`로 감쌌다.** `TaskRepository.add`가
+/// 재시도에서 빠졌던 이유(시도마다 새 문서 id가 발급돼 중복 생성)가 여기엔
+/// 없다 — `record`는 `historyDocId`가 정한 id로 `set`하므로 몇 번을 써도
+/// 같은 문서다.
+class TaskHistoryRepositoryFirebase implements TaskHistoryRepository {
+  TaskHistoryRepositoryFirebase({required FirestoreService firestoreService})
+      : _firestore = firestoreService;
+
+  static const String _collection = 'taskHistory';
+
+  /// WriteBatch 한 번에 담을 수 있는 쓰기 수의 상한. Firestore가 정한 값이다.
+  static const int _batchLimit = 500;
+
+  final FirestoreService _firestore;
+  final Logger _log = Logger('TaskHistoryRepositoryFirebase');
+
+  CollectionReference<Map<String, dynamic>> get _ref =>
+      _firestore.collection(_collection);
+
+  /// 범위 쿼리. `ownerId` 동등 + `occurrenceDate` 범위이므로 복합 인덱스가
+  /// 필요하다 — `firestore.indexes.json` 참고.
+  Query<Map<String, dynamic>> _rangeQuery(
+    String ownerId,
+    DateTime from,
+    DateTime to,
+  ) =>
+      _ref
+          .where('ownerId', isEqualTo: ownerId)
+          .where('occurrenceDate',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(dateOnly(from)))
+          .where('occurrenceDate',
+              isLessThanOrEqualTo: Timestamp.fromDate(dateOnly(to)));
+
+  List<TaskHistory> _toHistory(QuerySnapshot<Map<String, dynamic>> snapshot) =>
+      snapshot.docs.map(historyFromFirestore).toList();
+
+  @override
+  Stream<List<TaskHistory>> watchRange({
+    required String ownerId,
+    required DateTime from,
+    required DateTime to,
+  }) =>
+      _rangeQuery(ownerId, from, to).snapshots().map(_toHistory);
+
+  @override
+  Future<Result<List<TaskHistory>>> loadRange({
+    required String ownerId,
+    required DateTime from,
+    required DateTime to,
+  }) =>
+      withRetry(() async {
+        try {
+          final snapshot = await _rangeQuery(ownerId, from, to).get();
+          return Result.ok(_toHistory(snapshot));
+        } on Exception catch (e, s) {
+          _log.warning('loadRange failed', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  @override
+  Future<Result<void>> record({
+    required String ownerId,
+    required TaskHistory history,
+  }) =>
+      withRetry(() async {
+        try {
+          final data = history.toFirestore();
+          // ownerId는 모델에 없다 — 전송 레이어의 소유권 표시이고, 모든
+          // 쿼리의 필터이자 보안 규칙이 읽는 필드다.
+          data['ownerId'] = ownerId;
+          data['recordedAt'] = FieldValue.serverTimestamp();
+
+          // `add()`가 아니라 지정 id `set()`인 것이 멱등성의 전부다.
+          await _ref
+              .doc(historyDocId(
+                seriesId: history.seriesId,
+                occurrenceDate: history.occurrenceDate,
+              ))
+              .set(data);
+          return const Result.ok(null);
+        } on Exception catch (e, s) {
+          _log.warning('record failed for ${history.seriesId}', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  @override
+  Future<Result<void>> deleteByBoard({
+    required String ownerId,
+    required String boardId,
+  }) =>
+      withRetry(() async {
+        try {
+          final snapshot = await _ref
+              .where('ownerId', isEqualTo: ownerId)
+              .where('boardId', isEqualTo: boardId)
+              .get();
+          await _deleteInBatches(snapshot.docs);
+          return const Result.ok(null);
+        } on Exception catch (e, s) {
+          _log.warning('deleteByBoard failed for board $boardId', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  @override
+  Future<Result<void>> deleteByOwner({required String ownerId}) =>
+      withRetry(() async {
+        try {
+          final snapshot =
+              await _ref.where('ownerId', isEqualTo: ownerId).get();
+          await _deleteInBatches(snapshot.docs);
+          return const Result.ok(null);
+        } on Exception catch (e, s) {
+          _log.warning('deleteByOwner failed for owner $ownerId', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  /// WriteBatch는 쓰기 500개까지만 받는다. 상한을 넘겨 담으면 커밋 자체가
+  /// 거부당해 **아무것도** 지워지지 않으므로 끊어서 커밋한다.
+  Future<void> _deleteInBatches(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+  ) async {
+    for (var i = 0; i < docs.length; i += _batchLimit) {
+      final batch = _firestore.batch();
+      for (final doc in docs.skip(i).take(_batchLimit)) {
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
+    }
+  }
+}
