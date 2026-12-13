@@ -21,6 +21,12 @@ import 'ui/settings/view_models/theme_viewmodel.dart';
 import 'utils/logging.dart';
 import 'utils/result.dart';
 
+/// 반복 전진 패스가 쓴다. `AdvanceRecurringTasksUseCase`와 이름 체계를
+/// 맞춘다 — 거기는 UseCase 안의 실패를 로그로 남기고, 여기는 그 앞
+/// 단계(`loadAll` 자체의 실패)를 남긴다. 둘 다 사용자에게 보여주지
+/// 않는다 — 배경 작업이고 다음 실행에서 같은 일을 다시 시도하면 된다.
+final Logger _recurrenceAdvanceLog = Logger('RecurrenceAdvance');
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -131,15 +137,20 @@ class _MyAppState extends State<MyApp> {
             context.read<AdvanceRecurringTasksUseCase>();
 
         final tasks = await taskRepository.loadAll(ownerId: ownerId);
-        if (tasks case Ok(value: final list)) {
-          await advanceRecurringTasks(
-            ownerId: ownerId,
-            tasks: list,
-            today: DateTime.now(),
-          );
+        switch (tasks) {
+          case Ok(value: final list):
+            await advanceRecurringTasks(
+              ownerId: ownerId,
+              tasks: list,
+              today: DateTime.now(),
+            );
+          case Error(:final error):
+            // 던지지 않는다 — 배경 작업이고, 다음 실행에서 같은 일을 다시
+            // 시도하면 된다. 그래도 로그는 남긴다: 완전히 삼키면 반복
+            // 전진이 영영 안 도는 것과 "오늘은 전진할 것이 없었다"를
+            // 구분할 수 없다.
+            _recurrenceAdvanceLog.warning('loadAll failed for $ownerId: $error');
         }
-        // Error면 아무것도 하지 않는다 — 배경 작업이고, 다음 실행에서
-        // 같은 일을 다시 시도하면 된다. UseCase 쪽과 같은 규율이다.
       },
       child: MaterialApp.router(
         onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
