@@ -10,6 +10,9 @@ import '../data/repositories/board/board_repository_memory.dart';
 import '../data/repositories/group/group_repository.dart';
 import '../data/repositories/group/group_repository_firebase.dart';
 import '../data/repositories/group/group_repository_memory.dart';
+import '../data/repositories/group/invite_repository.dart';
+import '../data/repositories/group/invite_repository_firebase.dart';
+import '../data/repositories/group/invite_repository_memory.dart';
 import '../data/repositories/history/task_history_repository.dart';
 import '../data/repositories/history/task_history_repository_firebase.dart';
 import '../data/repositories/history/task_history_repository_memory.dart';
@@ -26,6 +29,7 @@ import '../domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import '../domain/use_cases/calendar/calendar_rows_use_case.dart';
 import '../domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
 import '../domain/use_cases/calendar/year_density_use_case.dart';
+import '../domain/use_cases/group/join_group_use_case.dart';
 import '../domain/use_cases/task/advance_recurring_tasks_use_case.dart';
 import '../domain/use_cases/task/milestone_tasks_use_case.dart';
 import '../domain/use_cases/task/visible_tasks_use_case.dart';
@@ -88,6 +92,12 @@ List<SingleChildWidget> providersFirebase({
         create: (context) =>
             GroupRepositoryFirebase(firestoreService: context.read()),
       ),
+      // `inviteCodes`를 지키는 규칙이 들어온 뒤로 등록한다(Plan 03
+      // Task 4) — 위 GroupRepository와 같은 이유다.
+      Provider<InviteRepository>(
+        create: (context) =>
+            InviteRepositoryFirebase(firestoreService: context.read()),
+      ),
 
       ..._sharedProviders(sharedPreferencesService),
     ];
@@ -134,6 +144,12 @@ List<SingleChildWidget> providersLocal({
     // 같은 이유다.
     Provider<GroupRepository>(
       create: (_) => GroupRepositoryMemory(),
+    ),
+    // 데모 빌드는 영속하지 않는 메모리 구현을 쓴다 — 위 GroupRepository와
+    // 같은 이유다. `InviteRepositoryMemory`의 한계(실제 멤버 문서와
+    // 연동되지 않음)는 그 클래스의 dartdoc 참고.
+    Provider<InviteRepository>(
+      create: (_) => InviteRepositoryMemory(),
     ),
 
     ..._sharedProviders(sharedPreferencesService),
@@ -186,6 +202,13 @@ List<SingleChildWidget> _sharedProviders(
       Provider(
         create: (context) =>
             MilestoneTasksUseCase(taskRepository: context.read()),
+        lazy: true,
+      ),
+      // 코드로 참여하는 화면(Task 10, 이 계획 밖)이 쓸 진입점. 그 화면이
+      // 아직 없으므로 lazy다 — 다른 UseCase들과 같은 이유.
+      Provider(
+        create: (context) =>
+            JoinGroupUseCase(inviteRepository: context.read()),
         lazy: true,
       ),
 

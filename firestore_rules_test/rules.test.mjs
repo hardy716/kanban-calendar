@@ -20,6 +20,10 @@ import {
 // 찾는다. 기존 import 줄을 건드리지 않으려고 따로 뺐다(diff를 한 줄도
 // 건드리지 않아야 한다는 제약).
 import { collectionGroup } from 'firebase/firestore';
+// Plan 03 Task 4 전용 — 가입 트랜잭션(코드 재확인 → 멤버 생성 → useCount
+// 증가)을 InviteRepositoryFirebase.join()과 같은 모양으로 재현해 실제
+// 규칙·실제 트랜잭션 위에서 검증한다. 같은 이유로 따로 뺐다.
+import { runTransaction } from 'firebase/firestore';
 
 const ALICE = 'alice-uid';
 const BOB = 'bob-uid';
@@ -984,5 +988,315 @@ describe('groups/{gid}/members/{uid} — 소유자 자기 부트스트랩', () =
       setDoc(doc(verified(BOB), 'groups/g-bootstrap-abuse4/members/' + BOB),
              membership(BOB, 'g-bootstrap-abuse4', 'admin')),
     );
+  });
+});
+
+// Plan 03 Task 4 — inviteCodes 자체의 규칙(단건 조회만 열고 쿼리는
+// 전면 금지, 관리자만 만들고 지운다, update는 '폐기' 아니면 '사용 횟수
+// +1' 둘 중 하나로만 좁힌다).
+describe('inviteCodes/{code} — 조회(get/list)', () => {
+  test('단건 조회(get)는 인증된 사용자에게 열려 있다', async () => {
+    await seed('inviteCodes/CODE-GET', inviteCode(GID, 'editor'));
+    await assertSucceeds(getDoc(doc(verified(BOB), 'inviteCodes/CODE-GET')));
+  });
+
+  // 코드 자체가 비밀이다 — 쿼리를 열면 전수 열거가 된다.
+  test('list 쿼리는 거부된다', async () => {
+    await seed('inviteCodes/CODE-LIST', inviteCode(GID, 'editor'));
+    await assertFails(getDocs(collection(verified(ALICE), 'inviteCodes')));
+  });
+});
+
+describe('inviteCodes/{code} — 생성(create)', () => {
+  test('그룹 관리자는 editor·viewer 초대 코드를 만든다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await assertSucceeds(
+      setDoc(doc(verified(ALICE), 'inviteCodes/MK-EDITOR1'),
+             inviteCode(GID, 'editor', { createdBy: ALICE })),
+    );
+    await assertSucceeds(
+      setDoc(doc(verified(ALICE), 'inviteCodes/MK-VIEWER1'),
+             inviteCode(GID, 'viewer', { createdBy: ALICE })),
+    );
+  });
+
+  test('관리자가 아니면 초대 코드를 만들지 못한다', async () => {
+    await seed(`groups/${GID}/members/${BOB}`, membership(BOB, GID, 'editor'));
+    await assertFails(
+      setDoc(doc(verified(BOB), 'inviteCodes/MK-NOADMIN'),
+             inviteCode(GID, 'editor', { createdBy: BOB })),
+    );
+  });
+
+  // 초대로 admin을 줄 수 없다는 계약 — role 자체가 그 값을 거부한다.
+  test('role이 admin인 초대 코드는 만들지 못한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'inviteCodes/MK-ADMIN'),
+             inviteCode(GID, 'admin', { createdBy: ALICE })),
+    );
+  });
+
+  test('createdBy가 자기 자신이 아니면 거부된다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'inviteCodes/MK-IMPERSONATE'),
+             inviteCode(GID, 'editor', { createdBy: BOB })),
+    );
+  });
+
+  test('useCount가 0이 아닌 채로는 만들지 못한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'inviteCodes/MK-NONZERO'),
+             inviteCode(GID, 'editor', { createdBy: ALICE, useCount: 1 })),
+    );
+  });
+
+  test('revoked가 true인 채로는 만들지 못한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'inviteCodes/MK-REVOKEDTRUE'),
+             inviteCode(GID, 'editor', { createdBy: ALICE, revoked: true })),
+    );
+  });
+
+  test('maxUses가 0 이하이거나 100을 넘으면 만들지 못한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'inviteCodes/MK-ZERO'),
+             inviteCode(GID, 'editor', { createdBy: ALICE, maxUses: 0 })),
+    );
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'inviteCodes/MK-OVER100'),
+             inviteCode(GID, 'editor', { createdBy: ALICE, maxUses: 101 })),
+    );
+  });
+});
+
+// 필수 검증 3·4 — update 규칙의 두 갈래(관리자의 폐기, 가입자의 +1)가
+// 서로의 필드를 침범하지 못한다. hasOnly가 지키는 것이 바로 이 경계다.
+describe('inviteCodes/{code} — 변경(update)의 두 갈래', () => {
+  test('가입자는 useCount만 1 올릴 수 있다', async () => {
+    await seed('inviteCodes/UP-OK', inviteCode(GID, 'editor', {
+      useCount: 0, maxUses: 5,
+    }));
+    await assertSucceeds(
+      updateDoc(doc(verified(BOB), 'inviteCodes/UP-OK'), { useCount: 1 }),
+    );
+  });
+
+  // 필수 검증 3: useCount와 함께 role을 고치려는 쓰기는 거부된다 — 이것이
+  // hasOnly(['useCount'])가 막는 권한 상승 경로다.
+  test('useCount와 role을 동시에 고치면 거부된다 — 권한 상승 경로', async () => {
+    await seed('inviteCodes/UP-ESCALATE', inviteCode(GID, 'editor', {
+      useCount: 0, maxUses: 5,
+    }));
+    await assertFails(
+      updateDoc(doc(verified(BOB), 'inviteCodes/UP-ESCALATE'),
+                { useCount: 1, role: 'admin' }),
+    );
+  });
+
+  test('useCount를 1 넘게 건너뛰면 거부된다', async () => {
+    await seed('inviteCodes/UP-SKIP', inviteCode(GID, 'editor', {
+      useCount: 0, maxUses: 5,
+    }));
+    await assertFails(
+      updateDoc(doc(verified(BOB), 'inviteCodes/UP-SKIP'), { useCount: 2 }),
+    );
+  });
+
+  test('maxUses에 이미 도달한 코드는 useCount를 더 올릴 수 없다', async () => {
+    await seed('inviteCodes/UP-MAXED', inviteCode(GID, 'editor', {
+      useCount: 1, maxUses: 1,
+    }));
+    await assertFails(
+      updateDoc(doc(verified(BOB), 'inviteCodes/UP-MAXED'), { useCount: 2 }),
+    );
+  });
+
+  test('폐기된 코드는 useCount를 올릴 수 없다', async () => {
+    await seed('inviteCodes/UP-REVOKED', inviteCode(GID, 'editor', {
+      useCount: 0, maxUses: 5, revoked: true,
+    }));
+    await assertFails(
+      updateDoc(doc(verified(BOB), 'inviteCodes/UP-REVOKED'), { useCount: 1 }),
+    );
+  });
+
+  test('만료된 코드는 useCount를 올릴 수 없다', async () => {
+    await seed('inviteCodes/UP-EXPIRED', inviteCode(GID, 'editor', {
+      useCount: 0, maxUses: 5, expiresAt: new Date(Date.now() - 1000),
+    }));
+    await assertFails(
+      updateDoc(doc(verified(BOB), 'inviteCodes/UP-EXPIRED'), { useCount: 1 }),
+    );
+  });
+
+  test('관리자는 revoked만 바꿀 수 있다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await seed('inviteCodes/UP-ADMIN-REVOKE', inviteCode(GID, 'editor'));
+    await assertSucceeds(
+      updateDoc(doc(verified(ALICE), 'inviteCodes/UP-ADMIN-REVOKE'),
+                { revoked: true }),
+    );
+  });
+
+  // 필수 검증 4 전반부: 관리자도 revoked와 함께 role을 고치면 거부된다.
+  test('관리자도 revoked와 함께 role을 고치면 거부된다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await seed('inviteCodes/UP-ADMIN-ROLE', inviteCode(GID, 'editor'));
+    await assertFails(
+      updateDoc(doc(verified(ALICE), 'inviteCodes/UP-ADMIN-ROLE'),
+                { revoked: true, role: 'viewer' }),
+    );
+  });
+
+  // 필수 검증 4 후반부: 관리자도 maxUses는 못 바꾼다.
+  test('관리자도 maxUses는 못 바꾼다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await seed('inviteCodes/UP-ADMIN-MAXUSES', inviteCode(GID, 'editor'));
+    await assertFails(
+      updateDoc(doc(verified(ALICE), 'inviteCodes/UP-ADMIN-MAXUSES'),
+                { maxUses: 10 }),
+    );
+  });
+
+  test('관리자가 아닌 멤버는 revoked도 바꾸지 못한다', async () => {
+    await seed(`groups/${GID}/members/${BOB}`, membership(BOB, GID, 'editor'));
+    await seed('inviteCodes/UP-NONADMIN-REVOKE', inviteCode(GID, 'editor'));
+    await assertFails(
+      updateDoc(doc(verified(BOB), 'inviteCodes/UP-NONADMIN-REVOKE'),
+                { revoked: true }),
+    );
+  });
+});
+
+describe('inviteCodes/{code} — 삭제(delete)', () => {
+  test('관리자가 코드를 삭제한다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await seed('inviteCodes/DEL-OK', inviteCode(GID, 'editor'));
+    await assertSucceeds(deleteDoc(doc(verified(ALICE), 'inviteCodes/DEL-OK')));
+  });
+
+  test('관리자가 아니면 코드를 삭제하지 못한다', async () => {
+    await seed(`groups/${GID}/members/${BOB}`, membership(BOB, GID, 'editor'));
+    await seed('inviteCodes/DEL-NOADMIN', inviteCode(GID, 'editor'));
+    await assertFails(deleteDoc(doc(verified(BOB), 'inviteCodes/DEL-NOADMIN')));
+  });
+});
+
+// 가입 트랜잭션 — InviteRepositoryFirebase.join()과 같은 모양(코드 재확인
+// → 멤버 문서 생성 → useCount 증가)을 실제 규칙·실제 Firestore 트랜잭션
+// 위에서 재현한다. Dart 쪽 로직을 신뢰하지 않고 그 로직이 의존하는 서버
+// 조건(규칙 + 트랜잭션 직렬화)을 직접 쏴서 본다.
+const joinViaCode = (db, code, uid) =>
+  runTransaction(db, async (tx) => {
+    const inviteRef = doc(db, 'inviteCodes', code);
+    const inviteSnap = await tx.get(inviteRef);
+    if (!inviteSnap.exists()) throw new Error('invite-not-found');
+    const invite = inviteSnap.data();
+
+    const memberRef = doc(db, `groups/${invite.groupId}/members/${uid}`);
+    const memberSnap = await tx.get(memberRef);
+    if (memberSnap.exists()) return invite.groupId;
+
+    const now = new Date();
+    if (invite.revoked
+        || invite.useCount >= invite.maxUses
+        || invite.expiresAt.toDate() <= now) {
+      throw new Error('invite-invalid');
+    }
+
+    tx.set(memberRef, {
+      uid, groupId: invite.groupId, role: invite.role, joinedAt: now, code,
+    });
+    tx.update(inviteRef, { useCount: invite.useCount + 1 });
+    return invite.groupId;
+  });
+
+describe('가입 트랜잭션 — join()', () => {
+  // 필수 검증 1
+  test('유효한 코드로 가입하면 멤버 문서가 생기고 useCount가 1 오른다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed('inviteCodes/JOIN-OK', inviteCode(GID, 'editor', { maxUses: 5 }));
+
+    const groupId = await joinViaCode(verified(BOB), 'JOIN-OK', BOB);
+    assert.equal(groupId, GID);
+
+    const memberSnap = await getDoc(doc(verified(BOB), `groups/${GID}/members/${BOB}`));
+    assert.equal(memberSnap.exists(), true);
+    assert.equal(memberSnap.data().role, 'editor');
+
+    const inviteSnap = await getDoc(doc(verified(BOB), 'inviteCodes/JOIN-OK'));
+    assert.equal(inviteSnap.data().useCount, 1);
+  });
+
+  // 필수 검증 2
+  test('만료·초과·revoked 코드로는 멤버 문서가 생기지 않는다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed('inviteCodes/JOIN-EXPIRED', inviteCode(GID, 'editor', {
+      expiresAt: new Date(Date.now() - 1000),
+    }));
+    await seed('inviteCodes/JOIN-MAXED', inviteCode(GID, 'editor', {
+      maxUses: 1, useCount: 1,
+    }));
+    await seed('inviteCodes/JOIN-REVOKED', inviteCode(GID, 'editor', {
+      revoked: true,
+    }));
+
+    await assert.rejects(joinViaCode(verified(BOB), 'JOIN-EXPIRED', BOB));
+    await assert.rejects(joinViaCode(verified(BOB), 'JOIN-MAXED', BOB));
+    await assert.rejects(joinViaCode(verified(BOB), 'JOIN-REVOKED', BOB));
+
+    // 자기 문서는 admin이 아니어도 읽을 수 있다(읽기 규칙의
+    // `request.auth.uid == uid` 쪽) — ALICE는 이 그룹의 admin 멤버
+    // 문서를 갖고 있지 않으므로(그룹 문서만 seed했다) BOB 자신으로 읽는다.
+    for (const code of ['JOIN-EXPIRED', 'JOIN-MAXED', 'JOIN-REVOKED']) {
+      const memberSnap = await getDoc(doc(verified(BOB), `groups/${GID}/members/${BOB}`));
+      assert.equal(memberSnap.exists(), false, `${code}로 멤버 문서가 생기면 안 된다`);
+    }
+  });
+
+  // 필수 검증 5 — 이미 멤버인 사람의 재사용.
+  test('이미 멤버인 사람이 같은 코드를 또 쓰면 성공하고 useCount는 그대로다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed('inviteCodes/JOIN-REUSE', inviteCode(GID, 'editor', { maxUses: 5 }));
+
+    await joinViaCode(verified(BOB), 'JOIN-REUSE', BOB);
+    const secondGroupId = await joinViaCode(verified(BOB), 'JOIN-REUSE', BOB);
+    assert.equal(secondGroupId, GID);
+
+    const inviteSnap = await getDoc(doc(verified(ALICE), 'inviteCodes/JOIN-REUSE'));
+    assert.equal(inviteSnap.data().useCount, 1, '재사용은 useCount를 올리지 않는다');
+  });
+
+  // 필수 검증 6 — 경쟁: maxUses:1인 코드로 두 사람이 동시에 가입한다.
+  // 트랜잭션이 실제로 직렬화하는지를 **관찰**하고, 관찰한 그대로
+  // 보고한다(주장하지 않는다).
+  test('maxUses:1인 코드로 두 사람이 동시에 가입하면 한 명만 성공한다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed('inviteCodes/JOIN-RACE', inviteCode(GID, 'editor', { maxUses: 1 }));
+
+    const results = await Promise.allSettled([
+      joinViaCode(verified(BOB), 'JOIN-RACE', BOB),
+      joinViaCode(verified('carol-uid'), 'JOIN-RACE', 'carol-uid'),
+    ]);
+
+    const fulfilled = results.filter((r) => r.status === 'fulfilled');
+    const rejected = results.filter((r) => r.status === 'rejected');
+    assert.equal(fulfilled.length, 1, `정확히 한 명만 성공해야 한다 — 실제: ${JSON.stringify(results)}`);
+    assert.equal(rejected.length, 1);
+
+    const inviteSnap = await getDoc(doc(verified(ALICE), 'inviteCodes/JOIN-RACE'));
+    assert.equal(inviteSnap.data().useCount, 1, 'useCount가 정확히 1이어야 한다 — 2면 직렬화가 깨진 것');
+
+    // 각자 자기 문서만 읽는다 — ALICE는 이 그룹의 admin 멤버 문서가 없다
+    // (그룹 문서만 seed했다).
+    const bobMember = await getDoc(doc(verified(BOB), `groups/${GID}/members/${BOB}`));
+    const carolMember = await getDoc(doc(verified('carol-uid'), `groups/${GID}/members/carol-uid`));
+    const memberCount = [bobMember, carolMember].filter((s) => s.exists()).length;
+    assert.equal(memberCount, 1, '멤버 문서도 정확히 하나만 생겨야 한다');
   });
 });
