@@ -157,13 +157,34 @@ class _KanbanBoardViewState extends State<KanbanBoardView> {
 
   // 예전에는 여기서 `filter.isActive && tasks.isEmpty`일 때 "선택한 기간에
   // 태스크가 없습니다 + 필터 지우기" 빈 상태를 그렸다. 스코프가 **항상**
-  // 켜져 있는 지금은 그 조건이 거의 모든 빈 보드에서 참이 되어 버린다 —
-  // "범위를 잘못 골랐다"는 신호였던 것이 "지금 이 기간에 할 일이 없다"는
-  // 정상 상태와 구분되지 않는다. 지울 필터도 더는 없다(임의 범위 자체가
-  // 없다). 그래서 이 상태를 없애고 칸 자체가 빈 채로 그려지게 둔다 —
-  // 날짜 없는 태스크는 어느 단위에서도 항상 보이므로(VisibleTasksUseCase의
-  // includeUndated), backlog가 진짜로 빈 경우는 흔치 않다.
+  // 켜져 있는 지금은 그 조건이 거의 모든 빈 보드에서 참이 되어 버려서,
+  // 그 게이트를 그대로 쓸 수 없다 — "범위를 잘못 골랐다"는 신호였던 것이
+  // "지금 이 기간에 할 일이 없다"는 정상 상태와 구분되지 않는다. 그렇다고
+  // 아무 안내도 없이 칸을 비워 두면 다른 문제가 생긴다: "11월에 할 일이
+  // 12개 있는데 12월을 보고 있다"와 "이 보드에 정말 아무것도 없다"가
+  // 화면에서 똑같이 보인다 — 앞쪽은 분명한 다음 행동(오늘로 돌아가기)이
+  // 있는데 뒤쪽은 없다.
+  //
+  // **그래서 `tasks.isNotEmpty && visibleTasks.isEmpty`로 본다 —
+  // `filter.isActive`가 아니다.** 다음에 이 줄을 읽는 사람이 "스코프는
+  // 항상 켜져 있으니 그냥 isActive를 쓰면 되지 않나"로 되돌아갈 수 있어서
+  // 적어 둔다: isActive는 **왜** 못 쓰는지를 위 문단이 이미 말했고, 이
+  // 조건은 그 실패를 "존재하는데 안 보인다"는 관찰 가능한 사실로
+  // 대체한다. [tasks](이 보드의 원본 목록)와 [visibleTasks](스코프 +
+  // 날짜-없음 예외를 거친 것) 사이에 끼는 것은 스코프 하나뿐이다 — 보드
+  // 필터는 칸반에서 항상 비어 있고(보드 하나 안이라 거를 게 없다), 날짜
+  // 없는 태스크는 이미 `includeUndated`로 `visibleTasks`에 들어와 있다.
+  // 그래서 이 조건은 **오직** 스코프 때문에 안 보이는 경우에만 참이 되고,
+  // 다른 이유(필터·날짜 없음)로 안 보이는 경우에는 절대 참이 되지 않는다.
+  //
+  // `tasks.isEmpty`(보드가 진짜로 빈 경우)는 건드리지 않는다 — 이 브랜치
+  // 이전부터 있던 동작 그대로 칸이 빈 채로 그려지고, "태스크 추가" 버튼이
+  // 이미 그 상황의 다음 행동이다. 새 빈 상태를 거기에 또 만들지 않는다.
   Widget _buildKanbanBoard(BuildContext context, List<Task> tasks) {
+    if (_viewModel.tasks.isNotEmpty && tasks.isEmpty) {
+      return _buildOutOfScopeState(context);
+    }
+
     final isMobile = MediaQuery.sizeOf(context).width < kMobileBreakpoint;
 
     return Stack(
@@ -268,6 +289,54 @@ class _KanbanBoardViewState extends State<KanbanBoardView> {
             ),
           ),
       ],
+    );
+  }
+
+  /// "이 보드에는 태스크가 있지만 지금 스코프에는 하나도 안 걸린다"는
+  /// 상태. 옛 `_buildFilterEmptyState`와 자리는 같지만 뜻이 다르다 — 그쪽은
+  /// "범위를 잘못 골랐다"는 오류였고 "필터 지우기"로 그 선택을 되돌렸다.
+  /// 지금은 범위를 고르는 행위 자체가 없으니 되돌릴 "선택"이 없다 —
+  /// 유일하게 정직한 다음 행동은 "오늘로" 돌아가는 것이다. 다른 단위를
+  /// 추천하지 않는 이유: 어느 단위가 그 태스크를 드러낼지 추측하는 것은
+  /// "오늘로"보다 더 나쁜 안내다 — 틀리면 사용자가 또 헤매고, 맞아도 왜
+  /// 그 단위를 골랐는지 설명이 없다.
+  Widget _buildOutOfScopeState(BuildContext context) {
+    final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.event_busy,
+                size: 48,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                l10n.nothingInPeriod,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                ),
+              ),
+              const SizedBox(height: 8),
+              // periodToday를 재사용한다 — PeriodScopeBar의 "오늘" 버튼과
+              // 같은 동작(PeriodScopeViewModel.goToToday)이므로 새 문구를
+              // 만들면 같은 행동에 두 이름이 생긴다.
+              TextButton(
+                onPressed: _viewModel.goToToday,
+                child: Text(l10n.periodToday),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

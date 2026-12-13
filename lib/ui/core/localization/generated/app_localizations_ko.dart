@@ -552,5 +552,8 @@ class AppLocalizationsKo extends AppLocalizations {
   String get periodNext => '다음';
 
   @override
+  String get nothingInPeriod => '이 기간에는 표시할 태스크가 없습니다';
+
+  @override
   String get yearViewComingSoon => '년 보기는 준비 중입니다';
 }

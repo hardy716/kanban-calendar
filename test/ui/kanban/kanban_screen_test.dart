@@ -214,12 +214,16 @@ void main() {
   });
 
   testWidgets(
-      '모든 태스크가 스코프 밖으로 나가도 보드는 빈 칸으로 그려질 뿐, 별도의 빈 상태 화면이 뜨지 않는다',
+      '모든 태스크가 스코프 밖으로 나가면 "이 기간에는 없다" 안내가 뜨지만, '
+      '임의 범위 피커 시절의 옛 문구("필터 지우기")는 쓰지 않는다',
       (tester) async {
     // 임의 범위 피커와 함께 "선택한 기간에 태스크가 없습니다 + 필터
-    // 지우기" 오버레이도 없어졌다 — 지울 필터가 더 이상 없다. 스코프는
-    // 상시 켜져 있으므로 "지금 이 기간에 할 일이 없다"는 평범한 상태이지
-    // 사용자가 잘못 고른 범위를 알리는 오류가 아니다.
+    // 지우기" 오버레이도 없어졌다 — 지울 필터가 더 이상 없다. 하지만
+    // 안내 자체가 없어진 것은 아니다: 보드에 태스크가 있는데 전부 스코프
+    // 밖으로 나가면(tasks.isNotEmpty && visibleTasks.isEmpty) "이 기간에는
+    // 표시할 태스크가 없습니다" + "오늘로" 오버레이가 새로 뜬다 —
+    // `kanban_board_view_out_of_scope_test.dart`가 그 동작 자체를 짚고,
+    // 여기서는 화면 조립 수준에서 옛 문구가 되살아나지 않는지만 본다.
     tasks.tasksByOwner[ownerId] = [oneDay('t1', DateTime(2026, 10, 1))];
 
     final viewModel = buildViewModel();
@@ -235,8 +239,12 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('t1'), findsNothing);
-    expect(find.text('No tasks in the selected date range'), findsNothing);
-    expect(find.text('Clear filter'), findsNothing);
+    expect(find.text('Nothing to show in this period'), findsOneWidget,
+        reason: '태스크는 있지만(1개) 지금 스코프에는 하나도 안 걸린다');
+    expect(find.text('No tasks in the selected date range'), findsNothing,
+        reason: '임의 범위 피커 시절의 옛 문구는 되살아나면 안 된다');
+    expect(find.text('Clear filter'), findsNothing,
+        reason: '지울 필터가 없으니 그 버튼도 없다');
     // 본문은 여전히 KanbanBoardView다 — 다른 화면으로 바뀌지 않는다.
     expect(find.byType(KanbanBoardView), findsOneWidget);
   });

@@ -1082,6 +1082,12 @@ abstract class AppLocalizations {
   /// **'Next'**
   String get periodNext;
 
+  /// No description provided for @nothingInPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to show in this period'**
+  String get nothingInPeriod;
+
   /// No description provided for @yearViewComingSoon.
   ///
   /// In en, this message translates to:
