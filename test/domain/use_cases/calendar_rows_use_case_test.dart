@@ -6,6 +6,7 @@
 // 이제 이 파일이 줄 배치의 유일한 단정이다.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kanban_board/domain/models/calendar/calendar_entry.dart';
 import 'package:kanban_board/domain/models/calendar/calendar_view_mode.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
@@ -26,13 +27,22 @@ Task _task({
       createdAt: DateTime(2026, 10, 1),
     );
 
+/// [_task]를 [CalendarEntry.card]로 감싼다 — 페이로드가 `Task`에서
+/// `CalendarEntry`로 바뀐 것이 Task 14의 변경 전부다. 판정(레인·클리핑)
+/// 로직은 한 글자도 바뀌지 않았다.
+CalendarEntry _card({required String id, DateTime? start, DateTime? due}) =>
+    CalendarEntry.card(_task(id: id, start: start, due: due));
+
+/// 레인 맵·단일 스팬 검사에서 "그 카드의 태스크 id"를 꺼낸다.
+String _idOf(CalendarEntry entry) => (entry as CardEntry).task.id;
+
 const _useCase = CalendarRowsUseCase();
 
 void main() {
   group('day 모드', () {
     test('하루짜리 태스크는 레인 0에 막대 하나로 놓인다', () {
       final rows = _useCase(
-        tasks: [_task(id: 'a', start: DateTime(2026, 10, 14), due: DateTime(2026, 10, 14))],
+        entries: [_card(id: 'a', start: DateTime(2026, 10, 14), due: DateTime(2026, 10, 14))],
         mode: CalendarViewMode.day,
         anchor: DateTime(2026, 10, 14),
       );
@@ -41,13 +51,13 @@ void main() {
       expect(rows.single.start, DateTime(2026, 10, 14));
       expect(rows.single.end, DateTime(2026, 10, 14));
       expect(rows.single.spans, hasLength(1));
-      expect(rows.single.spans.single.payload.id, 'a');
+      expect(_idOf(rows.single.spans.single.payload), 'a');
       expect(rows.single.spans.single.lane, 0);
     });
 
     test('날짜가 하나도 없는 태스크는 어디에도 놓이지 않는다', () {
       final rows = _useCase(
-        tasks: [_task(id: 'unscheduled')],
+        entries: [_card(id: 'unscheduled')],
         mode: CalendarViewMode.day,
         anchor: DateTime(2026, 10, 14),
       );
@@ -60,7 +70,7 @@ void main() {
     test('한 줄이고 startOfWeek(anchor)부터 +6일까지다', () {
       // 2026-10-14는 수요일. 그 주의 일요일은 2026-10-11.
       final rows = _useCase(
-        tasks: const [],
+        entries: const [],
         mode: CalendarViewMode.week,
         anchor: DateTime(2026, 10, 14),
       );
@@ -72,16 +82,16 @@ void main() {
 
     test('겹치는 태스크 둘은 서로 다른 레인을 받는다', () {
       final rows = _useCase(
-        tasks: [
-          _task(id: 'x', start: DateTime(2026, 10, 12), due: DateTime(2026, 10, 15)),
-          _task(id: 'y', start: DateTime(2026, 10, 14), due: DateTime(2026, 10, 16)),
+        entries: [
+          _card(id: 'x', start: DateTime(2026, 10, 12), due: DateTime(2026, 10, 15)),
+          _card(id: 'y', start: DateTime(2026, 10, 14), due: DateTime(2026, 10, 16)),
         ],
         mode: CalendarViewMode.week,
         anchor: DateTime(2026, 10, 14),
       );
 
       final lanes = {
-        for (final span in rows.single.spans) span.payload.id: span.lane,
+        for (final span in rows.single.spans) _idOf(span.payload): span.lane,
       };
       expect(lanes, hasLength(2));
       expect(lanes['x'], isNot(lanes['y']));
@@ -89,9 +99,9 @@ void main() {
 
     test('겹치지 않는 태스크 둘은 같은 레인을 쓴다', () {
       final rows = _useCase(
-        tasks: [
-          _task(id: 'early', start: DateTime(2026, 10, 12), due: DateTime(2026, 10, 12)),
-          _task(id: 'late', start: DateTime(2026, 10, 16), due: DateTime(2026, 10, 16)),
+        entries: [
+          _card(id: 'early', start: DateTime(2026, 10, 12), due: DateTime(2026, 10, 12)),
+          _card(id: 'late', start: DateTime(2026, 10, 16), due: DateTime(2026, 10, 16)),
         ],
         mode: CalendarViewMode.week,
         anchor: DateTime(2026, 10, 14),
@@ -104,13 +114,13 @@ void main() {
       // 10/8~10/20은 10/11~10/17 창의 양쪽을 모두 넘는다. 버리면 사용자가
       // 진행 중인 긴 작업을 그 주에 아예 보지 못한다.
       final rows = _useCase(
-        tasks: [_task(id: 'long', start: DateTime(2026, 10, 8), due: DateTime(2026, 10, 20))],
+        entries: [_card(id: 'long', start: DateTime(2026, 10, 8), due: DateTime(2026, 10, 20))],
         mode: CalendarViewMode.week,
         anchor: DateTime(2026, 10, 14),
       );
 
       final span = rows.single.spans.single;
-      expect(span.payload.id, 'long');
+      expect(_idOf(span.payload), 'long');
       expect(span.start, DateTime(2026, 10, 11));
       expect(span.end, DateTime(2026, 10, 17));
       expect(span.continuesBefore, isTrue);
@@ -119,7 +129,7 @@ void main() {
 
     test('창을 완전히 벗어난 태스크는 빠진다', () {
       final rows = _useCase(
-        tasks: [_task(id: 'far', start: DateTime(2026, 12, 1), due: DateTime(2026, 12, 2))],
+        entries: [_card(id: 'far', start: DateTime(2026, 12, 1), due: DateTime(2026, 12, 2))],
         mode: CalendarViewMode.week,
         anchor: DateTime(2026, 10, 14),
       );
@@ -129,7 +139,7 @@ void main() {
 
     test('마감일 없는 태스크는 시작일 하루 막대가 된다', () {
       final rows = _useCase(
-        tasks: [_task(id: 'open', start: DateTime(2026, 10, 13))],
+        entries: [_card(id: 'open', start: DateTime(2026, 10, 13))],
         mode: CalendarViewMode.week,
         anchor: DateTime(2026, 10, 14),
       );
@@ -145,10 +155,10 @@ void main() {
       // 지워진 provider 쪽 짝과 같은 입력·같은 기대를 그대로 들고 있다 —
       // 추출이 §5.3 성질을 옮겼는지 보는 단정이다.
       final rows = _useCase(
-        tasks: [
-          _task(id: 'long', start: DateTime(2026, 10, 1), due: DateTime(2026, 10, 14)),
-          _task(id: 'x', start: DateTime(2026, 10, 4), due: DateTime(2026, 10, 6)),
-          _task(id: 'y', start: DateTime(2026, 10, 5), due: DateTime(2026, 10, 10)),
+        entries: [
+          _card(id: 'long', start: DateTime(2026, 10, 1), due: DateTime(2026, 10, 14)),
+          _card(id: 'x', start: DateTime(2026, 10, 4), due: DateTime(2026, 10, 6)),
+          _card(id: 'y', start: DateTime(2026, 10, 5), due: DateTime(2026, 10, 10)),
         ],
         mode: CalendarViewMode.month,
         anchor: DateTime(2026, 10, 1),
@@ -158,13 +168,19 @@ void main() {
       expect(rows[0].start, DateTime(2026, 9, 27));
       expect(rows[1].start, DateTime(2026, 10, 4));
 
-      expect(rows[0].spans.firstWhere((s) => s.payload.id == 'long').lane, 0);
-      expect(rows[1].spans.firstWhere((s) => s.payload.id == 'long').lane, 0);
+      expect(
+        rows[0].spans.firstWhere((s) => _idOf(s.payload) == 'long').lane,
+        0,
+      );
+      expect(
+        rows[1].spans.firstWhere((s) => _idOf(s.payload) == 'long').lane,
+        0,
+      );
     });
 
     test('각 줄은 정확히 7일이고 줄끼리 이어 붙는다', () {
       final rows = _useCase(
-        tasks: const [],
+        entries: const [],
         mode: CalendarViewMode.month,
         anchor: DateTime(2026, 2, 15),
       );
@@ -183,6 +199,36 @@ void main() {
       for (var i = 1; i < rows.length; i++) {
         expect(rows[i].start, addDays(rows[i - 1].end, 1));
       }
+    });
+  });
+
+  group('CalendarEntry 세 계층 — 레인 배치는 layoutKey로 섞인다', () {
+    test('같은 날 카드와 고스트가 같이 있으면 서로 다른 레인을 받는다', () {
+      // layoutKey가 종류별 접두사를 달기 때문에 같은 시리즈라도 카드와
+      // 고스트가 한 막대로 이어 붙지 않는다(Task 12의 성질). 여기서는
+      // "겹치면 다른 레인"이라는 placeSpans 성질이 CalendarEntry에서도
+      // 그대로 적용되는지만 본다.
+      final card = CalendarEntry.card(_task(
+        id: 's1',
+        start: DateTime(2026, 10, 14),
+        due: DateTime(2026, 10, 14),
+      ));
+      final ghost = CalendarEntry.ghost(
+        seriesId: 's1',
+        boardId: 'b1',
+        title: 'ghost',
+        date: DateTime(2026, 10, 14),
+      );
+
+      final rows = _useCase(
+        entries: [card, ghost],
+        mode: CalendarViewMode.day,
+        anchor: DateTime(2026, 10, 14),
+      );
+
+      expect(rows.single.spans, hasLength(2));
+      final lanes = rows.single.spans.map((s) => s.lane).toSet();
+      expect(lanes, hasLength(2), reason: '겹치는 두 막대는 서로 다른 레인을 받아야 한다');
     });
   });
 }

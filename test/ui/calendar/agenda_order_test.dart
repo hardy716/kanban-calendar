@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/domain/models/calendar/bar_layout.dart';
+import 'package:kanban_board/domain/models/calendar/calendar_entry.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
 import 'package:kanban_board/ui/calendar/widgets/day_agenda.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
@@ -23,8 +24,8 @@ Task _task({
       createdAt: DateTime(2026, 1, 1),
     );
 
-PlacedSpan<Task> _span(Task task) => (
-      payload: task,
+PlacedSpan<CalendarEntry> _span(Task task) => (
+      payload: CalendarEntry.card(task),
       start: DateTime(2026, 10, 23),
       end: DateTime(2026, 10, 23),
       lane: 0,
@@ -66,7 +67,7 @@ void main() {
         final row = (
           start: DateTime(2026, 10, 23),
           end: DateTime(2026, 10, 23),
-          spans: <PlacedSpan<Task>>[
+          spans: <PlacedSpan<CalendarEntry>>[
             _span(aardvark),
             _span(zebra),
             _span(banana),

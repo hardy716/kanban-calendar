@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/domain/models/calendar/bar_layout.dart';
+import 'package:kanban_board/domain/models/calendar/calendar_entry.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
 import 'package:kanban_board/ui/calendar/widgets/day_agenda.dart';
-import 'package:kanban_board/domain/models/task/task.dart';
 
 import '../../helpers/localized.dart';
 
@@ -22,7 +22,7 @@ void main() {
       final row = (
         start: DateTime(2026, 10, 23),
         end: DateTime(2026, 10, 23),
-        spans: const <PlacedSpan<Task>>[],
+        spans: const <PlacedSpan<CalendarEntry>>[],
       );
 
       await tester.pumpWidget(_wrap(row));

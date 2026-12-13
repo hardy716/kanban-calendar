@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/models/calendar/bar_layout.dart';
+import '../../../domain/models/calendar/calendar_entry.dart';
 import '../../../domain/use_cases/calendar/calendar_rows_use_case.dart';
-import '../../../domain/models/task/task.dart';
 import '../../../utils/dates.dart';
 import '../../core/ui/date_labels.dart';
 import '../../core/themes/board_color.dart';
@@ -50,7 +50,10 @@ class WeekStrip extends StatelessWidget {
   final Color Function(String boardId)? colorOf;
 
   /// 막대를 탭했을 때. null이면 막대가 탭에 반응하지 않는다.
-  final void Function(Task task)? onTaskTap;
+  ///
+  /// **[TaskBar]가 다시 한번 [CalendarEntry.isInteractive]로 거른다** — 이
+  /// 콜백을 넘겨도 히스토리·고스트 막대는 부르지 않는다.
+  final void Function(CalendarEntry entry)? onTaskTap;
 
   /// "+N more"를 탭했을 때. null이면 그 자리도 탭에 반응하지 않는다.
   final void Function(DateTime day)? onMoreTap;
@@ -67,7 +70,7 @@ class WeekStrip extends StatelessWidget {
     final theme = Theme.of(context);
     final days = List.generate(7, (i) => addDays(row.start, i));
 
-    final visibleSpans = <PlacedSpan<Task>>[];
+    final visibleSpans = <PlacedSpan<CalendarEntry>>[];
     final hiddenCountByDay = List<int>.filled(7, 0);
     for (final span in row.spans) {
       final cap = maxLanes;
@@ -173,7 +176,7 @@ class WeekStrip extends StatelessWidget {
     );
   }
 
-  Widget _positionedBar(PlacedSpan<Task> span, double colWidth) {
+  Widget _positionedBar(PlacedSpan<CalendarEntry> span, double colWidth) {
     final startIdx = _dayIndex(span.start).clamp(0, 6);
     final endIdx = _dayIndex(span.end).clamp(0, 6);
     final left = startIdx * colWidth;

@@ -31,6 +31,7 @@ import 'package:kanban_board/config/dependencies.dart';
 import 'package:kanban_board/data/repositories/auth/auth_repository.dart';
 import 'package:kanban_board/data/repositories/auth/auth_repository_firebase.dart';
 import 'package:kanban_board/data/repositories/board/board_repository.dart';
+import 'package:kanban_board/data/repositories/history/task_history_repository.dart';
 import 'package:kanban_board/data/repositories/settings/settings_repository.dart';
 import 'package:kanban_board/data/repositories/task/task_repository.dart';
 import 'package:kanban_board/data/services/firebase_auth_service.dart';
@@ -38,6 +39,7 @@ import 'package:kanban_board/data/services/firestore_service.dart';
 import 'package:kanban_board/data/services/shared_preferences_service.dart';
 import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
+import 'package:kanban_board/domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
 import 'package:provider/provider.dart';
@@ -111,18 +113,24 @@ void main() {
       AuthRepository: context.read<AuthRepository>(),
       TaskRepository: context.read<TaskRepository>(),
       BoardRepository: context.read<BoardRepository>(),
+      TaskHistoryRepository: context.read<TaskHistoryRepository>(),
       SettingsRepository: context.read<SettingsRepository>(),
       SharedPreferencesService: context.read<SharedPreferencesService>(),
       VisibleTasksUseCase: context.read<VisibleTasksUseCase>(),
       CalendarRowsUseCase: context.read<CalendarRowsUseCase>(),
+      RecurrenceGhostsUseCase: context.read<RecurrenceGhostsUseCase>(),
       DeleteBoardWithTasksUseCase: context.read<DeleteBoardWithTasksUseCase>(),
       ThemeViewModel: context.read<ThemeViewModel>(),
     };
 
     expect(resolved.values, everyElement(isNotNull));
     // 목록이 조용히 줄어드는 것을 막는다 — 위 맵에서 한 줄을 지우면
-    // 이 숫자가 어긋난다.
-    expect(resolved, hasLength(11));
+    // 이 숫자가 어긋난다. Task 14에서 `router.dart`의 CalendarViewModel
+    // 생성자가 TaskHistoryRepository·RecurrenceGhostsUseCase를 새로
+    // `context.read()`하게 되어 11에서 13으로 늘었다 — 이 테스트가 막으려는
+    // 바로 그 구멍(새 context.read가 이 목록에 안 실리면 앱을 실행하는
+    // 순간에만 실패가 드러난다)이다.
+    expect(resolved, hasLength(13));
   });
 
   testWidgets('AuthRepository는 Firebase 구현으로 풀린다', (tester) async {

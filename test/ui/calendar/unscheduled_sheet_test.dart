@@ -8,7 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
+import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
+import 'package:kanban_board/domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/ui/calendar/view_models/calendar_viewmodel.dart';
 import 'package:kanban_board/ui/calendar/widgets/unscheduled_button.dart';
@@ -85,7 +87,9 @@ void main() {
     final viewModel = CalendarViewModel(
       taskRepository: taskRepository,
       boardRepository: boards,
+      taskHistoryRepository: TaskHistoryRepositoryMemory(),
       calendarRowsUseCase: const CalendarRowsUseCase(),
+      recurrenceGhostsUseCase: const RecurrenceGhostsUseCase(),
       visibleTasksUseCase: const VisibleTasksUseCase(),
       ownerId: 'u1',
       today: DateTime(2026, 10, 9),

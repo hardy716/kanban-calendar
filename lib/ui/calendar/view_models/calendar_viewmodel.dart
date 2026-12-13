@@ -7,14 +7,18 @@ import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 
 import '../../../data/repositories/board/board_repository.dart';
+import '../../../data/repositories/history/task_history_repository.dart';
 import '../../../data/repositories/task/task_repository.dart';
 import '../../../domain/models/board/board.dart';
+import '../../../domain/models/calendar/calendar_entry.dart';
 import '../../../domain/models/calendar/calendar_view_mode.dart';
 import '../../../domain/models/filter/board_filter.dart';
 import '../../../domain/models/calendar/task_span.dart';
 import '../../../domain/models/filter/date_range_filter.dart';
+import '../../../domain/models/history/task_history.dart';
 import '../../../domain/models/task/task.dart';
 import '../../../domain/use_cases/calendar/calendar_rows_use_case.dart';
+import '../../../domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
 import '../../../domain/use_cases/task/visible_tasks_use_case.dart';
 import '../../../utils/command.dart';
 import '../../../utils/dates.dart';
@@ -40,13 +44,17 @@ class CalendarViewModel extends ChangeNotifier {
   CalendarViewModel({
     required TaskRepository taskRepository,
     required BoardRepository boardRepository,
+    required TaskHistoryRepository taskHistoryRepository,
     required CalendarRowsUseCase calendarRowsUseCase,
+    required RecurrenceGhostsUseCase recurrenceGhostsUseCase,
     required VisibleTasksUseCase visibleTasksUseCase,
     required String ownerId,
     DateTime? today,
   })  : _taskRepository = taskRepository,
         _boardRepository = boardRepository,
+        _taskHistoryRepository = taskHistoryRepository,
         _calendarRowsUseCase = calendarRowsUseCase,
+        _recurrenceGhostsUseCase = recurrenceGhostsUseCase,
         _visibleTasksUseCase = visibleTasksUseCase,
         _ownerId = ownerId,
         _today = dateOnly(today ?? DateTime.now()) {
@@ -64,15 +72,28 @@ class CalendarViewModel extends ChangeNotifier {
     _subscription = _taskRepository
         .watchAll(ownerId: _ownerId)
         .listen(_onTasks, onError: _onStreamError);
+
+    // 히스토리는 태스크와 달리 범위로만 흐른다 — 지금 창(모드+기준일)이
+    // 덮는 구간이 바뀔 때마다(모드 전환·페이지 넘김·날짜 포커스) 구독을
+    // 다시 연다. [_subscribeHistory]가 그 구독을 연다.
+    _subscribeHistory();
   }
 
   final TaskRepository _taskRepository;
   final BoardRepository _boardRepository;
 
+  /// 과거 계층(히스토리)의 단일 진실. 태스크와 달리 범위로만 읽는다 — 시간이
+  /// 지나는 것만으로 무한히 쌓이기 때문이다.
+  final TaskHistoryRepository _taskHistoryRepository;
+
   /// 줄 배치는 UseCase가 한다 — 태스크를 구간으로 바꾸고, 모드에 따라 창을
   /// 고르고, 창마다 클리핑·레인 배치를 돌리는 세 단계를 ViewModel 안에 두면
   /// "줄이 왜 이렇게 나왔는지"를 화면을 세워야만 확인할 수 있게 된다.
   final CalendarRowsUseCase _calendarRowsUseCase;
+
+  /// 미래 계층(고스트)을 범위만큼 펼친다. 문서를 읽지도 쓰지도 않는 순수
+  /// 계산이다 — 규칙이 이미 카드에 실려 흐르고 있다.
+  final RecurrenceGhostsUseCase _recurrenceGhostsUseCase;
 
   /// 보드 필터는 칸반의 날짜 필터와 같은 UseCase를 쓴다 — 두 규칙을 각자
   /// ViewModel에 복사해 두면 한쪽만 고치는 길이 열린다.
@@ -89,6 +110,11 @@ class CalendarViewModel extends ChangeNotifier {
 
   late final StreamSubscription<List<Task>> _subscription;
 
+  /// 히스토리 구독. late가 아니라 nullable이다 — 모드·기준일이 바뀔 때마다
+  /// [_subscribeHistory]가 끊고 다시 열어야 하는데, late final은 한 번만
+  /// 대입할 수 있다.
+  StreamSubscription<List<TaskHistory>>? _historySubscription;
+
   /// 보드와 태스크를 다시 읽는다. 재시도 버튼도 이 명령을 그대로 쓴다 —
   /// 옛 `ref.invalidate`가 하던 일이 ViewModel에서는 "load를 다시 실행한다"와
   /// 같아져서 별도 명령이 필요 없다.
@@ -103,6 +129,11 @@ class CalendarViewModel extends ChangeNotifier {
 
   List<Task> _tasks = const [];
   List<Board> _boards = const [];
+
+  /// 지금 창에서 읽은 히스토리(과거 계층). [_window]가 바뀔 때마다
+  /// [_subscribeHistory]가 다시 구독하므로, 이 목록은 항상 "지금 창"의
+  /// 것이다 — 옛 창의 값이 섞여 남지 않는다.
+  List<TaskHistory> _history = const [];
   CalendarViewMode _mode = CalendarViewMode.month;
   late DateTime _anchor;
   BoardFilter _boardFilter = const BoardFilter();
@@ -140,9 +171,56 @@ class CalendarViewModel extends ChangeNotifier {
         boardFilter: _boardFilter,
       );
 
+  /// 지금 모드·기준일이 덮는 창 경계(첫 줄의 시작 ~ 마지막 줄의 끝).
+  ///
+  /// [CalendarRowsUseCase.windows]를 그대로 불러서 얻는다 — 여기서 다시
+  /// 계산하면 히스토리를 읽는 범위([_subscribeHistory])와 고스트를 펼치는
+  /// 범위([_entries])가 그리는 범위와 어긋날 수 있다. 세 자리가 전부 같은
+  /// 식 하나를 거쳐야 "읽은 범위 == 그린 범위"가 보장된다.
+  ({DateTime start, DateTime end}) get _window {
+    final windows = _calendarRowsUseCase.windows(_mode, _anchor);
+    return (start: windows.first.start, end: windows.last.end);
+  }
+
+  /// 보드 필터를 통과한 히스토리. [visibleTasks]와 같은 규칙이다 — 빈
+  /// 집합은 "전체"다.
+  List<TaskHistory> get _visibleHistory => _boardFilter.boardIds.isEmpty
+      ? _history
+      : _history
+          .where((h) => _boardFilter.boardIds.contains(h.boardId))
+          .toList();
+
+  /// 달력이 그리는 세 계층(과거·현재·미래)을 합친다.
+  ///
+  /// 겹침 규칙: 같은 (seriesId, 날짜)에 카드와 히스토리가 동시에 있으면
+  /// **카드가 이긴다**(스펙 §5.3) — 전진 패스가 히스토리만 쓰고 전진에
+  /// 실패한 중간 상태에서도 막대가 두 겹으로 그려지지 않는다. seriesId는
+  /// 시리즈당 카드가 1장이므로 곧 `task.id`다.
+  List<CalendarEntry> _entries(List<Task> tasks, List<TaskHistory> history) {
+    final cardOccurrenceKeys = {
+      for (final task in tasks)
+        if (task.dueDate case final due?) '${task.id}:${dateOnly(due)}',
+    };
+
+    final window = _window;
+
+    return [
+      for (final task in tasks) CalendarEntry.card(task),
+      for (final h in history)
+        if (!cardOccurrenceKeys
+            .contains('${h.seriesId}:${dateOnly(h.occurrenceDate)}'))
+          CalendarEntry.history(h),
+      ..._recurrenceGhostsUseCase(
+        tasks: tasks,
+        from: window.start,
+        to: window.end,
+      ),
+    ];
+  }
+
   /// 지금 창에 그릴 줄들. month는 6줄, week/day는 1줄이다.
   List<CalendarRow> get rows => _calendarRowsUseCase(
-        tasks: visibleTasks,
+        entries: _entries(visibleTasks, _visibleHistory),
         mode: _mode,
         anchor: _anchor,
       );
@@ -158,9 +236,13 @@ class CalendarViewModel extends ChangeNotifier {
   ///
   /// [visibleTasks]의 길이를 쓰지 않는다. 옛 라벨이 그것을 셌고, 그래서 1년에
   /// 흩어진 50개가 10월에 막대 7개를 그려 놓고 "50 task(s)"로 찍혔다.
+  ///
+  /// **카드만 센다.** 히스토리·고스트는 Task가 아니다 — 지나간 회차 기록과
+  /// 계산된 미래 회차까지 세면 반복 태스크 하나가 "N task(s)"를 부풀린다.
   int get visibleTaskCount => {
         for (final row in rows)
-          for (final span in row.spans) span.payload.id,
+          for (final span in row.spans)
+            if (span.payload case CardEntry(:final task)) task.id,
       }.length;
 
   /// 날짜가 하나도 없어 그리드/주/일 어디에도 그릴 수 없는 태스크.
@@ -208,6 +290,9 @@ class CalendarViewModel extends ChangeNotifier {
   /// [previous]·[next]·[goToToday]·[openDay]·[setBoardFilter]도 같은 이유다.
   void setViewMode(CalendarViewMode mode) {
     _mode = mode;
+    // 모드가 바뀌면 창도 바뀐다(월↔주↔일 경계가 다르다) — 히스토리 구독도
+    // 그 창을 따라가야 한다.
+    _subscribeHistory();
     _notify();
   }
 
@@ -253,12 +338,15 @@ class CalendarViewModel extends ChangeNotifier {
   /// 기준 날짜를 [day]로 옮긴다. 시각 성분은 버린다.
   void focusDay(DateTime day) {
     _anchor = dateOnly(day);
+    // 기준일이 바뀌면 창도 옮겨간다 — 히스토리 구독도 따라간다.
+    _subscribeHistory();
     _notify();
   }
 
   /// 기준 날짜를 오늘로 되돌린다.
   void goToToday() {
     _anchor = _today;
+    _subscribeHistory();
     _notify();
   }
 
@@ -269,6 +357,7 @@ class CalendarViewModel extends ChangeNotifier {
   void openDay(DateTime day) {
     _anchor = dateOnly(day);
     _mode = CalendarViewMode.day;
+    _subscribeHistory();
     _notify();
   }
 
@@ -284,6 +373,9 @@ class CalendarViewModel extends ChangeNotifier {
     // 화면의 snapshots() 리스너가 계속 돌고, 로그아웃 직후 그 리스너가
     // permission-denied로 터진다.
     _subscription.cancel();
+    // 히스토리 구독도 같은 이유로 끊는다 — 안 끊으면 떠난 화면이 지금 창의
+    // 히스토리 스트림을 계속 흘려받는다.
+    _historySubscription?.cancel();
     _disposed = true;
 
     // 명령들은 dispose하지 않는다 — 칸반·보드 목록과 같은 이유다. 다이얼로그가
@@ -304,7 +396,37 @@ class CalendarViewModel extends ChangeNotifier {
       // 다음 달로 넘쳐 흐르게 두기 때문이다(10/31에서 +1달이 12/1이 된다).
       CalendarViewMode.month => addMonths(_anchor, direction),
     };
+    // 한 칸 옮길 때마다 창이 바뀐다 — 히스토리 구독도 그 창을 따라간다.
+    _subscribeHistory();
     _notify();
+  }
+
+  /// 지금 창([_window])의 히스토리를 구독한다. 먼저 구독 중이던 것을
+  /// 끊은 **뒤에** 새로 연다 — 순서를 바꾸면 한 프레임 동안 두 범위의
+  /// 리스너가 동시에 살아서, 모드/기준일을 빠르게 연타할 때 구독이
+  /// 쌓인다(day 뷰로 바꿨는데 예전 month 창의 히스토리 스트림이 계속
+  /// 돈다).
+  void _subscribeHistory() {
+    final window = _window;
+    _historySubscription?.cancel();
+    _historySubscription = _taskHistoryRepository
+        .watchRange(ownerId: _ownerId, from: window.start, to: window.end)
+        .listen(_onHistory, onError: _onHistoryStreamError);
+  }
+
+  void _onHistory(List<TaskHistory> history) {
+    if (_disposed) return;
+    _history = history;
+    _notify();
+  }
+
+  /// 태스크 스트림 실패와 같은 규율 — 로그만 남기고 마지막 값을 유지한다.
+  void _onHistoryStreamError(Object error, StackTrace stackTrace) {
+    _log.warning(
+      'history stream failed for owner $_ownerId',
+      error,
+      stackTrace,
+    );
   }
 
   /// dispose 뒤에는 알리지 않는다.

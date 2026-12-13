@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../domain/models/calendar/calendar_entry.dart';
 import '../../../domain/models/calendar/calendar_view_mode.dart';
 import '../../../domain/models/task/task.dart';
 import '../../core/ui/error_feedback.dart';
@@ -75,7 +76,16 @@ class CalendarView extends StatelessWidget {
         }
 
         final rows = viewModel.rows;
-        void onTaskTap(Task task) => _editTask(context, task);
+
+        // 카드만 상호작용한다(스펙 §5.3) — 히스토리·고스트를 탭해도 아무 일도
+        // 일어나지 않는다. [CalendarEntry.isInteractive]가 이미 위젯 안에서
+        // (TaskBar·DayAgenda) 콜백 자체를 막아 주지만, 여기서도 CardEntry가
+        // 아니면 다이얼로그를 열지 않는다 — 두 레이어가 같은 결정을
+        // 두 번 확인하는 편이 "막아주는 쪽이 하나뿐이라 빠뜨리면 바로
+        // 새는" 상태보다 안전하다.
+        void onTaskTap(CalendarEntry entry) {
+          if (entry case CardEntry(:final task)) _editTask(context, task);
+        }
 
         return switch (viewModel.mode) {
           CalendarViewMode.month => MonthGrid(

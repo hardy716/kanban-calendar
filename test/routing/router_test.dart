@@ -20,7 +20,10 @@ import 'package:kanban_board/data/repositories/auth/auth_repository.dart';
 import 'package:kanban_board/data/repositories/board/board_repository.dart';
 import 'package:kanban_board/data/repositories/task/task_repository.dart';
 import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
+import 'package:kanban_board/data/repositories/history/task_history_repository.dart';
+import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
+import 'package:kanban_board/domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/routing/router.dart';
 import 'package:kanban_board/routing/routes.dart';
@@ -86,7 +89,9 @@ Future<GoRouter> _mount(WidgetTester tester, AuthRepository auth) async {
           ),
         ),
         Provider.value(value: const VisibleTasksUseCase()),
+        Provider<TaskHistoryRepository>.value(value: TaskHistoryRepositoryMemory()),
         Provider.value(value: const CalendarRowsUseCase()),
+        Provider.value(value: const RecurrenceGhostsUseCase()),
         ChangeNotifierProvider(create: (_) => _themeViewModel()),
         ChangeNotifierProvider(create: (_) => localeViewModelForTest()),
       ],

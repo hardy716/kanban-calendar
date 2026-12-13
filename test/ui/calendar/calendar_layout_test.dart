@@ -4,7 +4,7 @@ import 'package:kanban_board/domain/models/calendar/bar_layout.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
 import 'package:kanban_board/ui/calendar/widgets/month_grid.dart';
 import 'package:kanban_board/ui/calendar/widgets/week_strip.dart';
-import 'package:kanban_board/domain/models/task/task.dart';
+import 'package:kanban_board/domain/models/calendar/calendar_entry.dart';
 
 import '../../helpers/localized.dart';
 
@@ -18,7 +18,7 @@ import '../../helpers/localized.dart';
 /// 내부가 [Column]이든 [Stack]이든 이 숫자는 바뀌지 않는다(실측 확인됨).
 /// 이 테스트가 잡는 건 높이 계산 로직 자체가 바뀌는 회귀뿐이다.
 CalendarRow _emptyRow(DateTime start, DateTime end) =>
-    (start: start, end: end, spans: const <PlacedSpan<Task>>[]);
+    (start: start, end: end, spans: const <PlacedSpan<CalendarEntry>>[]);
 
 void main() {
   group('calendar layout pin (T1 — 높이 지정용 죽은 매개변수 삭제 이후에도 높이는 동일)', () {

@@ -8,21 +8,33 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kanban_board/data/repositories/history/task_history_repository.dart';
+import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/data/repositories/task/task_repository.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
+import 'package:kanban_board/domain/models/calendar/calendar_entry.dart';
 import 'package:kanban_board/domain/models/calendar/calendar_view_mode.dart';
 import 'package:kanban_board/domain/models/filter/board_filter.dart';
+import 'package:kanban_board/domain/models/history/task_history.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
+import 'package:kanban_board/domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/ui/calendar/view_models/calendar_viewmodel.dart';
 import 'package:kanban_board/ui/core/themes/board_color.dart';
+import 'package:kanban_board/utils/result.dart';
 
 import '../../data/repositories/board_repository_test.dart'
     show InMemoryBoardRepository;
 import '../../data/repositories/task_repository_test.dart'
     show InMemoryTaskRepository;
+
+/// 스팬의 페이로드([CalendarEntry])가 [CardEntry]라고 가정하고 그 안의
+/// `task.id`를 꺼낸다. 날짜·레인 단정에서 "그 태스크가 맞는지" 확인하는
+/// 용도라, 카드가 아닌 항목이 들어오면(테스트가 잘못 짠 것이므로) 그대로
+/// 캐스트 예외로 떨어뜨린다.
+String _idOf(CalendarEntry entry) => (entry as CardEntry).task.id;
 
 /// 스트림만 테스트가 직접 쥐는 [InMemoryTaskRepository].
 ///
@@ -41,6 +53,63 @@ class _ControlledTaskRepository extends InMemoryTaskRepository {
     allTasks.close();
     super.dispose();
   }
+}
+
+/// 히스토리 구독을 기록하는 대역.
+///
+/// `watchRange`를 부를 때마다 `(ownerId, from, to)`를 적어 두고, 그 호출이
+/// 돌려준 스트림이 몇 번 구독됐고(`listenCount`) 몇 번 끊겼는지(`cancelCount`)
+/// 센다 — "읽는 범위가 그리는 범위를 따라가는가"(#3)와 "모드/기준일이
+/// 바뀔 때 옛 구독을 끊는가"(#4)를 보는 데 필요한 것이 이 둘뿐이다.
+class _RecordingHistoryRepository implements TaskHistoryRepository {
+  final List<({String ownerId, DateTime from, DateTime to})> watchCalls = [];
+  int listenCount = 0;
+  int cancelCount = 0;
+  List<TaskHistory> seeded = const [];
+
+  @override
+  Stream<List<TaskHistory>> watchRange({
+    required String ownerId,
+    required DateTime from,
+    required DateTime to,
+  }) {
+    watchCalls.add((ownerId: ownerId, from: from, to: to));
+    late StreamController<List<TaskHistory>> controller;
+    controller = StreamController<List<TaskHistory>>(
+      onListen: () {
+        listenCount++;
+        controller.add(seeded);
+      },
+      onCancel: () => cancelCount++,
+    );
+    return controller.stream;
+  }
+
+  @override
+  Future<Result<List<TaskHistory>>> loadRange({
+    required String ownerId,
+    required DateTime from,
+    required DateTime to,
+  }) async =>
+      Result.ok(seeded);
+
+  @override
+  Future<Result<void>> record({
+    required String ownerId,
+    required TaskHistory history,
+  }) async =>
+      const Result.ok(null);
+
+  @override
+  Future<Result<void>> deleteByBoard({
+    required String ownerId,
+    required String boardId,
+  }) async =>
+      const Result.ok(null);
+
+  @override
+  Future<Result<void>> deleteByOwner({required String ownerId}) async =>
+      const Result.ok(null);
 }
 
 void main() {
@@ -75,12 +144,18 @@ void main() {
 
   late InMemoryTaskRepository tasks;
   late InMemoryBoardRepository boards;
+  late TaskHistoryRepository history;
 
-  CalendarViewModel buildViewModel({TaskRepository? taskRepository}) =>
+  CalendarViewModel buildViewModel({
+    TaskRepository? taskRepository,
+    TaskHistoryRepository? taskHistoryRepository,
+  }) =>
       CalendarViewModel(
         taskRepository: taskRepository ?? tasks,
         boardRepository: boards,
+        taskHistoryRepository: taskHistoryRepository ?? history,
         calendarRowsUseCase: const CalendarRowsUseCase(),
+        recurrenceGhostsUseCase: const RecurrenceGhostsUseCase(),
         visibleTasksUseCase: const VisibleTasksUseCase(),
         ownerId: ownerId,
         today: today,
@@ -89,6 +164,7 @@ void main() {
   setUp(() {
     tasks = InMemoryTaskRepository();
     boards = InMemoryBoardRepository();
+    history = TaskHistoryRepositoryMemory();
     boards.boardsByOwner[ownerId] = [board(id: 'b1', name: 'Sprint 1')];
     tasks.tasksByOwner[ownerId] = [
       task(
@@ -155,7 +231,9 @@ void main() {
     final viewModel = CalendarViewModel(
       taskRepository: tasks,
       boardRepository: boards,
+      taskHistoryRepository: history,
       calendarRowsUseCase: const CalendarRowsUseCase(),
+      recurrenceGhostsUseCase: const RecurrenceGhostsUseCase(),
       visibleTasksUseCase: const VisibleTasksUseCase(),
       ownerId: ownerId,
       today: DateTime(2026, 10, 31),
@@ -194,9 +272,10 @@ void main() {
     await viewModel.load.execute();
 
     // UseCase를 직접 불러 같은 답이 나오는지 본다 — ViewModel이 자기만의
-    // 배치 로직을 숨겨 들고 있지 않다는 증거다.
+    // 배치 로직을 숨겨 들고 있지 않다는 증거다. 이 테스트의 태스크는
+    // 반복이 아니고 히스토리도 비어 있으므로 entries는 카드뿐이다.
     final expected = const CalendarRowsUseCase()(
-      tasks: viewModel.visibleTasks,
+      entries: [for (final t in viewModel.visibleTasks) CalendarEntry.card(t)],
       mode: CalendarViewMode.month,
       anchor: today,
     );
@@ -207,12 +286,12 @@ void main() {
       expect(viewModel.rows[i].start, expected[i].start);
       expect(viewModel.rows[i].end, expected[i].end);
       expect(
-        viewModel.rows[i].spans.map((s) => s.payload.id),
-        expected[i].spans.map((s) => s.payload.id),
+        viewModel.rows[i].spans.map((s) => _idOf(s.payload)),
+        expected[i].spans.map((s) => _idOf(s.payload)),
       );
     }
     expect(
-      viewModel.rows.expand((row) => row.spans).map((s) => s.payload.id),
+      viewModel.rows.expand((row) => row.spans).map((s) => _idOf(s.payload)),
       contains('t1'),
     );
 
@@ -250,7 +329,7 @@ void main() {
 
     expect(viewModel.visibleTasks.map((t) => t.id), ['t1']);
     expect(
-      viewModel.rows.expand((row) => row.spans).map((s) => s.payload.id),
+      viewModel.rows.expand((row) => row.spans).map((s) => _idOf(s.payload)),
       ['t1'],
     );
     expect(
@@ -551,5 +630,167 @@ void main() {
     viewModel.dispose();
 
     await expectLater(pending, completes);
+  });
+
+  group('Task 14 — 달력 3계층', () {
+    test('겹침 규칙: 같은 (seriesId, 날짜)에 카드와 히스토리가 있으면 카드만 그려진다', () async {
+      // s1의 dueDate(10/7)와 같은 날짜의 히스토리 기록을 동시에 둔다 —
+      // 전진 패스가 히스토리만 쓰고 전진에 실패한 중간 상태를 흉내 낸다.
+      // 이 상태에서도 막대가 두 겹으로 그려지면 안 된다(스펙 §5.3).
+      tasks.tasksByOwner[ownerId] = [
+        task(
+          id: 's1',
+          title: '반복 태스크',
+          startDate: DateTime(2026, 10, 7),
+          dueDate: DateTime(2026, 10, 7),
+        ),
+      ];
+      await history.record(
+        ownerId: ownerId,
+        history: TaskHistory(
+          id: 's1_20261007',
+          seriesId: 's1',
+          boardId: 'b1',
+          title: '반복 태스크',
+          occurrenceDate: DateTime(2026, 10, 7),
+          done: true,
+        ),
+      );
+
+      final viewModel = buildViewModel();
+      addTearDown(viewModel.dispose);
+      await viewModel.load.execute();
+      // 히스토리 스트림이 흘러들어올 시간을 준다 — TaskHistoryRepositoryMemory의
+      // watchRange는 async* generator라 첫 값이 마이크로태스크 하나 뒤에 온다.
+      await pumpEventQueue();
+
+      final entriesOnThatDay = viewModel.rows
+          .expand((row) => row.spans)
+          .where((s) => s.start == DateTime(2026, 10, 7))
+          .map((s) => s.payload)
+          .toList();
+
+      expect(
+        entriesOnThatDay,
+        hasLength(1),
+        reason: '카드와 히스토리가 겹치면 하나만 그려야 한다 — 그렇지 않으면 막대가 두 겹이다',
+      );
+      expect(entriesOnThatDay.single, isA<CardEntry>(), reason: '겹치면 카드가 이긴다');
+    });
+
+    test('히스토리를 읽는 범위는 지금 창(그리는 범위)과 정확히 같다', () {
+      final recording = _RecordingHistoryRepository();
+      final viewModel =
+          buildViewModel(taskHistoryRepository: recording);
+      addTearDown(viewModel.dispose);
+
+      const useCase = CalendarRowsUseCase();
+
+      final monthWindows = useCase.windows(CalendarViewMode.month, today);
+      expect(recording.watchCalls.last.ownerId, ownerId);
+      expect(recording.watchCalls.last.from, monthWindows.first.start);
+      expect(recording.watchCalls.last.to, monthWindows.last.end);
+
+      // 모드를 바꾸면 창도 바뀐다 — 읽는 범위도 같이 움직여야 한다.
+      viewModel.setViewMode(CalendarViewMode.week);
+      final weekWindows = useCase.windows(CalendarViewMode.week, today);
+      expect(recording.watchCalls.last.from, weekWindows.first.start);
+      expect(recording.watchCalls.last.to, weekWindows.last.end);
+
+      // 기준일을 옮겨도 마찬가지다.
+      viewModel.next();
+      final movedAnchor = DateTime(today.year, today.month, today.day + 7);
+      final movedWeekWindows =
+          useCase.windows(CalendarViewMode.week, movedAnchor);
+      expect(recording.watchCalls.last.from, movedWeekWindows.first.start);
+      expect(recording.watchCalls.last.to, movedWeekWindows.last.end);
+
+      // day 모드로 열어도 마찬가지다 — openDay는 모드와 기준일을 동시에
+      // 바꾸지만 구독은 최종 창 하나만 반영해야 한다.
+      viewModel.openDay(DateTime(2026, 10, 20));
+      final dayWindows = useCase.windows(CalendarViewMode.day, DateTime(2026, 10, 20));
+      expect(recording.watchCalls.last.from, dayWindows.first.start);
+      expect(recording.watchCalls.last.to, dayWindows.last.end);
+    });
+
+    test('모드·기준일이 바뀔 때마다 옛 히스토리 구독을 끊은 뒤에 새로 연다 — 구독이 쌓이지 않는다', () {
+      final recording = _RecordingHistoryRepository();
+      final viewModel = buildViewModel(taskHistoryRepository: recording);
+      // addTearDown을 쓰지 않는다 — 이 테스트는 dispose 자체를 단정하므로
+      // 직접 한 번만 부른다(addTearDown과 겹치면 이중 dispose로 터진다).
+
+      expect(recording.listenCount, 1, reason: '생성자에서 한 번 구독한다');
+      expect(recording.cancelCount, 0);
+
+      viewModel.setViewMode(CalendarViewMode.week);
+      expect(recording.listenCount, 2);
+      expect(
+        recording.cancelCount,
+        1,
+        reason: '새 구독을 열기 전에 옛 구독을 끊어야 한다 — day 뷰로 바꿨는데 '
+            '예전 month 창의 스트림이 계속 돌면 과도하게 읽는다',
+      );
+
+      viewModel.next();
+      expect(recording.listenCount, 3);
+      expect(recording.cancelCount, 2);
+
+      viewModel.focusDay(DateTime(2026, 10, 20));
+      expect(recording.listenCount, 4);
+      expect(recording.cancelCount, 3);
+
+      // openDay는 모드+기준일을 한 번에 바꾸지만 구독은 한 번만 다시
+      // 열어야 한다(두 번 열면 중간 상태의 구독 하나가 낭비된다).
+      viewModel.openDay(DateTime(2026, 10, 21));
+      expect(recording.listenCount, 5);
+      expect(recording.cancelCount, 4);
+
+      viewModel.goToToday();
+      expect(recording.listenCount, 6);
+      expect(recording.cancelCount, 5);
+
+      viewModel.dispose();
+      expect(
+        recording.cancelCount,
+        6,
+        reason: 'dispose는 마지막까지 살아있는 구독도 끊어야 한다 — 안 끊으면 떠난 '
+            '화면이 지금 창의 히스토리 스트림을 계속 받는다',
+      );
+    });
+
+    test('반복이 아닌 태스크·카드 자신의 날짜에는 고스트가 생기지 않는다', () async {
+      tasks.tasksByOwner[ownerId] = [
+        // 반복이 아니다 — 고스트가 전혀 없어야 한다.
+        task(
+          id: 'plain',
+          startDate: DateTime(2026, 10, 5),
+          dueDate: DateTime(2026, 10, 5),
+        ),
+      ];
+
+      final viewModel = buildViewModel();
+      addTearDown(viewModel.dispose);
+      await viewModel.load.execute();
+
+      final entries =
+          viewModel.rows.expand((row) => row.spans).map((s) => s.payload);
+      expect(entries, everyElement(isA<CardEntry>()));
+    });
+
+    test('날짜가 하나도 없는 태스크는 rows에 나타나지 않고 unscheduledTasks에 남는다',
+        () async {
+      tasks.tasksByOwner[ownerId] = [task(id: 'unscheduled')];
+
+      final viewModel = buildViewModel();
+      addTearDown(viewModel.dispose);
+      await viewModel.load.execute();
+
+      expect(
+        viewModel.rows.expand((row) => row.spans),
+        isEmpty,
+        reason: '날짜가 없는 태스크는 어느 줄에도 들어가지 않는다',
+      );
+      expect(viewModel.unscheduledTasks.map((t) => t.id), ['unscheduled']);
+    });
   });
 }

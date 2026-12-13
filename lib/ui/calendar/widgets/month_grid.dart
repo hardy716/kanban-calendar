@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../domain/models/task/task.dart';
+import '../../../domain/models/calendar/calendar_entry.dart';
 import '../../../domain/use_cases/calendar/calendar_rows_use_case.dart';
 import '../../core/ui/date_labels.dart';
 import 'week_strip.dart';
@@ -28,7 +28,7 @@ class MonthGrid extends StatelessWidget {
   /// 아래 [WeekStrip]으로 그대로 흘려보내는 세 콜백. 뜻은 그 파일에 있다 —
   /// 이 위젯은 줄을 쌓는 일만 한다.
   final Color Function(String boardId)? colorOf;
-  final void Function(Task task)? onTaskTap;
+  final void Function(CalendarEntry entry)? onTaskTap;
   final void Function(DateTime day)? onMoreTap;
 
   static const int _maxLanes = 3;

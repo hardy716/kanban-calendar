@@ -126,7 +126,9 @@ GoRouter router(AuthRepository authRepository) => GoRouter(
             viewModel: CalendarViewModel(
               taskRepository: context.read(),
               boardRepository: context.read(),
+              taskHistoryRepository: context.read(),
               calendarRowsUseCase: context.read(),
+              recurrenceGhostsUseCase: context.read(),
               visibleTasksUseCase: context.read(),
               // 세션이 없으면 위의 redirect가 이미 /login으로 보냈다.
               ownerId: context.read<AuthRepository>().userId ?? '',

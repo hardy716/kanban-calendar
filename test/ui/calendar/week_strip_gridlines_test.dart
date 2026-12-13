@@ -4,7 +4,7 @@ import 'package:kanban_board/domain/models/calendar/bar_layout.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
 import 'package:kanban_board/ui/calendar/widgets/month_grid.dart';
 import 'package:kanban_board/ui/calendar/widgets/week_strip.dart';
-import 'package:kanban_board/domain/models/task/task.dart';
+import 'package:kanban_board/domain/models/calendar/calendar_entry.dart';
 
 import '../../helpers/localized.dart';
 
@@ -12,7 +12,7 @@ import '../../helpers/localized.dart';
 /// 정확히 하나씩 깔리는지(month는 6개, week는 1개), 그리고 그 색이
 /// `Theme.of(context).dividerColor`에서 오는지(밝기별로 달라지는지)를 검증한다.
 CalendarRow _emptyRow(DateTime start, DateTime end) =>
-    (start: start, end: end, spans: const <PlacedSpan<Task>>[]);
+    (start: start, end: end, spans: const <PlacedSpan<CalendarEntry>>[]);
 
 /// [WeekStrip]이 그린 [CustomPaint] 중 그리드 선 레이어([WeekStripGridPainter])만
 /// 골라낸다 — [TaskBar] 등 다른 [CustomPaint] 사용자가 생기더라도 흔들리지 않게
