@@ -192,6 +192,26 @@ void main() {
     expect(b2.data()['minRole'], isNull, reason: '다른 보드는 건드리면 안 된다');
   });
 
+  test('updateMinRoleByBoard는 개인 히스토리를 건드리지 않는다 — 같은 boardId라도',
+      () async {
+    await repo.record(
+      ownerId: 'personal-o1',
+      history: entry(date: DateTime(2026, 12, 7)).copyWith(boardId: 'b1'),
+    );
+
+    final result = await repo.updateMinRoleByBoard(
+      groupId: 'g1',
+      boardId: 'b1',
+      minRole: GroupRole.admin,
+    );
+
+    expect(result, isA<Ok<void>>());
+    final doc = (await firestore.collection('taskHistory').get()).docs.single;
+    expect(doc.data()['minRole'], isNull,
+        reason: '개인 히스토리는 group:g1 태그가 없으므로 손대면 안 된다');
+    expect(doc.data()['ownerId'], 'personal-o1');
+  });
+
   test('updateMinRoleByBoard는 500개 한도를 넘는 보드도 전부 바꾼다', () async {
     for (var i = 0; i < 501; i++) {
       await repo.record(

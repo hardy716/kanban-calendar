@@ -270,6 +270,27 @@ void main() {
     expect(doc.data()['minRole'], 'admin');
   });
 
+  test('updateMinRoleByBoard는 개인 태스크를 건드리지 않는다 — 1.0.0 보드와 같은 boardId라도',
+      () async {
+    // 같은 boardId('b1')를 쓰는 개인 태스크를 심는다 — 쿼리가 `ownerId`도
+    // 함께 보는지가 이 테스트의 핵심이다. `groupOwnerId('g1')`은
+    // 어떤 uid와도 같을 수 없으므로('"group:"' 접두사, 콜론은 uid에
+    // 나타나지 않는다) 개인 태스크는 구조적으로 걸러져야 한다.
+    await seed(ownerId: 'personal-o1', boardId: 'b1', title: 'personal task');
+
+    final result = await repository.updateMinRoleByBoard(
+      groupId: 'g1',
+      boardId: 'b1',
+      minRole: GroupRole.admin,
+    );
+
+    expect(result, isA<Ok<void>>());
+    final doc = (await tasks().get()).docs.single;
+    expect(doc.data()['minRole'], isNull,
+        reason: '개인 태스크는 group:g1 태그가 없으므로 손대면 안 된다');
+    expect(doc.data()['ownerId'], 'personal-o1');
+  });
+
   test('updateMinRoleByBoard는 500개 한도를 넘는 보드도 전부 바꾼다', () async {
     for (var i = 0; i < 501; i++) {
       await seed(ownerId: groupOwnerId('g1'), boardId: 'b1', id: 'seeded-$i');
