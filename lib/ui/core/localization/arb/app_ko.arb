@@ -139,5 +139,25 @@
   "signedInAs": "{email} 계정으로 로그인했습니다",
   "alreadySignedInAsThis": "이미 이 계정으로 로그인되어 있습니다.",
   "switchNeedsVerification": "그 계정은 아직 이메일 인증이 끝나지 않았습니다. 메일함을 확인한 뒤 다시 로그인하세요.",
-  "unsupportedSymbol": "쓸 수 없는 기호입니다. ! @ # % & * ? _ - 등을 쓰세요"
+  "unsupportedSymbol": "쓸 수 없는 기호입니다. ! @ # % & * ? _ - 등을 쓰세요",
+  "recurrence": "반복",
+  "recurrenceNone": "반복 안 함",
+  "recurrenceDaily": "매일",
+  "recurrenceWeekly": "매주",
+  "recurrenceMonthly": "매월",
+  "recurrenceYearly": "매년",
+  "recurrenceUntil": "반복 종료일",
+  "recurrenceNeedsDueDate": "반복하려면 마감일이 필요합니다",
+  "recurrenceNeedsWeekday": "요일을 하나 이상 고르세요",
+  "recurrenceMonthlyLabel": "매월 {day}일",
+  "@recurrenceMonthlyLabel": { "placeholders": { "day": { "type": "int" } } },
+  "recurrenceYearlyLabel": "매년 {month}월 {day}일",
+  "@recurrenceYearlyLabel": {
+    "placeholders": { "month": { "type": "int" }, "day": { "type": "int" } }
+  },
+  "milestones": "기념일 만들기",
+  "milestoneAnchor": "기준일",
+  "milestoneOffsets": "며칠 뒤",
+  "milestoneAdd": "추가",
+  "milestoneEmpty": "날짜를 하나 이상 더하세요"
 }

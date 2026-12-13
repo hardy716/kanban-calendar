@@ -4,10 +4,12 @@ import '../../core/ui/dates.dart';
 import '../../core/ui/breakpoints.dart';
 import '../../core/ui/date_accent.dart';
 import '../../core/ui/date_labels.dart';
+import '../../../domain/models/task/recurrence.dart';
 import '../../../domain/models/task/task.dart';
 import '../../../domain/models/task/task_status.dart';
 import '../../core/localization/generated/app_localizations.dart';
 import '../../core/ui/status_label.dart';
+import 'recurrence_field.dart';
 
 /// 보드 선택기(다이얼로그, 나중에 다른 선택 UI)가 공통으로 쓰는 읽기 전용
 /// 투영. `BoardOption`(features/board)과 구조적으로 동일하지만 이 피처가
@@ -51,6 +53,8 @@ class _TaskDialogState extends State<TaskDialog> {
   DateTime? _dueDate;
   String? _dateError;
   String? _selectedBoardId;
+  Recurrence? _recurrence;
+  DateTime? _recurrenceUntil;
 
   @override
   void initState() {
@@ -66,6 +70,11 @@ class _TaskDialogState extends State<TaskDialog> {
     // 한다(status처럼 non-nullable 필드의 `??`와는 다른 상황).
     _startDate = widget.task != null ? widget.task!.startDate : widget.initialStartDate;
     _dueDate = widget.task != null ? widget.task!.dueDate : widget.initialDueDate;
+    // 반복에는 "새 태스크용 prefill" 개념이 없다 — initial* 인자가 없으므로
+    // 위 두 줄과 같은 분기가 필요 없다. 새 태스크든 기존 태스크든
+    // widget.task가 null이면 그냥 null이다.
+    _recurrence = widget.task?.recurrence;
+    _recurrenceUntil = widget.task?.recurrenceUntil;
 
     // 선택지가 있을 때만 선택기를 세팅한다(비어 있으면 그려지지 않으니
     // _selectedBoardId는 null로 남아야 _save()의 `??` 체인이 기존 단일 보드
@@ -112,6 +121,28 @@ class _TaskDialogState extends State<TaskDialog> {
     });
   }
 
+  /// 반복 종료일 선택기. [_pickDate]와 같은 이유로 [PickerDateWindow]를
+  /// 거친다 — 저장된 값이 창 밖이면 clamp 없이 넘길 때 선택기가 단정문에서
+  /// 죽는다.
+  Future<void> _pickRecurrenceUntil() async {
+    final window = PickerDateWindow.aroundToday();
+    final stored = _recurrenceUntil ?? DateUtils.dateOnly(DateTime.now());
+
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: window.clamp(stored),
+      firstDate: window.first,
+      lastDate: window.last,
+      builder: (context, child) => wrapWithDateAccentTheme(context, child!),
+    );
+
+    if (picked == null) return;
+
+    setState(() {
+      _recurrenceUntil = DateUtils.dateOnly(picked);
+    });
+  }
+
   void _save() {
     if (_titleController.text.trim().isEmpty) {
       return;
@@ -141,6 +172,8 @@ class _TaskDialogState extends State<TaskDialog> {
       dueDate: due == null ? null : DateUtils.dateOnly(due),
       createdAt: widget.task?.createdAt ?? DateTime.now(),
       updatedAt: DateTime.now(),
+      recurrence: _recurrence,
+      recurrenceUntil: _recurrenceUntil,
     );
 
     Navigator.of(context).pop(task);
@@ -345,6 +378,29 @@ class _TaskDialogState extends State<TaskDialog> {
                                     }),
                                     errorText: _dateError,
                                   );
+                                  // 반복 칸을 **같은 행의 세 번째 칸**으로
+                                  // 둔다. 아래에 새 줄로 추가하면
+                                  // `task_dialog_test.dart`의 "낮은 창 높이"
+                                  // 회귀가 깨진다 — 거기서 설명 칸은 이미
+                                  // 500px 창에서 여유가 정확히 0으로 줄어든
+                                  // 상태라(측정으로 확인: 추가 높이는 전부
+                                  // 그대로 오버플로가 된다), 고정 높이 줄을
+                                  // 하나라도 더 넣으면 그 창 높이에서
+                                  // 스크롤이 새로 생긴다. 같은 행에 얹으면
+                                  // 행 높이가 늘지 않는다 — 반복을 아직
+                                  // 고르지 않은 기본 상태(날짜 없음 또는
+                                  // 반복 없음)에서는 이 칸도 다른 두 칸과
+                                  // 같은 한 줄짜리 InputDecorator라 행
+                                  // 높이가 그대로다. 요일 칩 등 반복을 실제로
+                                  // 고른 뒤에 생기는 내용은 이 칸 안에서
+                                  // 아래로 자라고, 그 상태는 저 회귀 테스트가
+                                  // 건드리지 않는다.
+                                  final recurrenceField = RecurrenceField(
+                                    recurrence: _recurrence,
+                                    dueDate: _dueDate,
+                                    onChanged: (r) =>
+                                        setState(() => _recurrence = r),
+                                  );
 
                                   // 좁은 폭에서 Row로 두면 오버플로가 난다.
                                   if (viewport.maxWidth < kMobileBreakpoint) {
@@ -353,6 +409,8 @@ class _TaskDialogState extends State<TaskDialog> {
                                         startField,
                                         const SizedBox(height: 16),
                                         dueField,
+                                        const SizedBox(height: 16),
+                                        recurrenceField,
                                       ],
                                     );
                                   }
@@ -363,10 +421,28 @@ class _TaskDialogState extends State<TaskDialog> {
                                       Expanded(child: startField),
                                       const SizedBox(width: 16),
                                       Expanded(child: dueField),
+                                      const SizedBox(width: 16),
+                                      Expanded(child: recurrenceField),
                                     ],
                                   );
                                 },
                               ),
+                              // 반복을 걸었을 때만 종료일을 보여준다 —
+                              // 반복이 없으면 종료일도 의미가 없다. 이
+                              // 줄은 반복을 고른 뒤에만 나타나므로 위
+                              // "낮은 창 높이" 회귀(기본 상태 = 반복 없음)
+                              // 에는 영향이 없다.
+                              if (_recurrence != null) ...[
+                                const SizedBox(height: 16),
+                                _DateField(
+                                  label: l10n.recurrenceUntil,
+                                  value: _recurrenceUntil,
+                                  onTap: _pickRecurrenceUntil,
+                                  onClear: () => setState(() {
+                                    _recurrenceUntil = null;
+                                  }),
+                                ),
+                              ],
                             ],
                           ),
                         ),

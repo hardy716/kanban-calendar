@@ -472,4 +472,56 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get unsupportedSymbol => '쓸 수 없는 기호입니다. ! @ # % & * ? _ - 등을 쓰세요';
+
+  @override
+  String get recurrence => '반복';
+
+  @override
+  String get recurrenceNone => '반복 안 함';
+
+  @override
+  String get recurrenceDaily => '매일';
+
+  @override
+  String get recurrenceWeekly => '매주';
+
+  @override
+  String get recurrenceMonthly => '매월';
+
+  @override
+  String get recurrenceYearly => '매년';
+
+  @override
+  String get recurrenceUntil => '반복 종료일';
+
+  @override
+  String get recurrenceNeedsDueDate => '반복하려면 마감일이 필요합니다';
+
+  @override
+  String get recurrenceNeedsWeekday => '요일을 하나 이상 고르세요';
+
+  @override
+  String recurrenceMonthlyLabel(int day) {
+    return '매월 $day일';
+  }
+
+  @override
+  String recurrenceYearlyLabel(int month, int day) {
+    return '매년 $month월 $day일';
+  }
+
+  @override
+  String get milestones => '기념일 만들기';
+
+  @override
+  String get milestoneAnchor => '기준일';
+
+  @override
+  String get milestoneOffsets => '며칠 뒤';
+
+  @override
+  String get milestoneAdd => '추가';
+
+  @override
+  String get milestoneEmpty => '날짜를 하나 이상 더하세요';
 }

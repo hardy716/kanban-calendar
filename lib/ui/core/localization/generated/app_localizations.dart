@@ -937,6 +937,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'That symbol can\'t be used. Try ! @ # % & * ? _ -'**
   String get unsupportedSymbol;
+
+  /// No description provided for @recurrence.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat'**
+  String get recurrence;
+
+  /// No description provided for @recurrenceNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Does not repeat'**
+  String get recurrenceNone;
+
+  /// No description provided for @recurrenceDaily.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily'**
+  String get recurrenceDaily;
+
+  /// No description provided for @recurrenceWeekly.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekly'**
+  String get recurrenceWeekly;
+
+  /// No description provided for @recurrenceMonthly.
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly'**
+  String get recurrenceMonthly;
+
+  /// No description provided for @recurrenceYearly.
+  ///
+  /// In en, this message translates to:
+  /// **'Yearly'**
+  String get recurrenceYearly;
+
+  /// No description provided for @recurrenceUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat until'**
+  String get recurrenceUntil;
+
+  /// No description provided for @recurrenceNeedsDueDate.
+  ///
+  /// In en, this message translates to:
+  /// **'A due date is required to repeat'**
+  String get recurrenceNeedsDueDate;
+
+  /// No description provided for @recurrenceNeedsWeekday.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick at least one weekday'**
+  String get recurrenceNeedsWeekday;
+
+  /// No description provided for @recurrenceMonthlyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Day {day} of every month'**
+  String recurrenceMonthlyLabel(int day);
+
+  /// No description provided for @recurrenceYearlyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Every {month}/{day}'**
+  String recurrenceYearlyLabel(int month, int day);
+
+  /// No description provided for @milestones.
+  ///
+  /// In en, this message translates to:
+  /// **'Create milestones'**
+  String get milestones;
+
+  /// No description provided for @milestoneAnchor.
+  ///
+  /// In en, this message translates to:
+  /// **'Start date'**
+  String get milestoneAnchor;
+
+  /// No description provided for @milestoneOffsets.
+  ///
+  /// In en, this message translates to:
+  /// **'Days after'**
+  String get milestoneOffsets;
+
+  /// No description provided for @milestoneAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get milestoneAdd;
+
+  /// No description provided for @milestoneEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Add at least one day'**
+  String get milestoneEmpty;
 }
 
 class _AppLocalizationsDelegate

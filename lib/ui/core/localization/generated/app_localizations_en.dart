@@ -488,4 +488,56 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get unsupportedSymbol =>
       'That symbol can\'t be used. Try ! @ # % & * ? _ -';
+
+  @override
+  String get recurrence => 'Repeat';
+
+  @override
+  String get recurrenceNone => 'Does not repeat';
+
+  @override
+  String get recurrenceDaily => 'Daily';
+
+  @override
+  String get recurrenceWeekly => 'Weekly';
+
+  @override
+  String get recurrenceMonthly => 'Monthly';
+
+  @override
+  String get recurrenceYearly => 'Yearly';
+
+  @override
+  String get recurrenceUntil => 'Repeat until';
+
+  @override
+  String get recurrenceNeedsDueDate => 'A due date is required to repeat';
+
+  @override
+  String get recurrenceNeedsWeekday => 'Pick at least one weekday';
+
+  @override
+  String recurrenceMonthlyLabel(int day) {
+    return 'Day $day of every month';
+  }
+
+  @override
+  String recurrenceYearlyLabel(int month, int day) {
+    return 'Every $month/$day';
+  }
+
+  @override
+  String get milestones => 'Create milestones';
+
+  @override
+  String get milestoneAnchor => 'Start date';
+
+  @override
+  String get milestoneOffsets => 'Days after';
+
+  @override
+  String get milestoneAdd => 'Add';
+
+  @override
+  String get milestoneEmpty => 'Add at least one day';
 }

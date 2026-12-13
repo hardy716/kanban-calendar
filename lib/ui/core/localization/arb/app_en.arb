@@ -237,5 +237,25 @@
   "unsupportedSymbol": "That symbol can't be used. Try ! @ # % & * ? _ -",
   "@unsupportedSymbol": {
     "description": "기호를 넣긴 했는데 서버 허용 목록(allowedNonAlphanumericCharacters)에 없는 경우. '기호를 넣으세요'와 나누는 이유는 넣었는데 넣으라고 하면 안 되기 때문"
-  }
+  },
+  "recurrence": "Repeat",
+  "recurrenceNone": "Does not repeat",
+  "recurrenceDaily": "Daily",
+  "recurrenceWeekly": "Weekly",
+  "recurrenceMonthly": "Monthly",
+  "recurrenceYearly": "Yearly",
+  "recurrenceUntil": "Repeat until",
+  "recurrenceNeedsDueDate": "A due date is required to repeat",
+  "recurrenceNeedsWeekday": "Pick at least one weekday",
+  "recurrenceMonthlyLabel": "Day {day} of every month",
+  "@recurrenceMonthlyLabel": { "placeholders": { "day": { "type": "int" } } },
+  "recurrenceYearlyLabel": "Every {month}/{day}",
+  "@recurrenceYearlyLabel": {
+    "placeholders": { "month": { "type": "int" }, "day": { "type": "int" } }
+  },
+  "milestones": "Create milestones",
+  "milestoneAnchor": "Start date",
+  "milestoneOffsets": "Days after",
+  "milestoneAdd": "Add",
+  "milestoneEmpty": "Add at least one day"
 }
