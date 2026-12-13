@@ -1,6 +1,23 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../domain/models/board/board.dart';
+import 'group_api_model.dart';
+
+/// 그룹 소유 문서(`boards`·`tasks`·`taskHistory`)의 `ownerId`에 쓰는 접두사.
+///
+/// Firebase uid는 콜론을 포함하지 않으므로 `"group:<gid>"`는 어떤 uid와도
+/// 같을 수 없다 — 1.1.0 클라이언트가 이 접두사를 쓰는 것과 무관하게,
+/// 1.0.0 클라이언트의 `where('ownerId','==',uid)` 쿼리가 그룹 문서를
+/// 구조적으로 볼 수 없는 이유가 바로 이 한 줄이다
+/// (`test/data/services/model/board_api_model_test.dart`의
+/// "group:g1은 어떤 uid와도 같을 수 없다" 테스트가 그 사실 자체를 고정한다).
+///
+/// **이 파일이 그 문자열을 만드는 유일한 자리다.** boards·tasks·taskHistory
+/// 세 Repository가 각자 `'group:' + gid`를 조립하면 한 곳만 오타가 나도
+/// 격리가 깨진다 — 그룹 소유 문서를 쓰는 코드는 전부 이 함수를 거쳐야
+/// 한다. (지금은 그룹 보드/태스크 생성 코드가 아직 없다 — Task 7·9·12의
+/// 몫이다. 그때 이 함수를 그대로 가져다 쓴다.)
+String groupOwnerId(String groupId) => 'group:$groupId';
 
 Board boardFromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
   return boardFromData(doc.id, doc.data()!);
@@ -22,6 +39,18 @@ Board boardFromData(String id, Map<String, dynamic> data) {
     createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
     updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
     colorValue: data['colorValue'] as int?,
+    // 개인 보드는 키가 아예 없다 — `as String?`이 그대로 null이 된다.
+    groupId: data['groupId'] as String?,
+    // 키가 없으면(개인 보드) null을 유지한다 — `groupId`가 없는 것과 짝을
+    // 맞춰야 "그룹 개념이 없다"가 드러난다. 키는 있는데 값을 모르면(오타로
+    // 깨진 그룹 보드) `groupRoleFromName`과 같은 규율로 가장 낮은 권한으로
+    // 떨어뜨린다 — null로 떨어뜨리면 groupId는 있는데 minRole만 사라져
+    // "그룹 보드인데 역할 개념이 없다"는 더 이상한 상태가 된다. 어느 쪽도
+    // 절대 던지지 않는다(`GroupRole.values.byName`은 모르는 이름에
+    // ArgumentError를 던지므로 직접 쓰지 않는다).
+    minRole: data['minRole'] == null
+        ? null
+        : groupRoleFromName(data['minRole']),
   );
 }
 
@@ -33,6 +62,8 @@ extension BoardFirestore on Board {
       'createdAt': Timestamp.fromDate(createdAt),
       'updatedAt': updatedAt != null ? Timestamp.fromDate(updatedAt!) : null,
       'colorValue': colorValue,
+      'groupId': groupId,
+      'minRole': minRole?.name,
     };
   }
 }

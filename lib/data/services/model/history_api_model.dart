@@ -46,6 +46,10 @@ TaskHistory historyFromData(String id, Map<String, dynamic> data) {
 extension TaskHistoryFirestore on TaskHistory {
   /// `ownerId`는 여기 없다 — 전송 레이어의 소유권 표시이고 Repository가
   /// 붙인다. `TaskFirestore.toFirestore`와 같은 규율이다.
+  ///
+  /// `groupId`·`minRole`도 같은 이유로 없다 — 그룹 히스토리를 쓰는 코드
+  /// (Task 7·12)가 이 맵에 직접 얹는다. `"group:<gid>"` 문자열은
+  /// `board_api_model.dart`의 `groupOwnerId` 하나로만 만든다.
   Map<String, dynamic> toFirestore() => {
         'seriesId': seriesId,
         'boardId': boardId,

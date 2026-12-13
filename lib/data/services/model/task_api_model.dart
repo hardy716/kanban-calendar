@@ -33,6 +33,11 @@ Task taskFromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
 }
 
 extension TaskFirestore on Task {
+  /// `ownerId`와 마찬가지로 `groupId`·`minRole`도 이 파일에는 없다 — 둘 다
+  /// Task 모델이 아니라 전송 레이어의 그룹 소유 표시다. 그룹 태스크를 쓰는
+  /// 코드(Task 7·12)는 이 맵에 세 필드를 직접 얹는다. `"group:<gid>"`
+  /// 문자열은 `board_api_model.dart`의 `groupOwnerId`가 유일하게 만든다 —
+  /// 여기서 따로 조립하면 그 단일 창구가 깨진다.
   Map<String, dynamic> toFirestore() {
     return {
       'title': title,

@@ -14,7 +14,13 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$Board {
 
- String get id; String get name; String get ownerId; DateTime get createdAt; DateTime? get updatedAt; int? get colorValue;
+ String get id; String get name; String get ownerId; DateTime get createdAt; DateTime? get updatedAt; int? get colorValue;/// 이 보드가 속한 그룹. null이면 개인 보드다 — `groupId`의 유무가
+/// 개인/그룹을 가르는 유일한 신호다(`ownerId`는 전송 레이어라 읽는
+/// 쪽에서 매번 "group:" 접두사를 파싱하게 만들고 싶지 않다).
+ String? get groupId;/// 이 보드를 읽을 수 있는 최소 역할. 개인 보드는 null — 역할 개념이
+/// 아예 없다. 그룹 보드는 생성 시 반드시 값이 있어야 한다
+/// (`firestore.rules`의 `validRole`이 쓰기에서 강제한다).
+ GroupRole? get minRole;
 /// Create a copy of Board
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -25,16 +31,16 @@ $BoardCopyWith<Board> get copyWith => _$BoardCopyWithImpl<Board>(this as Board, 
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Board&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.ownerId, ownerId) || other.ownerId == ownerId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.colorValue, colorValue) || other.colorValue == colorValue));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Board&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.ownerId, ownerId) || other.ownerId == ownerId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.colorValue, colorValue) || other.colorValue == colorValue)&&(identical(other.groupId, groupId) || other.groupId == groupId)&&(identical(other.minRole, minRole) || other.minRole == minRole));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,id,name,ownerId,createdAt,updatedAt,colorValue);
+int get hashCode => Object.hash(runtimeType,id,name,ownerId,createdAt,updatedAt,colorValue,groupId,minRole);
 
 @override
 String toString() {
-  return 'Board(id: $id, name: $name, ownerId: $ownerId, createdAt: $createdAt, updatedAt: $updatedAt, colorValue: $colorValue)';
+  return 'Board(id: $id, name: $name, ownerId: $ownerId, createdAt: $createdAt, updatedAt: $updatedAt, colorValue: $colorValue, groupId: $groupId, minRole: $minRole)';
 }
 
 
@@ -45,7 +51,7 @@ abstract mixin class $BoardCopyWith<$Res>  {
   factory $BoardCopyWith(Board value, $Res Function(Board) _then) = _$BoardCopyWithImpl;
 @useResult
 $Res call({
- String id, String name, String ownerId, DateTime createdAt, DateTime? updatedAt, int? colorValue
+ String id, String name, String ownerId, DateTime createdAt, DateTime? updatedAt, int? colorValue, String? groupId, GroupRole? minRole
 });
 
 
@@ -62,7 +68,7 @@ class _$BoardCopyWithImpl<$Res>
 
 /// Create a copy of Board
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? ownerId = null,Object? createdAt = null,Object? updatedAt = freezed,Object? colorValue = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? name = null,Object? ownerId = null,Object? createdAt = null,Object? updatedAt = freezed,Object? colorValue = freezed,Object? groupId = freezed,Object? minRole = freezed,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
@@ -70,7 +76,9 @@ as String,ownerId: null == ownerId ? _self.ownerId : ownerId // ignore: cast_nul
 as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime,updatedAt: freezed == updatedAt ? _self.updatedAt : updatedAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,colorValue: freezed == colorValue ? _self.colorValue : colorValue // ignore: cast_nullable_to_non_nullable
-as int?,
+as int?,groupId: freezed == groupId ? _self.groupId : groupId // ignore: cast_nullable_to_non_nullable
+as String?,minRole: freezed == minRole ? _self.minRole : minRole // ignore: cast_nullable_to_non_nullable
+as GroupRole?,
   ));
 }
 
@@ -152,10 +160,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String name,  String ownerId,  DateTime createdAt,  DateTime? updatedAt,  int? colorValue)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String name,  String ownerId,  DateTime createdAt,  DateTime? updatedAt,  int? colorValue,  String? groupId,  GroupRole? minRole)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _Board() when $default != null:
-return $default(_that.id,_that.name,_that.ownerId,_that.createdAt,_that.updatedAt,_that.colorValue);case _:
+return $default(_that.id,_that.name,_that.ownerId,_that.createdAt,_that.updatedAt,_that.colorValue,_that.groupId,_that.minRole);case _:
   return orElse();
 
 }
@@ -173,10 +181,10 @@ return $default(_that.id,_that.name,_that.ownerId,_that.createdAt,_that.updatedA
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String name,  String ownerId,  DateTime createdAt,  DateTime? updatedAt,  int? colorValue)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String name,  String ownerId,  DateTime createdAt,  DateTime? updatedAt,  int? colorValue,  String? groupId,  GroupRole? minRole)  $default,) {final _that = this;
 switch (_that) {
 case _Board():
-return $default(_that.id,_that.name,_that.ownerId,_that.createdAt,_that.updatedAt,_that.colorValue);}
+return $default(_that.id,_that.name,_that.ownerId,_that.createdAt,_that.updatedAt,_that.colorValue,_that.groupId,_that.minRole);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -190,10 +198,10 @@ return $default(_that.id,_that.name,_that.ownerId,_that.createdAt,_that.updatedA
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String name,  String ownerId,  DateTime createdAt,  DateTime? updatedAt,  int? colorValue)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String name,  String ownerId,  DateTime createdAt,  DateTime? updatedAt,  int? colorValue,  String? groupId,  GroupRole? minRole)?  $default,) {final _that = this;
 switch (_that) {
 case _Board() when $default != null:
-return $default(_that.id,_that.name,_that.ownerId,_that.createdAt,_that.updatedAt,_that.colorValue);case _:
+return $default(_that.id,_that.name,_that.ownerId,_that.createdAt,_that.updatedAt,_that.colorValue,_that.groupId,_that.minRole);case _:
   return null;
 
 }
@@ -205,7 +213,7 @@ return $default(_that.id,_that.name,_that.ownerId,_that.createdAt,_that.updatedA
 
 
 class _Board implements Board {
-  const _Board({required this.id, required this.name, required this.ownerId, required this.createdAt, this.updatedAt, this.colorValue});
+  const _Board({required this.id, required this.name, required this.ownerId, required this.createdAt, this.updatedAt, this.colorValue, this.groupId, this.minRole});
   
 
 @override final  String id;
@@ -214,6 +222,14 @@ class _Board implements Board {
 @override final  DateTime createdAt;
 @override final  DateTime? updatedAt;
 @override final  int? colorValue;
+/// 이 보드가 속한 그룹. null이면 개인 보드다 — `groupId`의 유무가
+/// 개인/그룹을 가르는 유일한 신호다(`ownerId`는 전송 레이어라 읽는
+/// 쪽에서 매번 "group:" 접두사를 파싱하게 만들고 싶지 않다).
+@override final  String? groupId;
+/// 이 보드를 읽을 수 있는 최소 역할. 개인 보드는 null — 역할 개념이
+/// 아예 없다. 그룹 보드는 생성 시 반드시 값이 있어야 한다
+/// (`firestore.rules`의 `validRole`이 쓰기에서 강제한다).
+@override final  GroupRole? minRole;
 
 /// Create a copy of Board
 /// with the given fields replaced by the non-null parameter values.
@@ -225,16 +241,16 @@ _$BoardCopyWith<_Board> get copyWith => __$BoardCopyWithImpl<_Board>(this, _$ide
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Board&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.ownerId, ownerId) || other.ownerId == ownerId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.colorValue, colorValue) || other.colorValue == colorValue));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Board&&(identical(other.id, id) || other.id == id)&&(identical(other.name, name) || other.name == name)&&(identical(other.ownerId, ownerId) || other.ownerId == ownerId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.colorValue, colorValue) || other.colorValue == colorValue)&&(identical(other.groupId, groupId) || other.groupId == groupId)&&(identical(other.minRole, minRole) || other.minRole == minRole));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,id,name,ownerId,createdAt,updatedAt,colorValue);
+int get hashCode => Object.hash(runtimeType,id,name,ownerId,createdAt,updatedAt,colorValue,groupId,minRole);
 
 @override
 String toString() {
-  return 'Board(id: $id, name: $name, ownerId: $ownerId, createdAt: $createdAt, updatedAt: $updatedAt, colorValue: $colorValue)';
+  return 'Board(id: $id, name: $name, ownerId: $ownerId, createdAt: $createdAt, updatedAt: $updatedAt, colorValue: $colorValue, groupId: $groupId, minRole: $minRole)';
 }
 
 
@@ -245,7 +261,7 @@ abstract mixin class _$BoardCopyWith<$Res> implements $BoardCopyWith<$Res> {
   factory _$BoardCopyWith(_Board value, $Res Function(_Board) _then) = __$BoardCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String name, String ownerId, DateTime createdAt, DateTime? updatedAt, int? colorValue
+ String id, String name, String ownerId, DateTime createdAt, DateTime? updatedAt, int? colorValue, String? groupId, GroupRole? minRole
 });
 
 
@@ -262,7 +278,7 @@ class __$BoardCopyWithImpl<$Res>
 
 /// Create a copy of Board
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? ownerId = null,Object? createdAt = null,Object? updatedAt = freezed,Object? colorValue = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? name = null,Object? ownerId = null,Object? createdAt = null,Object? updatedAt = freezed,Object? colorValue = freezed,Object? groupId = freezed,Object? minRole = freezed,}) {
   return _then(_Board(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
@@ -270,7 +286,9 @@ as String,ownerId: null == ownerId ? _self.ownerId : ownerId // ignore: cast_nul
 as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime,updatedAt: freezed == updatedAt ? _self.updatedAt : updatedAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,colorValue: freezed == colorValue ? _self.colorValue : colorValue // ignore: cast_nullable_to_non_nullable
-as int?,
+as int?,groupId: freezed == groupId ? _self.groupId : groupId // ignore: cast_nullable_to_non_nullable
+as String?,minRole: freezed == minRole ? _self.minRole : minRole // ignore: cast_nullable_to_non_nullable
+as GroupRole?,
   ));
 }
 
