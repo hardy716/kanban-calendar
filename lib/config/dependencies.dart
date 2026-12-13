@@ -21,6 +21,7 @@ import '../data/services/local/local_data_service.dart';
 import '../data/services/shared_preferences_service.dart';
 import '../domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import '../domain/use_cases/calendar/calendar_rows_use_case.dart';
+import '../domain/use_cases/task/advance_recurring_tasks_use_case.dart';
 import '../domain/use_cases/task/visible_tasks_use_case.dart';
 import '../ui/settings/view_models/locale_viewmodel.dart';
 import '../ui/settings/view_models/theme_viewmodel.dart';
@@ -150,6 +151,13 @@ List<SingleChildWidget> _sharedProviders(
         create: (context) => DeleteBoardWithTasksUseCase(
           boardRepository: context.read(),
           taskRepository: context.read(),
+        ),
+        lazy: true,
+      ),
+      Provider(
+        create: (context) => AdvanceRecurringTasksUseCase(
+          taskRepository: context.read(),
+          historyRepository: context.read(),
         ),
         lazy: true,
       ),
