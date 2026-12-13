@@ -10,7 +10,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kanban_board/data/repositories/group/group_repository_memory.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
+import 'package:kanban_board/domain/use_cases/group/delete_group_with_content_use_case.dart';
 import 'package:kanban_board/ui/core/themes/fonts.gen.dart';
 import 'package:kanban_board/ui/core/themes/theme.dart';
 import 'package:kanban_board/domain/models/auth/auth_outcome.dart';
@@ -76,6 +78,13 @@ Future<_Harness> _openDialog(
               boardRepository: harness.boards,
               taskRepository: harness.tasks,
               historyRepository: TaskHistoryRepositoryMemory(),
+              groupRepository: GroupRepositoryMemory(),
+              deleteGroupWithContentUseCase: DeleteGroupWithContentUseCase(
+                boardRepository: harness.boards,
+                taskRepository: harness.tasks,
+                historyRepository: TaskHistoryRepositoryMemory(),
+                groupRepository: GroupRepositoryMemory(),
+              ),
             ),
             changePasswordViewModel: harness.viewModel,
             switchAccountViewModel:

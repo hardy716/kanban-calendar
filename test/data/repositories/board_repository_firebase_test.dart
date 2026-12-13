@@ -386,4 +386,74 @@ void main() {
       expect(loaded.map((b) => b.name), ['mine']);
     });
   });
+
+  // Task 15 — 그룹 삭제 연쇄가 쓰는 `deleteByGroup`.
+  //
+  // `watchGroupBoards`와 같은 경고가 적용된다: FakeFirebaseFirestore는
+  // 규칙을 모르므로, 여기서 통과한다고 해서 이 쿼리 모양(`groupId` 동등 +
+  // `minRole` whereIn)이 실제 Firestore 규칙을 통과한다는 뜻은 아니다 —
+  // 그 증명은 `firestore_rules_test`(에뮬레이터)의 몫이다. 이 블록이 보는
+  // 것은 "admin 범위(minRole 셋 전부)로 그 그룹의 보드를 전부 찾아
+  // 지우는가"와 "그 범위를 넘지 않는가"뿐이다.
+  group('deleteByGroup', () {
+    Future<String> seedGroup({
+      required String groupId,
+      required GroupRole minRole,
+      String name = 'group board',
+    }) async {
+      final data = <String, dynamic>{
+        'ownerId': groupOwnerId(groupId),
+        'groupId': groupId,
+        'minRole': minRole.name,
+        'name': name,
+        'createdAt': Timestamp.fromDate(DateTime(2026, 1, 1)),
+      };
+      return (await boards().add(data)).id;
+    }
+
+    test('그룹의 보드를 공개범위와 무관하게 전부 지운다', () async {
+      await seedGroup(groupId: 'g1', minRole: GroupRole.viewer, name: 'v');
+      await seedGroup(groupId: 'g1', minRole: GroupRole.editor, name: 'e');
+      await seedGroup(groupId: 'g1', minRole: GroupRole.admin, name: 'a');
+
+      expect(await repository.deleteByGroup(groupId: 'g1'), isA<Ok<void>>());
+
+      final remaining = await boards()
+          .where('groupId', isEqualTo: 'g1')
+          .get();
+      expect(remaining.docs, isEmpty);
+    });
+
+    test('다른 그룹과 개인 보드는 건드리지 않는다', () async {
+      await seedGroup(groupId: 'g1', minRole: GroupRole.viewer, name: 'mine');
+      await seedGroup(
+        groupId: 'g2',
+        minRole: GroupRole.viewer,
+        name: 'other group',
+      );
+      await seed(ownerId: 'o1', name: 'personal');
+
+      expect(await repository.deleteByGroup(groupId: 'g1'), isA<Ok<void>>());
+
+      final remaining = await boards().get();
+      expect(
+        remaining.docs.map((doc) => doc.data()['name']).toSet(),
+        {'other group', 'personal'},
+      );
+    });
+
+    test('500개 한도를 넘겨 끊어 커밋한다', () async {
+      // `deleteByOwner`의 같은 테스트와 같은 수(501) — 한 배치(500)를
+      // 하나 넘겨 분할이 실제로 도는지 본다.
+      for (var i = 0; i < 501; i++) {
+        await seedGroup(groupId: 'g1', minRole: GroupRole.viewer, name: 'b$i');
+      }
+      await seedGroup(groupId: 'g2', minRole: GroupRole.viewer, name: 'keep');
+
+      expect(await repository.deleteByGroup(groupId: 'g1'), isA<Ok<void>>());
+
+      final remaining = await boards().get();
+      expect(remaining.docs.map((doc) => doc.data()['name']), ['keep']);
+    });
+  });
 }

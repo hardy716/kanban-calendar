@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
+import 'package:kanban_board/data/services/model/board_api_model.dart' show groupOwnerId;
 import 'package:kanban_board/domain/models/group/group_role.dart';
 import 'package:kanban_board/domain/models/history/task_history.dart';
 import 'package:kanban_board/utils/result.dart';
@@ -169,5 +170,41 @@ void main() {
     );
 
     expect(result, isA<Ok<void>>());
+  });
+
+  // Task 15 — 그룹 삭제 연쇄가 쓰는 `deleteByGroup`. `watchGroupHistory`와
+  // 같은 `groupOwnerId(groupId)` 태그로 가른다.
+  test('deleteByGroup은 그 그룹의 기록만 지운다 — 개인·다른 그룹 기록은 그대로다',
+      () async {
+    final tag = groupOwnerId('g1');
+    await repo.record(ownerId: tag, history: entry(date: DateTime(2026, 12, 1)));
+    await repo.record(
+      ownerId: groupOwnerId('g2'),
+      history: entry(date: DateTime(2026, 12, 2)),
+    );
+    await repo.record(ownerId: 'u1', history: entry(date: DateTime(2026, 12, 3)));
+
+    expect(await repo.deleteByGroup(groupId: 'g1'), isA<Ok<void>>());
+
+    final mine = _ok(await repo.loadRange(
+      ownerId: tag,
+      from: DateTime(2026, 1, 1),
+      to: DateTime(2026, 12, 31),
+    ));
+    expect(mine, isEmpty);
+
+    final otherGroup = _ok(await repo.loadRange(
+      ownerId: groupOwnerId('g2'),
+      from: DateTime(2026, 1, 1),
+      to: DateTime(2026, 12, 31),
+    ));
+    expect(otherGroup, isNotEmpty);
+
+    final personal = _ok(await repo.loadRange(
+      ownerId: 'u1',
+      from: DateTime(2026, 1, 1),
+      to: DateTime(2026, 12, 31),
+    ));
+    expect(personal, isNotEmpty);
   });
 }

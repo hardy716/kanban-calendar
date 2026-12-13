@@ -389,6 +389,24 @@ class TaskRepositoryFirebase implements TaskRepository {
         }
       });
 
+  @override
+  Future<Result<void>> deleteByGroup({required String groupId}) =>
+      withRetry(() async {
+        try {
+          // `TaskRepository.deleteByGroup`의 dartdoc 참고 — `_groupQuery`를
+          // admin으로 불러 minRole whereIn(셋 전부)을 걸고, 그래서
+          // 공개범위와 무관하게 그룹의 태스크를 전부 찾는다. boardId는
+          // 걸지 않는다 — 보드 전체를 가로질러 지운다.
+          final snapshot =
+              await _groupQuery(groupId, GroupRole.admin, null).get();
+          await _deleteInBatches(snapshot.docs);
+          return const Result.ok(null);
+        } on Exception catch (e, s) {
+          _log.warning('deleteByGroup failed for group $groupId', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
   /// WriteBatch는 쓰기 500개까지만 받는다. 상한을 넘겨 담으면 커밋 자체가
   /// 거부당해 **아무것도** 지워지지 않으므로 끊어서 커밋한다.
   Future<void> _deleteInBatches(

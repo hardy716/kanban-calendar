@@ -224,4 +224,78 @@ void main() {
     final memberDoc = await members(group.id).doc('u1').get();
     expect(memberDoc.exists, isFalse);
   });
+
+  // Task 15 — 계정 탈퇴·그룹 삭제 연쇄가 쓰는 1회성 Future 판들.
+  group('loadMyGroups / loadMembers / deleteMembers', () {
+    test('loadMyGroups는 watchMyGroups의 첫 값과 같다 — 내가 속한 그룹만, role과 함께',
+        () async {
+      final mine = _value(await repository.create(ownerId: 'u1', name: '내 그룹'));
+      await repository.create(ownerId: 'u2', name: '남의 그룹');
+
+      final groups = _value(await repository.loadMyGroups(uid: 'u1'));
+
+      expect(groups.map((g) => g.id), [mine.id]);
+      expect(groups.single.role, GroupRole.admin);
+    });
+
+    test('loadMembers는 그 그룹의 멤버만 돌려준다', () async {
+      final g1 = _value(await repository.create(ownerId: 'u1', name: 'g1'));
+      await repository.create(ownerId: 'u2', name: 'g2');
+
+      final memberList = _value(await repository.loadMembers(groupId: g1.id));
+
+      expect(memberList.map((m) => m.uid), ['u1']);
+    });
+
+    test('deleteMembers는 넘긴 uid들의 멤버 문서만 지운다', () async {
+      final group = _value(await repository.create(ownerId: 'u1', name: '그룹'));
+      // u1(소유자·admin) 외에 두 멤버를 직접 심는다 — create()는 admin
+      // 하나만 만든다.
+      await members(group.id).doc('u2').set({
+        'uid': 'u2',
+        'groupId': group.id,
+        'role': 'editor',
+        'joinedAt': Timestamp.fromDate(DateTime(2026, 1, 1)),
+      });
+      await members(group.id).doc('u3').set({
+        'uid': 'u3',
+        'groupId': group.id,
+        'role': 'viewer',
+        'joinedAt': Timestamp.fromDate(DateTime(2026, 1, 1)),
+      });
+
+      expect(
+        await repository.deleteMembers(groupId: group.id, uids: ['u2', 'u3']),
+        isA<Ok<void>>(),
+      );
+
+      final remaining = _value(await repository.loadMembers(groupId: group.id));
+      // 소유자(u1)의 멤버 문서는 그대로다 — deleteMembers에 넘기지 않았다.
+      expect(remaining.map((m) => m.uid), ['u1']);
+    });
+
+    test('deleteMembers는 500개 한도를 넘겨 끊어 커밋한다', () async {
+      final group = _value(await repository.create(ownerId: 'u1', name: '그룹'));
+      final uids = <String>[];
+      for (var i = 0; i < 501; i++) {
+        final uid = 'member-$i';
+        uids.add(uid);
+        await members(group.id).doc(uid).set({
+          'uid': uid,
+          'groupId': group.id,
+          'role': 'viewer',
+          'joinedAt': Timestamp.fromDate(DateTime(2026, 1, 1)),
+        });
+      }
+
+      expect(
+        await repository.deleteMembers(groupId: group.id, uids: uids),
+        isA<Ok<void>>(),
+      );
+
+      final remaining = _value(await repository.loadMembers(groupId: group.id));
+      // u1(소유자)만 남는다 — 501개는 전부 deleteMembers로 넘긴 목록이다.
+      expect(remaining.map((m) => m.uid), ['u1']);
+    });
+  });
 }

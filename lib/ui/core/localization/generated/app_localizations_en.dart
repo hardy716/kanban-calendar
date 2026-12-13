@@ -264,6 +264,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get incorrectPasswordDot => 'Incorrect password.';
 
   @override
+  String blockedByGroupOwnershipDot(String groupNames) {
+    return 'You cannot delete your account while you own a group with other members ($groupNames). Remove all other members from the group management screen first.';
+  }
+
+  @override
   String get currentPassword => 'Current password';
 
   @override

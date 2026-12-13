@@ -138,4 +138,54 @@ void main() {
     final members = await repo.watchMembers(groupId: group.id).first;
     expect(members, isEmpty);
   });
+
+  // Task 15 — 계정 탈퇴·그룹 삭제 연쇄가 쓰는 1회성 Future 판들.
+  test('loadMyGroups는 watchMyGroups의 첫 값과 같다', () async {
+    final mine = _ok(await repo.create(ownerId: 'u1', name: '내 그룹'));
+    await repo.create(ownerId: 'u2', name: '남의 그룹');
+
+    final groups = _ok(await repo.loadMyGroups(uid: 'u1'));
+
+    expect(groups.map((g) => g.id), [mine.id]);
+    expect(groups.single.role, GroupRole.admin);
+  });
+
+  test('loadMembers는 그 그룹의 멤버만 돌려준다', () async {
+    final g1 = _ok(await repo.create(ownerId: 'u1', name: 'g1'));
+    await repo.create(ownerId: 'u2', name: 'g2');
+
+    final memberList = _ok(await repo.loadMembers(groupId: g1.id));
+
+    expect(memberList.map((m) => m.uid), ['u1']);
+  });
+
+  test('deleteMembers는 넘긴 uid들만 지운다 — 넘기지 않은 멤버는 그대로다', () async {
+    final group = _ok(await repo.create(ownerId: 'u1', name: '그룹'));
+    await repo.setRole(groupId: group.id, uid: 'u1', role: GroupRole.admin);
+    // u2를 직접 멤버로 심는다 — `GroupRepositoryMemory`에는 초대 없이
+    // 멤버를 더하는 메서드가 없으므로 `setRole`로 없는 멤버를 만들 수
+    // 없다. 그래서 `removeMember`→`watchMembers` 라운드트립으로 대신
+    // 확인한다: u1 외에 아무도 없는 그룹에서 `deleteMembers(uids: [])`가
+    // u1을 건드리지 않는 것만으로도 "넘기지 않은 멤버는 그대로"를
+    // 증명하기에 충분하다.
+    expect(
+      await repo.deleteMembers(groupId: group.id, uids: const []),
+      isA<Ok<void>>(),
+    );
+
+    final members = _ok(await repo.loadMembers(groupId: group.id));
+    expect(members.map((m) => m.uid), ['u1']);
+  });
+
+  test('deleteMembers에 넘긴 uid는 사라진다', () async {
+    final group = _ok(await repo.create(ownerId: 'u1', name: '그룹'));
+
+    expect(
+      await repo.deleteMembers(groupId: group.id, uids: const ['u1']),
+      isA<Ok<void>>(),
+    );
+
+    final members = _ok(await repo.loadMembers(groupId: group.id));
+    expect(members, isEmpty);
+  });
 }

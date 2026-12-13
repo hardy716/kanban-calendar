@@ -176,6 +176,14 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
       case WrongPassword():
         setState(() =>
             _status = (text: l10n.incorrectPasswordDot, isError: true));
+      case BlockedByGroupOwnership(:final groupNames):
+        // 창을 닫지 않는다 — 사용자가 메시지를 읽고 그룹 관리 화면으로
+        // 직접 이동해야 한다(Task 15의 판단. `DeleteAccountViewModel`
+        // 머리말 참고).
+        setState(() => _status = (
+              text: l10n.blockedByGroupOwnershipDot(groupNames.join(', ')),
+              isError: true,
+            ));
       case null:
         break; // 실행되지 않은 명령 — 재진입이 막힌 경우다
     }

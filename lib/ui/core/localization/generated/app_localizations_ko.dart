@@ -259,6 +259,11 @@ class AppLocalizationsKo extends AppLocalizations {
   String get incorrectPasswordDot => '비밀번호가 틀렸습니다.';
 
   @override
+  String blockedByGroupOwnershipDot(String groupNames) {
+    return '소유한 그룹($groupNames)에 다른 멤버가 남아 있어 탈퇴할 수 없습니다. 그룹 관리 화면에서 다른 멤버를 모두 내보내면 탈퇴할 수 있습니다.';
+  }
+
+  @override
   String get currentPassword => '현재 비밀번호';
 
   @override

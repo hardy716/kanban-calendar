@@ -53,6 +53,11 @@ class GroupRepositoryFirebase implements GroupRepository {
   static const String _groupsCollection = 'groups';
   static const String _membersSubcollection = 'members';
 
+  /// WriteBatch 한 번에 담을 수 있는 쓰기 수의 상한. Firestore가 정한 값이다.
+  /// [deleteMembers]만 쓴다 — 나머지 쓰기는 문서 하나씩이라 상한을 넘길
+  /// 일이 없다.
+  static const int _batchLimit = 500;
+
   final FirestoreService _firestore;
   final Logger _log = Logger('GroupRepositoryFirebase');
 
@@ -88,36 +93,68 @@ class GroupRepositoryFirebase implements GroupRepository {
     // 그룹에서의 내 역할이다 — role이 바뀌면 그 문서 자체가 다시 쓰여
     // 이 스트림이 다시 흐르므로, 선택된 그룹을 바꾸지 않아도 역할
     // 변경이 그 자리에서 전달된다.
-    return _allMembers.where('uid', isEqualTo: uid).snapshots().asyncMap((
-      snapshot,
-    ) async {
-      final roleByGroupId = <String, GroupRole>{};
-      for (final doc in snapshot.docs) {
-        final member = groupMemberFromFirestore(doc);
-        if (member.groupId.isNotEmpty) {
-          roleByGroupId[member.groupId] = member.role;
-        }
-      }
-      final groupIds = roleByGroupId.keys.toList();
-      if (groupIds.isEmpty) return const <Group>[];
-
-      final docs = await Future.wait(
-        groupIds.map((id) => _groupsRef.doc(id).get()),
-      );
-      final groups =
-          docs
-              .where((doc) => doc.exists)
-              .map(groupFromFirestore)
-              .map((group) => group.copyWith(role: roleByGroupId[group.id]))
-              .toList();
-      groups.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      return groups;
-    });
+    return _allMembers
+        .where('uid', isEqualTo: uid)
+        .snapshots()
+        .asyncMap((snapshot) => _groupsFromMemberDocs(snapshot.docs));
   }
+
+  /// [watchMyGroups]의 asyncMap 본문과 [loadMyGroups]가 함께 쓰는 조회.
+  /// 멤버 문서 묶음에서 groupId별 role을 뽑고, 각 그룹 문서를 단건으로
+  /// 읽어 합친다 — 위 [watchMyGroups]의 주석이 그 이유를 설명한다.
+  Future<List<Group>> _groupsFromMemberDocs(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> memberDocs,
+  ) async {
+    final roleByGroupId = <String, GroupRole>{};
+    for (final doc in memberDocs) {
+      final member = groupMemberFromFirestore(doc);
+      if (member.groupId.isNotEmpty) {
+        roleByGroupId[member.groupId] = member.role;
+      }
+    }
+    final groupIds = roleByGroupId.keys.toList();
+    if (groupIds.isEmpty) return const <Group>[];
+
+    final docs = await Future.wait(
+      groupIds.map((id) => _groupsRef.doc(id).get()),
+    );
+    final groups =
+        docs
+            .where((doc) => doc.exists)
+            .map(groupFromFirestore)
+            .map((group) => group.copyWith(role: roleByGroupId[group.id]))
+            .toList();
+    groups.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return groups;
+  }
+
+  @override
+  Future<Result<List<Group>>> loadMyGroups({required String uid}) =>
+      withRetry(() async {
+        try {
+          final snapshot = await _allMembers.where('uid', isEqualTo: uid).get();
+          return Result.ok(await _groupsFromMemberDocs(snapshot.docs));
+        } on Exception catch (e, s) {
+          _log.warning('loadMyGroups failed for $uid', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
 
   @override
   Stream<List<GroupMember>> watchMembers({required String groupId}) =>
       _membersRef(groupId).snapshots().map(_toMembers);
+
+  @override
+  Future<Result<List<GroupMember>>> loadMembers({required String groupId}) =>
+      withRetry(() async {
+        try {
+          final snapshot = await _membersRef(groupId).get();
+          return Result.ok(_toMembers(snapshot));
+        } on Exception catch (e, s) {
+          _log.warning('loadMembers failed for $groupId', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
 
   @override
   Future<Result<GroupRole?>> myRole({
@@ -243,4 +280,33 @@ class GroupRepositoryFirebase implements GroupRepository {
       // 의도(추방 대 자진 탈퇴)를 코드에서 구별하기 위해서다
       // (`GroupRepository.leave`의 dartdoc 참고).
       removeMember(groupId: groupId, uid: uid);
+
+  @override
+  Future<Result<void>> deleteMembers({
+    required String groupId,
+    required List<String> uids,
+  }) =>
+      withRetry(() async {
+        try {
+          // `GroupRepository.deleteMembers`의 dartdoc 참고 — 소유자의
+          // uid를 섞지 않는 것은 호출부의 책임이다. 섞이면 이 배치
+          // 전체가 거부된다.
+          //
+          // WriteBatch는 쓰기 500개까지만 받는다. 상한을 넘겨 담으면
+          // 커밋 자체가 거부당해 **아무것도** 지워지지 않으므로 끊어서
+          // 커밋한다(`TaskRepositoryFirebase._deleteInBatches`와 같은
+          // 패턴).
+          for (var i = 0; i < uids.length; i += _batchLimit) {
+            final batch = _firestore.batch();
+            for (final uid in uids.skip(i).take(_batchLimit)) {
+              batch.delete(_membersRef(groupId).doc(uid));
+            }
+            await batch.commit();
+          }
+          return const Result.ok(null);
+        } on Exception catch (e, s) {
+          _log.warning('deleteMembers failed for group $groupId', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
 }

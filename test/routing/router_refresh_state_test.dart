@@ -24,6 +24,7 @@ import 'package:kanban_board/data/repositories/group/invite_repository_memory.da
 import 'package:kanban_board/domain/use_cases/group/join_group_use_case.dart';
 import 'package:kanban_board/data/repositories/task/task_repository.dart';
 import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
+import 'package:kanban_board/domain/use_cases/group/delete_group_with_content_use_case.dart';
 import 'package:kanban_board/domain/use_cases/group/set_board_visibility_use_case.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
@@ -111,6 +112,16 @@ Future<GoRouter> _mount(WidgetTester tester, AuthRepository auth) async {
             boardRepository: boards,
             taskRepository: tasks,
             historyRepository: TaskHistoryRepositoryMemory(),
+          ),
+        ),
+        // 계정 탈퇴 화면이 Task 15부터 읽는다 — 심지 않으면 `router.dart`의
+        // `context.read()`가 터진다(위와 같은 이유).
+        Provider.value(
+          value: DeleteGroupWithContentUseCase(
+            boardRepository: boards,
+            taskRepository: tasks,
+            historyRepository: TaskHistoryRepositoryMemory(),
+            groupRepository: groupRepository,
           ),
         ),
         Provider.value(value: const VisibleTasksUseCase()),

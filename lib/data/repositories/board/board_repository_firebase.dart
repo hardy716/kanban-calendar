@@ -221,19 +221,43 @@ class BoardRepositoryFirebase implements BoardRepository {
           final snapshot =
               await _boardsRef.where('ownerId', isEqualTo: ownerId).get();
 
-          // WriteBatch는 쓰기 500개까지만 받는다. 상한을 넘겨 담으면 커밋
-          // 자체가 거부당해 **아무것도** 지워지지 않으므로 끊어서 커밋한다.
-          for (var i = 0; i < snapshot.docs.length; i += _batchLimit) {
-            final batch = _firestore.batch();
-            for (final doc in snapshot.docs.skip(i).take(_batchLimit)) {
-              batch.delete(doc.reference);
-            }
-            await batch.commit();
-          }
+          await _deleteInBatches(snapshot.docs);
           return const Result.ok(null);
         } on Exception catch (e, s) {
           _log.warning('deleteByOwner failed for owner $ownerId', e, s);
           return Result.error(firebaseAppError(e, s));
         }
       });
+
+  @override
+  Future<Result<void>> deleteByGroup({required String groupId}) =>
+      withRetry(() async {
+        try {
+          // `BoardRepository.deleteByGroup`의 dartdoc 참고 — `ownerId` 동등
+          // 만으로는 쿼리 자체가 거부된다. `_groupQuery`를 admin으로 불러
+          // minRole whereIn(셋 전부)을 걸고, 그래서 공개범위와 무관하게
+          // 그룹의 보드를 전부 찾는다.
+          final snapshot = await _groupQuery(groupId, GroupRole.admin).get();
+          await _deleteInBatches(snapshot.docs);
+          return const Result.ok(null);
+        } on Exception catch (e, s) {
+          _log.warning('deleteByGroup failed for group $groupId', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  /// WriteBatch는 쓰기 500개까지만 받는다. 상한을 넘겨 담으면 커밋 자체가
+  /// 거부당해 **아무것도** 지워지지 않으므로 끊어서 커밋한다.
+  /// `TaskRepositoryFirebase._deleteInBatches`와 같은 패턴이다.
+  Future<void> _deleteInBatches(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+  ) async {
+    for (var i = 0; i < docs.length; i += _batchLimit) {
+      final batch = _firestore.batch();
+      for (final doc in docs.skip(i).take(_batchLimit)) {
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
+    }
+  }
 }

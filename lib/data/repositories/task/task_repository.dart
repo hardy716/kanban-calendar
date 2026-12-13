@@ -125,6 +125,16 @@ abstract class TaskRepository {
   /// 닿지 못하는데, 계정이 사라진 뒤에는 아무도 그것을 지울 수 없다.
   Future<Result<void>> deleteByOwner({required String ownerId});
 
+  /// 한 그룹의 태스크를 전부 지운다. `DeleteGroupWithContentUseCase`가
+  /// 쓴다(보드·멤버·그룹 문서보다 먼저 — 그 클래스의 머리말 참고).
+  ///
+  /// **`ownerId == groupOwnerId(groupId)` 동등만으로는 쿼리가 거부된다** —
+  /// `BoardRepository.deleteByGroup`의 dartdoc과 같은 이유다. 구현은
+  /// [GroupRole.admin]의 `allowedMinRoleNames`(셋 전부)를 `minRole`
+  /// whereIn으로 걸어 공개범위와 무관하게 그룹의 태스크를 전부 찾는다 —
+  /// 이 메서드를 부르는 쪽은 항상 그룹 소유자(=admin)라는 전제다.
+  Future<Result<void>> deleteByGroup({required String groupId});
+
   /// 한 보드의 태스크 전부의 `minRole`을 [minRole]로 바꾼다.
   /// `SetBoardVisibilityUseCase`가 보드 공개범위를 바꿀 때 쓴다.
   ///

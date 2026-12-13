@@ -125,6 +125,14 @@
   "password": "Password",
   "pleaseEnterPasswordDot": "Please enter your password.",
   "incorrectPasswordDot": "Incorrect password.",
+  "blockedByGroupOwnershipDot": "You cannot delete your account while you own a group with other members ({groupNames}). Remove all other members from the group management screen first.",
+  "@blockedByGroupOwnershipDot": {
+    "placeholders": {
+      "groupNames": {
+        "type": "String"
+      }
+    }
+  },
   "currentPassword": "Current password",
   "newPassword": "New password",
   "confirmNewPassword": "Confirm new password",

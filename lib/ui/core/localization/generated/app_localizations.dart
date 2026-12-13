@@ -536,6 +536,12 @@ abstract class AppLocalizations {
   /// **'Incorrect password.'**
   String get incorrectPasswordDot;
 
+  /// No description provided for @blockedByGroupOwnershipDot.
+  ///
+  /// In en, this message translates to:
+  /// **'You cannot delete your account while you own a group with other members ({groupNames}). Remove all other members from the group management screen first.'**
+  String blockedByGroupOwnershipDot(String groupNames);
+
   /// No description provided for @currentPassword.
   ///
   /// In en, this message translates to:

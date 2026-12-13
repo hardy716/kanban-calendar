@@ -292,6 +292,17 @@ class InMemoryTaskRepository implements TaskRepository {
     return const Result.ok(null);
   }
 
+  /// `deleteByOwner`와 같은 모양 — `groupOwnerId(groupId)` 태그로 좁혔다.
+  @override
+  Future<Result<void>> deleteByGroup({required String groupId}) async {
+    final failure = failWith;
+    if (failure != null) return Result.error(failure);
+
+    tasksByOwner.remove(groupOwnerId(groupId));
+    _changes.add(null);
+    return const Result.ok(null);
+  }
+
   /// 호출된 (groupId, boardId, minRole)을 전부 적어 둔다 — `Task` 모델에는
   /// `minRole` 필드가 없어(`watchGroupTasks`의 dartdoc 참고) 실제로 값을
   /// 바꿀 수는 없지만, `SetBoardVisibilityUseCase` 같은 호출부가 "이

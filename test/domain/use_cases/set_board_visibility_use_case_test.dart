@@ -85,6 +85,11 @@ class _FailingHistoryRepository implements TaskHistoryRepository {
   Future<Result<void>> deleteByOwner({required String ownerId}) =>
       _delegate.deleteByOwner(ownerId: ownerId);
 
+  /// 이 테스트의 관심사(공개범위 변경 순서)와 무관하다 — 그대로 위임한다.
+  @override
+  Future<Result<void>> deleteByGroup({required String groupId}) =>
+      _delegate.deleteByGroup(groupId: groupId);
+
   @override
   Future<Result<void>> updateMinRoleByBoard({
     required String groupId,

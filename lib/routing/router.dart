@@ -99,6 +99,10 @@ GoRouter router(AuthRepository authRepository) => GoRouter(
                 boardRepository: context.read(),
                 taskRepository: context.read(),
                 historyRepository: context.read(),
+                groupRepository: context.read(),
+                // `_sharedProviders`에 lazy:true로 등록돼 있어 이 화면이
+                // 처음 읽을 때 만들어진다(Task 15).
+                deleteGroupWithContentUseCase: context.read(),
               ),
               viewModel: BoardListViewModel(
                 boardRepository: context.read(),

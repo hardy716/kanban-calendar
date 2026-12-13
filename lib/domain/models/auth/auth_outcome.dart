@@ -95,6 +95,34 @@ class WrongPassword extends DeleteAccountOutcome {
   const WrongPassword();
 }
 
+/// 소유한 그룹에 다른 멤버가 남아 있어 탈퇴를 막았다. **아무것도
+/// 지우지 않았다.**
+///
+/// [WrongPassword]와 같은 경계다 — 서버(Firestore)와 통신이 됐고 "지금은
+/// 안 된다"는 확정된 답을 받았다. 사용자가 할 수 있는 일(다른 멤버를
+/// 내보내거나, 그 멤버들이 그룹을 나가기를 기다리거나)이 있는 상태라
+/// 오류로 뭉개지 않는다 — `TooManyRequests`가 일반 오류와 나뉘는 것과
+/// 같은 이유다.
+///
+/// **왜 블락인가(소유권 이전이 아니라):** 그룹을 지우면 다른 멤버들의
+/// 보드가 함께 사라진다 — 소유자 한 명이 탈퇴했다는 이유로 남의 데이터를
+/// 지우는 것은 파괴적이다. 반대로 소유권을 자동으로 넘기면 받는 사람이
+/// 동의한 적 없는 책임을 떠안는다. 이 앱에는 소유권 이전 기능 자체가
+/// 없고(`ownerId`는 `firestore.rules`의 `ownerUnchanged()`가 생성 시
+/// 고정한다 — Task 3 참고) 그룹 삭제 버튼도 아직 없다. 그래서 이
+/// 메시지가 가리키는 유일한 실제 경로는 "그룹 관리 화면에서 다른
+/// 멤버를 전부 내보내 혼자 남기"다(Task 11의 추방 기능) — 그러면 다음
+/// 탈퇴 시도가 [groupNames]의 그룹을 사라지는 쪽으로 자동 처리한다
+/// (`DeleteGroupWithContentUseCase`). 그 사실을 아는 상태로 내리는
+/// 결정이라는 점이 자동 파괴와 다르다.
+class BlockedByGroupOwnership extends DeleteAccountOutcome {
+  const BlockedByGroupOwnership(this.groupNames);
+
+  /// 다른 멤버가 남아 있어 탈퇴를 막은 그룹들의 이름. 비어 있지 않다 —
+  /// 비었으면 애초에 이 outcome이 나오지 않는다.
+  final List<String> groupNames;
+}
+
 /// 비밀번호 변경 시도가 **성공적으로 끝났을 때** 그 답.
 ///
 /// 현재 비밀번호가 틀린 것은 오류가 아니다 — 서버와 통신이 됐고 답을 받았다.

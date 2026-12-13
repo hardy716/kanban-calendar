@@ -84,6 +84,11 @@ class _FailingHistoryRepository implements TaskHistoryRepository {
 
   /// 이 테스트의 관심사(삭제 순서)와 무관하다 — 그대로 위임한다.
   @override
+  Future<Result<void>> deleteByGroup({required String groupId}) =>
+      _delegate.deleteByGroup(groupId: groupId);
+
+  /// 이 테스트의 관심사(삭제 순서)와 무관하다 — 그대로 위임한다.
+  @override
   Stream<List<TaskHistory>> watchGroupHistory({
     required String groupId,
     required GroupRole myRole,

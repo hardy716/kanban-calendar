@@ -200,5 +200,18 @@ class BoardRepositoryMemory implements BoardRepository {
     return const Result.ok(null);
   }
 
+  /// 데모 빌드의 그룹 삭제 경로. `_sorted`·`watchGroupBoards`와 같은
+  /// `groupOwnerId(groupId)` 태그로 가른다 — Firebase 구현이 `minRole`
+  /// whereIn을 쓰는 것과 메커니즘은 다르지만(단일 사용자 데모에는 역할별
+  /// 접근 조건이 없다), 지우는 범위는 같다.
+  @override
+  Future<Result<void>> deleteByGroup({required String groupId}) async {
+    await _ensureSeeded();
+    final tag = groupOwnerId(groupId);
+    _boards.removeWhere((board) => board.ownerId == tag);
+    _changes.add(null);
+    return const Result.ok(null);
+  }
+
   void dispose() => _changes.close();
 }

@@ -29,6 +29,7 @@ import '../domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import '../domain/use_cases/calendar/calendar_rows_use_case.dart';
 import '../domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
 import '../domain/use_cases/calendar/year_density_use_case.dart';
+import '../domain/use_cases/group/delete_group_with_content_use_case.dart';
 import '../domain/use_cases/group/join_group_use_case.dart';
 import '../domain/use_cases/group/set_board_visibility_use_case.dart';
 import '../domain/use_cases/task/advance_recurring_tasks_use_case.dart';
@@ -228,6 +229,17 @@ List<SingleChildWidget> _sharedProviders(
           boardRepository: context.read(),
           taskRepository: context.read(),
           historyRepository: context.read(),
+        ),
+        lazy: true,
+      ),
+      // 그룹 삭제·계정 탈퇴의 연쇄(Task 15) — 계정 탈퇴 화면(`router.dart`의
+      // `DeleteAccountViewModel` 배선)이 쓴다.
+      Provider(
+        create: (context) => DeleteGroupWithContentUseCase(
+          boardRepository: context.read(),
+          taskRepository: context.read(),
+          historyRepository: context.read(),
+          groupRepository: context.read(),
         ),
         lazy: true,
       ),

@@ -7,12 +7,18 @@
 // 대상으로 영원히 남는다. 그래서 "성공했다"가 아니라 **호출 순서**를 본다.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kanban_board/data/repositories/group/group_repository_memory.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
+import 'package:kanban_board/data/services/model/board_api_model.dart' show groupOwnerId;
+import 'package:kanban_board/data/services/local/local_data_service.dart';
 import 'package:kanban_board/domain/models/auth/auth_outcome.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
+import 'package:kanban_board/domain/models/group/group_member.dart';
+import 'package:kanban_board/domain/models/group/group_role.dart';
 import 'package:kanban_board/domain/models/history/task_history.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
+import 'package:kanban_board/domain/use_cases/group/delete_group_with_content_use_case.dart';
 import 'package:kanban_board/ui/account/view_models/delete_account_viewmodel.dart';
 import 'package:kanban_board/utils/app_error.dart';
 import 'package:kanban_board/utils/result.dart';
@@ -138,6 +144,19 @@ class _Fixture {
   // 아래 전용 그룹(`_RecordingHistory`로 기록)이 검증한다.
   late final history = TaskHistoryRepositoryMemory();
 
+  // 그룹 쪽 상태(Task 15). 이 파일의 기존 '순서' 테스트는 그룹을 하나도
+  // 심지 않는다 — `_handleMyGroups`가 빈 목록을 보고 그대로 통과하므로
+  // `log.calls`에 아무것도 보태지 않는다. 그룹 동작 자체는 아래
+  // "그룹을 소유·멤버로 두고 탈퇴" 전용 그룹에서 직접 심어 검증한다.
+  final local = LocalDataService(ownerId: 'unused-group-local');
+  late final groups = GroupRepositoryMemory(localDataService: local);
+  late final deleteGroupWithContentUseCase = DeleteGroupWithContentUseCase(
+    boardRepository: boards,
+    taskRepository: tasks,
+    historyRepository: history,
+    groupRepository: groups,
+  );
+
   Future<DeleteAccountViewModel> signedIn() async {
     await auth.signIn(email: _email, password: _password);
     expect(auth.userId, _ownerId, reason: '대역이 로그인되지 않았다');
@@ -147,10 +166,13 @@ class _Fixture {
       boardRepository: boards,
       taskRepository: tasks,
       historyRepository: history,
+      groupRepository: groups,
+      deleteGroupWithContentUseCase: deleteGroupWithContentUseCase,
     );
     addTearDown(viewModel.dispose);
     addTearDown(boards.dispose);
     addTearDown(tasks.dispose);
+    addTearDown(local.dispose);
     return viewModel;
   }
 
@@ -267,10 +289,13 @@ void main() {
       boardRepository: fixture.boards,
       taskRepository: fixture.tasks,
       historyRepository: fixture.history,
+      groupRepository: fixture.groups,
+      deleteGroupWithContentUseCase: fixture.deleteGroupWithContentUseCase,
     );
     addTearDown(viewModel.dispose);
     addTearDown(fixture.boards.dispose);
     addTearDown(fixture.tasks.dispose);
+    addTearDown(fixture.local.dispose);
 
     await viewModel.deleteAccount.execute(_password);
 
@@ -304,9 +329,12 @@ void main() {
       boardRepository: fixture.boards,
       taskRepository: fixture.tasks,
       historyRepository: fixture.history,
+      groupRepository: fixture.groups,
+      deleteGroupWithContentUseCase: fixture.deleteGroupWithContentUseCase,
     );
     addTearDown(fixture.boards.dispose);
     addTearDown(fixture.tasks.dispose);
+    addTearDown(fixture.local.dispose);
 
     viewModel.dispose();
 
@@ -381,11 +409,14 @@ void main() {
         boardRepository: fixture.boards,
         taskRepository: fixture.tasks,
         historyRepository: recordingHistory,
+        groupRepository: fixture.groups,
+        deleteGroupWithContentUseCase: fixture.deleteGroupWithContentUseCase,
       );
       await fixture.auth.signIn(email: _email, password: _password);
       addTearDown(viewModel.dispose);
       addTearDown(fixture.boards.dispose);
       addTearDown(fixture.tasks.dispose);
+      addTearDown(fixture.local.dispose);
 
       await viewModel.deleteAccount.execute(_password);
 
@@ -403,11 +434,14 @@ void main() {
         boardRepository: fixture.boards,
         taskRepository: fixture.tasks,
         historyRepository: recordingHistory,
+        groupRepository: fixture.groups,
+        deleteGroupWithContentUseCase: fixture.deleteGroupWithContentUseCase,
       );
       await fixture.auth.signIn(email: _email, password: _password);
       addTearDown(viewModel.dispose);
       addTearDown(fixture.boards.dispose);
       addTearDown(fixture.tasks.dispose);
+      addTearDown(fixture.local.dispose);
 
       await viewModel.deleteAccount.execute(_password);
 
@@ -419,6 +453,170 @@ void main() {
           reason: '데이터가 남았는데 계정이 사라지면 아무도 그것을 지울 수 없다');
       expect(fixture.remainingTasks, 1);
       expect(fixture.remainingBoards, 1);
+    });
+  });
+
+  // Task 15 — 그룹을 소유·멤버로 두고 탈퇴할 때의 세 갈래(필수 검증
+  // 5·6·7). `DeleteGroupWithContentUseCase` 자체의 삭제 **순서**는
+  // 전용 파일(`delete_group_with_content_use_case_test.dart`)이 유발
+  // 실패로 증명한다 — 여기서는 `DeleteAccountViewModel`이 그 세 갈래를
+  // 올바르게 골라 부르는지만 본다.
+  group('그룹을 소유·멤버로 두고 탈퇴', () {
+    test('다른 멤버가 남아 있는 그룹을 소유하고 있으면 막고, 아무것도 지우지 않는다',
+        () async {
+      final fixture = _Fixture();
+      final viewModel = await fixture.signedIn();
+
+      final group = _ok(
+        await fixture.groups.create(ownerId: _ownerId, name: 'Shared Team'),
+      );
+      // 다른 멤버 하나. `GroupRepositoryMemory`에는 초대 없이 멤버를
+      // 더하는 공개 API가 없으므로(가입은 `InviteRepository`의 몫) 공유
+      // `LocalDataService`의 맵을 직접 채운다.
+      fixture.local.groupMembersByGroupId[group.id]!['bob-uid'] = GroupMember(
+        uid: 'bob-uid',
+        groupId: group.id,
+        role: GroupRole.editor,
+        joinedAt: DateTime(2026, 1, 1),
+      );
+      // 그 그룹의 보드 하나 — 막혔다면 이것도 그대로여야 한다.
+      final groupTag = groupOwnerId(group.id);
+      fixture.boards.boardsByOwner[groupTag] = [
+        Board(
+          id: 'gb1',
+          name: 'group board',
+          ownerId: groupTag,
+          createdAt: DateTime(2026, 1, 1),
+          groupId: group.id,
+          minRole: GroupRole.viewer,
+        ),
+      ];
+
+      await viewModel.deleteAccount.execute(_password);
+
+      expect(
+        viewModel.outcome,
+        isA<BlockedByGroupOwnership>().having(
+          (o) => o.groupNames,
+          'groupNames',
+          ['Shared Team'],
+        ),
+      );
+      expect(fixture.auth.deleteAccountCalls, 0);
+      expect(fixture.auth.isAuthenticated, isTrue);
+      // 개인 데이터도, 그룹 데이터도 하나도 건드리지 않았다.
+      expect(fixture.remainingTasks, 1);
+      expect(fixture.remainingBoards, 1);
+      expect(fixture.boards.boardsByOwner[groupTag]?.length, 1);
+      final stillMyGroups =
+          _ok(await fixture.groups.loadMyGroups(uid: _ownerId));
+      expect(stillMyGroups.map((g) => g.id), [group.id]);
+    });
+
+    test('소유한 그룹에 나 혼자뿐이면 계정 탈퇴가 그룹까지(보드·멤버 포함) 지운다',
+        () async {
+      final fixture = _Fixture();
+      final viewModel = await fixture.signedIn();
+
+      final group = _ok(
+        await fixture.groups.create(ownerId: _ownerId, name: 'Solo Team'),
+      );
+      final groupTag = groupOwnerId(group.id);
+      fixture.boards.boardsByOwner[groupTag] = [
+        Board(
+          id: 'gb2',
+          name: 'group board',
+          ownerId: groupTag,
+          createdAt: DateTime(2026, 1, 1),
+          groupId: group.id,
+          minRole: GroupRole.viewer,
+        ),
+      ];
+      fixture.tasks.tasksByOwner[groupTag] = [
+        Task(
+          id: 'gt1',
+          boardId: 'gb2',
+          title: 'group task',
+          status: TaskStatus.backlog,
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      ];
+      await fixture.history.record(
+        ownerId: groupTag,
+        history: TaskHistory(
+          id: 'gs1_20261207',
+          seriesId: 'gs1',
+          boardId: 'gb2',
+          title: 'group history',
+          occurrenceDate: DateTime(2026, 12, 7),
+          done: true,
+        ),
+      );
+
+      await viewModel.deleteAccount.execute(_password);
+
+      expect(viewModel.outcome, isA<AccountDeleted>());
+      // 그룹의 보드·태스크·히스토리·멤버·그룹 문서 전부 사라졌다.
+      expect(fixture.boards.boardsByOwner[groupTag] ?? const [], isEmpty);
+      expect(fixture.tasks.tasksByOwner[groupTag] ?? const [], isEmpty);
+      final remainingGroupHistory = _ok(await fixture.history.loadRange(
+        ownerId: groupTag,
+        from: DateTime(2026, 12, 1),
+        to: DateTime(2026, 12, 31),
+      ));
+      expect(remainingGroupHistory, isEmpty);
+      expect(fixture.local.groupsById.containsKey(group.id), isFalse);
+      expect(
+        fixture.local.groupMembersByGroupId[group.id] ?? const {},
+        isEmpty,
+      );
+      // 개인 데이터도 평소대로 사라졌다.
+      expect(fixture.remainingTasks, 0);
+      expect(fixture.remainingBoards, 0);
+    });
+
+    test('멤버일 뿐인 그룹에서는 내 멤버 문서만 사라지고 그룹·보드는 그대로다',
+        () async {
+      final fixture = _Fixture();
+      final viewModel = await fixture.signedIn();
+      const otherOwnerId = 'uid-other-owner@example.com';
+
+      final group = _ok(
+        await fixture.groups
+            .create(ownerId: otherOwnerId, name: 'Others Team'),
+      );
+      // 나를 그 그룹의 editor 멤버로 직접 심는다 — 위 테스트와 같은 이유로
+      // `LocalDataService`를 직접 채운다.
+      fixture.local.groupMembersByGroupId[group.id]![_ownerId] = GroupMember(
+        uid: _ownerId,
+        groupId: group.id,
+        role: GroupRole.editor,
+        joinedAt: DateTime(2026, 1, 1),
+      );
+      final groupTag = groupOwnerId(group.id);
+      fixture.boards.boardsByOwner[groupTag] = [
+        Board(
+          id: 'gb3',
+          name: 'others board',
+          ownerId: groupTag,
+          createdAt: DateTime(2026, 1, 1),
+          groupId: group.id,
+          minRole: GroupRole.viewer,
+        ),
+      ];
+
+      await viewModel.deleteAccount.execute(_password);
+
+      expect(viewModel.outcome, isA<AccountDeleted>());
+      // 그룹과 그 보드는 그대로다 — 소유자가 아니므로 내가 지울 권리가
+      // 없다.
+      expect(fixture.local.groupsById.containsKey(group.id), isTrue);
+      expect(fixture.boards.boardsByOwner[groupTag]?.length, 1);
+      // 소유자(otherOwnerId)의 멤버 문서는 남고, 내 멤버 문서만 사라졌다.
+      final remainingMembers =
+          fixture.local.groupMembersByGroupId[group.id] ?? const {};
+      expect(remainingMembers.containsKey(_ownerId), isFalse);
+      expect(remainingMembers.containsKey(otherOwnerId), isTrue);
     });
   });
 }

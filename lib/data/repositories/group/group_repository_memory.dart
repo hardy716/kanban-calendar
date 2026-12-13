@@ -72,10 +72,20 @@ class GroupRepositoryMemory implements GroupRepository {
   }
 
   @override
+  Future<Result<List<Group>>> loadMyGroups({required String uid}) async =>
+      Result.ok(_myGroups(uid));
+
+  @override
   Stream<List<GroupMember>> watchMembers({required String groupId}) async* {
     yield _members(groupId);
     yield* _local.groupChanges.stream.map((_) => _members(groupId));
   }
+
+  @override
+  Future<Result<List<GroupMember>>> loadMembers({
+    required String groupId,
+  }) async =>
+      Result.ok(_members(groupId));
 
   @override
   Future<Result<GroupRole?>> myRole({
@@ -174,6 +184,21 @@ class GroupRepositoryMemory implements GroupRepository {
     required String uid,
   }) async {
     _membersByGroup[groupId]?.remove(uid);
+    _local.groupChanges.add(null);
+    return const Result.ok(null);
+  }
+
+  @override
+  Future<Result<void>> deleteMembers({
+    required String groupId,
+    required List<String> uids,
+  }) async {
+    final members = _membersByGroup[groupId];
+    if (members != null) {
+      for (final uid in uids) {
+        members.remove(uid);
+      }
+    }
     _local.groupChanges.add(null);
     return const Result.ok(null);
   }

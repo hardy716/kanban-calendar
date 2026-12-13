@@ -281,6 +281,19 @@ class TaskRepositoryMemory implements TaskRepository {
     return const Result.ok(null);
   }
 
+  /// 데모 빌드의 그룹 삭제 경로. `groupOwnerId(groupId)` 태그로 가른다 —
+  /// [deleteByOwner]와 같은 메커니즘, 범위만 그룹으로 좁혔다.
+  @override
+  Future<Result<void>> deleteByGroup({required String groupId}) async {
+    await _ensureSeeded();
+    final tag = groupOwnerId(groupId);
+    final mine = _owned(tag).map((task) => task.id).toSet();
+    _tasks.removeWhere((task) => mine.contains(task.id));
+    _owners.removeWhere((id, owner) => owner == tag);
+    _changes.add(null);
+    return const Result.ok(null);
+  }
+
   /// 데모 빌드에는 아무것도 하지 않는다 — `Task` 모델에는 애초에
   /// `minRole` 필드가 없다(전송 레이어 전용, `watchGroupTasks`의 dartdoc
   /// 참고). 그룹 보드 공개범위를 바꾸는 화면(Task 12)은 이 메모리 구현

@@ -7,12 +7,19 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kanban_board/data/repositories/group/group_repository.dart';
+import 'package:kanban_board/data/repositories/group/group_repository_memory.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
+import 'package:kanban_board/data/services/local/local_data_service.dart';
 import 'package:kanban_board/domain/models/auth/auth_outcome.dart';
+import 'package:kanban_board/domain/models/group/group_member.dart';
+import 'package:kanban_board/domain/models/group/group_role.dart';
+import 'package:kanban_board/domain/use_cases/group/delete_group_with_content_use_case.dart';
 import 'package:kanban_board/ui/account/widgets/account_menu_button.dart';
 import 'package:kanban_board/ui/account/view_models/change_password_viewmodel.dart';
 import 'package:kanban_board/ui/account/view_models/switch_account_viewmodel.dart';
 import 'package:kanban_board/ui/account/view_models/delete_account_viewmodel.dart';
+import 'package:kanban_board/utils/result.dart';
 
 import '../../helpers/localized.dart';
 
@@ -30,6 +37,12 @@ class _Harness {
   final auth = FakeAuthRepository();
   final boards = InMemoryBoardRepository();
   final tasks = InMemoryTaskRepository();
+  // 명시적으로 들고 있는다 — 그룹에 멤버를 직접 심는 테스트가 이 맵을
+  // 직접 건드려야 하는데, `GroupRepositoryMemory`의 기본 생성자는 이
+  // 인스턴스를 밖에서 보이지 않는 자리에 만든다.
+  final local = LocalDataService(ownerId: 'unused');
+  late final GroupRepository groupRepository =
+      GroupRepositoryMemory(localDataService: local);
 
   late final DeleteAccountViewModel viewModel;
 
@@ -41,6 +54,13 @@ class _Harness {
       boardRepository: boards,
       taskRepository: tasks,
       historyRepository: TaskHistoryRepositoryMemory(),
+      groupRepository: groupRepository,
+      deleteGroupWithContentUseCase: DeleteGroupWithContentUseCase(
+        boardRepository: boards,
+        taskRepository: tasks,
+        historyRepository: TaskHistoryRepositoryMemory(),
+        groupRepository: groupRepository,
+      ),
     );
   }
 
@@ -48,6 +68,7 @@ class _Harness {
     viewModel.dispose();
     boards.dispose();
     tasks.dispose();
+    local.dispose();
   }
 }
 
@@ -183,6 +204,53 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     expect(harness.auth.reauthenticateCalls, 0);
     expect(harness.auth.isAuthenticated, isTrue);
+  });
+
+  testWidgets(
+      '소유한 그룹에 다른 멤버가 남아 있으면 막고, 다이얼로그 안에서 말한다',
+      (tester) async {
+    final harness = await _openViaMenu(tester);
+    final ownerId = harness.auth.userId!;
+
+    // owner를 admin으로 하는 그룹을 만들고 멤버를 하나 더 심는다 —
+    // `GroupRepositoryMemory`에는 "초대 없이 멤버를 더하는" 공개 API가
+    // 없으므로(가입은 `InviteRepository`의 트랜잭션이 하는 일이다) 공유
+    // `LocalDataService`의 맵을 직접 채운다. 이 정도 직접 조작은 이
+    // 테스트의 관심사(탈퇴 화면이 블락을 어떻게 보여 주는가)와 무관하다.
+    final created = await harness.groupRepository
+        .create(ownerId: ownerId, name: 'Shared Team');
+    final group = switch (created) {
+      Ok(:final value) => value,
+      Error(:final error) => fail('그룹 생성 실패: $error'),
+    };
+    harness.local.groupMembersByGroupId[group.id]!['bob-uid'] = GroupMember(
+      uid: 'bob-uid',
+      groupId: group.id,
+      role: GroupRole.editor,
+      joinedAt: DateTime.now(),
+    );
+
+    await _enterPassword(tester, _password);
+    await _tapDelete(tester);
+
+    expect(
+      harness.viewModel.outcome,
+      isA<BlockedByGroupOwnership>().having(
+        (o) => o.groupNames,
+        'groupNames',
+        contains('Shared Team'),
+      ),
+    );
+    // 창은 닫지 않는다 — 사용자가 메시지를 읽어야 한다.
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(_inDialog(
+      'You cannot delete your account while you own a group with '
+      'other members (Shared Team). Remove all other members from '
+      'the group management screen first.',
+    ), findsOneWidget);
+    expect(harness.auth.deleteAccountCalls, 0);
+    expect(harness.auth.isAuthenticated, isTrue,
+        reason: '막혔으면 계정도 데이터도 아무것도 지우지 않는다');
   });
 
   testWidgets('비밀번호는 기본으로 가려져 있다', (tester) async {

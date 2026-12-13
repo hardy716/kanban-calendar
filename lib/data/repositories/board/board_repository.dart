@@ -98,4 +98,19 @@ abstract class BoardRepository {
   /// 태스크까지 지우지는 **않는다** — 두 Repository는 서로를 모른다. 순서를
   /// 정하는 자리는 호출부다(`DeleteAccountViewModel` 머리말 참고).
   Future<Result<void>> deleteByOwner({required String ownerId});
+
+  /// 한 그룹의 보드를 전부 지운다. `DeleteGroupWithContentUseCase`가 쓴다
+  /// (히스토리·태스크 다음, 멤버·그룹 문서보다 먼저 — 그 클래스의 머리말
+  /// 참고).
+  ///
+  /// **`groupId`를 받지만 쿼리는 `ownerId == groupOwnerId(groupId)`로
+  /// 걸지 않는다.** [watchGroupBoards]와 같은 이유로 `minRole` whereIn이
+  /// 접근 조건이다 — 그 필터 없이 `ownerId` 동등만으로 쿼리하면 문서가
+  /// 있어도 permission-denied로 거부된다(Firestore는 쿼리를 필터만 보고
+  /// 검증하는데, `ownerId`가 고정돼도 `groupId`·`minRole`은 필터로
+  /// 묶이지 않으므로 규칙의 `hasRole(resource.data.groupId,
+  /// resource.data.minRole)`을 증명할 수 없다). [GroupRole.admin]으로
+  /// `allowedMinRoleNames`(셋 전부)를 걸어 그 조건을 만족시킨다 — 이
+  /// 메서드를 부르는 쪽은 항상 그룹 소유자(=admin)라는 전제다.
+  Future<Result<void>> deleteByGroup({required String groupId});
 }

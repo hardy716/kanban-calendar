@@ -2,9 +2,12 @@ import 'package:logging/logging.dart';
 
 import '../../../data/repositories/auth/auth_repository.dart';
 import '../../../data/repositories/board/board_repository.dart';
+import '../../../data/repositories/group/group_repository.dart';
 import '../../../data/repositories/history/task_history_repository.dart';
 import '../../../data/repositories/task/task_repository.dart';
 import '../../../domain/models/auth/auth_outcome.dart';
+import '../../../domain/models/group/group.dart';
+import '../../../domain/use_cases/group/delete_group_with_content_use_case.dart';
 import '../../../utils/app_error.dart';
 import '../../../utils/command.dart';
 import '../../../utils/result.dart';
@@ -25,10 +28,14 @@ import '../../../utils/result.dart';
 /// **순서가 이 클래스의 전부다.**
 ///
 /// 1. 비밀번호를 다시 확인한다. 틀리면 아무것도 지우지 않고 돌아간다.
-/// 2. 히스토리를 지운다.
-/// 3. 태스크를 지운다.
-/// 4. 보드를 지운다.
-/// 5. 계정과 사용자 문서를 지운다.
+/// 2. 내가 속한 그룹을 분류한다 — 내가 **소유한** 그룹에 다른 멤버가
+///    남아 있으면 **여기서 멈춘다**(아래 "그룹을 소유하고 있으면" 단락).
+/// 3. 내가 소유했고(이제는 확인됐듯 혼자뿐인) 그룹은 통째로 지운다.
+///    내가 멤버일 뿐인 그룹은 나간다(내 멤버 문서만).
+/// 4. 히스토리를 지운다.
+/// 5. 태스크를 지운다.
+/// 6. 보드를 지운다.
+/// 7. 계정과 사용자 문서를 지운다.
 ///
 /// 계정을 먼저 지우면 토큰이 무효가 되고, 보안 규칙이 모든 문서에
 /// `ownerId == request.auth.uid`를 요구하므로 **그 데이터를 지울 수 있는
@@ -42,18 +49,39 @@ import '../../../utils/result.dart';
 /// 없는 고아가 된다. `TaskRepository.deleteByOwner`의 주석과 같은 함정이다.
 ///
 /// 중간에 실패하면 **계정을 남긴다.** 데이터가 일부 지워진 채로 계정이 살아
-/// 있는 상태는 사용자가 다시 눌러 이어갈 수 있다(2·3·4단계는 멱등이다).
+/// 있는 상태는 사용자가 다시 눌러 이어갈 수 있다(2~6단계는 멱등이다 —
+/// 그룹 삭제·탈퇴도 같은 id를 다시 지우거나 이미 나간 멤버 문서를 다시
+/// 지우는 것이라 몇 번을 다시 돌아도 같은 결과다).
 /// 반대로 계정만 사라지고 데이터가 남은 상태는 누구도 손댈 수 없다.
+///
+/// **그룹을 소유하고 있으면(Task 15의 판단).** 다른 멤버가 남아 있는
+/// 그룹을 소유한 채 탈퇴하면 두 나쁜 선택지뿐이다 — 그룹을 지워 남의
+/// 보드를 함께 없애거나, 소유권을 자동으로 넘겨 받는 사람이 동의한
+/// 적 없는 책임을 지운다. 그래서 **막는다**: 그런 그룹이 하나라도
+/// 있으면 `outcome`이 [BlockedByGroupOwnership]이 되고, **이 호출은
+/// 아무것도 지우지 않는다**(개인 데이터도, 다른 소유 그룹도) — `WrongPassword`
+/// 와 같은 전부-아니면-전무 경계다. 내가 소유한 그룹 중 **혼자뿐인** 것은
+/// 막을 이유가 없다 — 그래서 그 그룹들은 막힌 그룹이 하나도 없을 때만
+/// (2단계가 전부 끝난 뒤) 3단계에서 지운다. [BlockedByGroupOwnership]과
+/// 함께 전달하는 그룹 이름은 "그룹 관리 화면에서 다른 멤버를 전부
+/// 내보내면 혼자가 되어 이 막힘이 풀린다"는 사실을 사용자가 알 수
+/// 있게 하려는 것이다 — 이 앱에는 소유권 이전 기능도 그룹 삭제 버튼도
+/// 아직 없으므로([BlockedByGroupOwnership]의 dartdoc 참고), 그것이 실제로
+/// 쓸 수 있는 유일한 경로다.
 class DeleteAccountViewModel {
   DeleteAccountViewModel({
     required AuthRepository authRepository,
     required BoardRepository boardRepository,
     required TaskRepository taskRepository,
     required TaskHistoryRepository historyRepository,
+    required GroupRepository groupRepository,
+    required DeleteGroupWithContentUseCase deleteGroupWithContentUseCase,
   })  : _auth = authRepository,
         _boards = boardRepository,
         _tasks = taskRepository,
-        _history = historyRepository {
+        _history = historyRepository,
+        _groups = groupRepository,
+        _deleteGroupWithContent = deleteGroupWithContentUseCase {
     deleteAccount = Command1(_deleteAccount);
   }
 
@@ -61,6 +89,8 @@ class DeleteAccountViewModel {
   final BoardRepository _boards;
   final TaskRepository _tasks;
   final TaskHistoryRepository _history;
+  final GroupRepository _groups;
+  final DeleteGroupWithContentUseCase _deleteGroupWithContent;
   final _log = Logger('DeleteAccountViewModel');
 
   /// 인자는 확인용 비밀번호다. 성공하면 [outcome]으로 답이 나온다.
@@ -97,6 +127,19 @@ class DeleteAccountViewModel {
         break;
     }
 
+    final groupsHandled = await _handleMyGroups(ownerId);
+    switch (groupsHandled) {
+      case Error<bool>(:final error):
+        _log.warning('group handling failed, keeping account: $error');
+        return Result.error(error);
+      case Ok<bool>(value: false):
+        // 막혔다 — outcome은 _handleMyGroups가 이미 채웠다. 아무것도
+        // 지우지 않았다.
+        return const Result.ok(null);
+      case Ok<bool>():
+        break;
+    }
+
     final historyDeleted = await _history.deleteByOwner(ownerId: ownerId);
     if (historyDeleted case Error<void>(:final error)) {
       _log.warning('history deletion failed, keeping account: $error');
@@ -123,6 +166,87 @@ class DeleteAccountViewModel {
 
     _outcome = const AccountDeleted();
     return const Result.ok(null);
+  }
+
+  /// 내가 속한 그룹을 소유/멤버로 가르고, 클래스 머리말의 판단대로
+  /// 처리한다. 돌려주는 `bool`은 "나머지 탈퇴를 계속해도 되는가"다 —
+  /// `false`면 [_outcome]에 [BlockedByGroupOwnership]을 채워 뒀고, 호출부는
+  /// 거기서 멈춰야 한다.
+  ///
+  /// **검사를 먼저 전부 끝내고, 그 뒤에만 지운다.** 그룹 A는 혼자뿐이라
+  /// 지우는 중에 그룹 B가 다른 멤버 때문에 막혔다는 것을 알게 되면,
+  /// 이미 지운 A를 되돌릴 수 없다 — "막히면 아무것도 지우지 않는다"는
+  /// 약속이 깨진다. 그래서 먼저 전부 분류·확인하고, 막는 것이 하나도
+  /// 없을 때만 지우기 시작한다.
+  Future<Result<bool>> _handleMyGroups(String ownerId) async {
+    final myGroupsLoaded = await _groups.loadMyGroups(uid: ownerId);
+    final List<Group> myGroups;
+    switch (myGroupsLoaded) {
+      case Error(:final error):
+        _log.warning('loadMyGroups failed: $error');
+        return Result.error(error);
+      case Ok(:final value):
+        myGroups = value;
+    }
+
+    final owned = <Group>[];
+    final memberOnly = <Group>[];
+    for (final group in myGroups) {
+      if (group.ownerId == ownerId) {
+        owned.add(group);
+      } else {
+        memberOnly.add(group);
+      }
+    }
+
+    // 소유한 그룹마다 멤버 수를 먼저 **전부** 확인한다 — 하나라도 다른
+    // 멤버가 있으면 지우기 시작하기 전에 막아야 한다(이 메서드의
+    // 머리말 참고).
+    final blockingNames = <String>[];
+    for (final group in owned) {
+      final membersLoaded = await _groups.loadMembers(groupId: group.id);
+      switch (membersLoaded) {
+        case Error(:final error):
+          _log.warning(
+            'loadMembers failed for ${group.id}, keeping account: $error',
+          );
+          return Result.error(error);
+        case Ok(:final value):
+          if (value.length > 1) blockingNames.add(group.name);
+      }
+    }
+
+    if (blockingNames.isNotEmpty) {
+      _outcome = BlockedByGroupOwnership(List.unmodifiable(blockingNames));
+      return const Result.ok(false);
+    }
+
+    // 막는 그룹이 없다 — 소유한 그룹은(확인됐듯 전부 혼자뿐이다) 통째로
+    // 지우고, 멤버일 뿐인 그룹은 나간다.
+    for (final group in owned) {
+      final deleted = await _deleteGroupWithContent(
+        groupId: group.id,
+        ownerId: ownerId,
+      );
+      if (deleted case Error(:final error)) {
+        _log.warning(
+          'owned group ${group.id} deletion failed, keeping account: $error',
+        );
+        return Result.error(error);
+      }
+    }
+
+    for (final group in memberOnly) {
+      final left = await _groups.leave(groupId: group.id, uid: ownerId);
+      if (left case Error(:final error)) {
+        _log.warning(
+          'leaving group ${group.id} failed, keeping account: $error',
+        );
+        return Result.error(error);
+      }
+    }
+
+    return const Result.ok(true);
   }
 
   /// [deleteAccount]가 들고 있는 리스너를 끊는다.

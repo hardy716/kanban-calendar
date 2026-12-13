@@ -1864,3 +1864,271 @@ describe('규칙 조회 제한 — taskHistory 컬렉션 재확인 (Task 7)', ()
     assert.equal(snap.size, 1);
   });
 });
+
+// Plan 03 Task 15 — 그룹 삭제·계정 탈퇴의 연쇄.
+//
+// 지금까지의 모든 describe는 "이 한 번의 쓰기가 되는가/안 되는가"를
+// 본다. 여기서는 **여러 쓰기를 특정 순서로 실행했을 때 그 순서 자체가
+// 규칙에 의해 강제되는가**를 본다 — `DeleteGroupWithContentUseCase`의
+// 머리말이 설명하는 비대칭(소유자 자신의 멤버 문서는 그룹 문서가 사라진
+// 뒤에만 지울 수 있다)은 Dart 코드를 아무리 읽어도 보이지 않고, 실제
+// 요청을 순서대로 쏴 봐야만 드러난다.
+describe('그룹 삭제·계정 탈퇴의 연쇄 (Task 15)', () => {
+  // 필수 검증 2 — 순서를 유발 실패로 증명한다.
+  //
+  // 이 테스트가 이 섹션의 핵심이다. `isGroupOwner(gid, uid)`는 그룹
+  // 문서를 `get()`으로 본다 — 그룹 문서가 아직 있고 그 ownerId가 uid와
+  // 같으면 참이고, 멤버 삭제 규칙의 `!isGroupOwner(gid, uid)`가 거짓이
+  // 되어 **소유자 자신의 멤버 문서 삭제는 그룹 문서가 남아 있는 동안
+  // 항상 거부된다.** 그룹 문서를 지운 뒤에는 `exists(...)`가 거짓이 되어
+  // 그제서야 허용된다. 두 호출을 **같은 테스트, 같은 상태 위에서** 순서만
+  // 바꿔 돌려 그 비대칭을 직접 보여준다 — 대조군 없이 "된다"만 보면
+  // 이 비대칭이 실제로 작동하고 있다는 증거가 안 된다.
+  test(
+    '소유자 자신의 멤버 문서는 그룹 문서가 있는 동안 못 지운다 — ' +
+      '그룹 문서를 지운 뒤에는 지울 수 있다',
+    async () => {
+      await seed(`groups/${GID}`, groupDoc(ALICE));
+      await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+
+      // 대조군: 그룹 문서가 아직 있다. admin이어도, 본인이어도 안 된다.
+      await assertFails(
+        deleteDoc(doc(verified(ALICE), `groups/${GID}/members/${ALICE}`)),
+      );
+
+      // 그룹 문서를 지운다 — 소유자만 할 수 있는 그 삭제.
+      await assertSucceeds(deleteDoc(doc(verified(ALICE), `groups/${GID}`)));
+
+      // 이제는 된다 — exists(groups/{gid})가 거짓이라 isGroupOwner도
+      // 거짓, !isGroupOwner가 참이 된다.
+      await assertSucceeds(
+        deleteDoc(doc(verified(ALICE), `groups/${GID}/members/${ALICE}`)),
+      );
+    },
+  );
+
+  // 위와 같은 비대칭을 반대로도 고정한다 — 그룹 문서가 사라지기 **전**
+  // 상태만 떼어 놓고 봐도 똑같이 거부돼야, 위 테스트의 첫 단정이 "어쩌다
+  // 통과한 것"이 아니라 재현 가능한 규칙임을 보여준다. 관리자가 남의
+  // 관점에서 시도해도(소유자 본인이 아니어도) 마찬가지다.
+  test('다른 관리자도 소유자의 멤버 문서를 그룹이 있는 동안은 못 지운다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await seed(`groups/${GID}/members/${BOB}`, membership(BOB, GID, 'admin'));
+
+    await assertFails(
+      deleteDoc(doc(verified(BOB), `groups/${GID}/members/${ALICE}`)),
+    );
+  });
+
+  // 필수 검증 1 — 그룹 삭제 후 보드·태스크·히스토리·멤버 문서가 하나도
+  // 남지 않는다. `DeleteGroupWithContentUseCase`가 실제로 호출하는 순서
+  // (히스토리 → 태스크 → 보드 → 다른 멤버 → 그룹 문서 → 소유자 자신의
+  // 멤버 문서) 그대로, 매 단계를 `assertSucceeds`로 확인하면서 돌린다 —
+  // 이 연쇄가 규칙 위에서 끝까지 막히지 않고 간다는 것 자체가 핵심이다.
+  test('그룹 삭제 연쇄를 실제 순서로 끝까지 돌리면 전부 지워진다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await seed(`groups/${GID}/members/${BOB}`, membership(BOB, GID, 'editor'));
+    await seed('boards/gb1', groupBoard(GID, { minRole: 'viewer' }));
+    await seed('tasks/gt1', groupTask(GID, { minRole: 'viewer' }));
+    await seed('taskHistory/gh1', groupHistory(GID, { minRole: 'viewer' }));
+
+    const db = verified(ALICE);
+    await assertSucceeds(deleteDoc(doc(db, 'taskHistory/gh1')));
+    await assertSucceeds(deleteDoc(doc(db, 'tasks/gt1')));
+    await assertSucceeds(deleteDoc(doc(db, 'boards/gb1')));
+    await assertSucceeds(deleteDoc(doc(db, `groups/${GID}/members/${BOB}`)));
+    await assertSucceeds(deleteDoc(doc(db, `groups/${GID}`)));
+    await assertSucceeds(deleteDoc(doc(db, `groups/${GID}/members/${ALICE}`)));
+
+    // 규칙을 우회해 raw로 확인한다 — 전부 지워졌으니 verified() 경로로는
+    // (그룹 문서가 없어 membershipPath도 없다) 더 이상 아무것도 못 읽는다.
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const raw = ctx.firestore();
+      assert.equal((await getDoc(doc(raw, `groups/${GID}`))).exists(), false);
+      assert.equal(
+        (await getDoc(doc(raw, `groups/${GID}/members/${ALICE}`))).exists(),
+        false,
+      );
+      assert.equal(
+        (await getDoc(doc(raw, `groups/${GID}/members/${BOB}`))).exists(),
+        false,
+      );
+      assert.equal((await getDoc(doc(raw, 'boards/gb1'))).exists(), false);
+      assert.equal((await getDoc(doc(raw, 'tasks/gt1'))).exists(), false);
+      assert.equal((await getDoc(doc(raw, 'taskHistory/gh1'))).exists(), false);
+    });
+  });
+
+  // 필수 검증 3 — 다른 그룹은 건드리지 않는다. 같은 모양의 두 번째 그룹을
+  // 심고, 첫 그룹만 지운 뒤 두 번째가 전부 그대로인지 그 소유자(CAROL)
+  // 시점에서 직접 읽어 확인한다.
+  test('다른 그룹의 보드·태스크·히스토리·멤버는 그대로다', async () => {
+    const CAROL = 'carol-uid';
+    const GID2 = 'g2';
+
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await seed('boards/gb1', groupBoard(GID, { minRole: 'viewer' }));
+    await seed('tasks/gt1', groupTask(GID, { minRole: 'viewer' }));
+    await seed('taskHistory/gh1', groupHistory(GID, { minRole: 'viewer' }));
+
+    await seed(`groups/${GID2}`, groupDoc(CAROL));
+    await seed(`groups/${GID2}/members/${CAROL}`, membership(CAROL, GID2, 'admin'));
+    await seed('boards/gb2', groupBoard(GID2, { minRole: 'viewer' }));
+    await seed('tasks/gt2', groupTask(GID2, { minRole: 'viewer', boardId: 'gb2' }));
+    await seed('taskHistory/gh2', groupHistory(GID2, { minRole: 'viewer', boardId: 'gb2' }));
+
+    const db = verified(ALICE);
+    await assertSucceeds(deleteDoc(doc(db, 'taskHistory/gh1')));
+    await assertSucceeds(deleteDoc(doc(db, 'tasks/gt1')));
+    await assertSucceeds(deleteDoc(doc(db, 'boards/gb1')));
+    await assertSucceeds(deleteDoc(doc(db, `groups/${GID}`)));
+    await assertSucceeds(deleteDoc(doc(db, `groups/${GID}/members/${ALICE}`)));
+
+    const carolDb = verified(CAROL);
+    await assertSucceeds(getDoc(doc(carolDb, `groups/${GID2}`)));
+    await assertSucceeds(getDoc(doc(carolDb, 'boards/gb2')));
+    await assertSucceeds(getDoc(doc(carolDb, 'tasks/gt2')));
+    await assertSucceeds(getDoc(doc(carolDb, 'taskHistory/gh2')));
+    await assertSucceeds(
+      getDoc(doc(carolDb, `groups/${GID2}/members/${CAROL}`)),
+    );
+  });
+
+  // 필수 검증 4 — 개인 보드·태스크를 건드리지 않는다. 그룹 연쇄가 지우는
+  // 것은 `ownerId == "group:<gid>"` 문서뿐이고, 개인 문서(`ownerId == uid`)
+  // 는 애초에 이 연쇄가 쿼리하는 범위 밖이다 — 그것을 직접 보여준다.
+  test('개인 보드·태스크는 그대로다', async () => {
+    await seed(`groups/${GID}`, groupDoc(ALICE));
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await seed('boards/gb1', groupBoard(GID, { minRole: 'viewer' }));
+    await seed('boards/pb1', board(ALICE, { name: 'personal' }));
+    await seed('tasks/pt1', task(ALICE, { boardId: 'pb1' }));
+
+    const db = verified(ALICE);
+    await assertSucceeds(deleteDoc(doc(db, 'boards/gb1')));
+    await assertSucceeds(deleteDoc(doc(db, `groups/${GID}`)));
+    await assertSucceeds(deleteDoc(doc(db, `groups/${GID}/members/${ALICE}`)));
+
+    await assertSucceeds(getDoc(doc(db, 'boards/pb1')));
+    await assertSucceeds(getDoc(doc(db, 'tasks/pt1')));
+  });
+
+  // 필수 검증 5 — 멤버일 뿐인 사람이 탈퇴하면 자기 멤버 문서만 사라지고
+  // 그룹·보드는 그대로다. 소유자가 아니므로 `isGroupOwner`가 거짓이라
+  // 그룹 문서의 존재 여부와 무관하게(애초에 제약이 걸리지 않는다) 바로
+  // 지울 수 있다 — 소유자 쪽과 대조되는 지점이다.
+  test('멤버일 뿐인 사람이 나가면 자기 멤버 문서만 사라지고 그룹·보드는 그대로다',
+    async () => {
+      await seed(`groups/${GID}`, groupDoc(ALICE));
+      await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+      await seed(`groups/${GID}/members/${BOB}`, membership(BOB, GID, 'editor'));
+      await seed('boards/gb1', groupBoard(GID, { minRole: 'viewer' }));
+
+      await assertSucceeds(
+        deleteDoc(doc(verified(BOB), `groups/${GID}/members/${BOB}`)),
+      );
+
+      await assertSucceeds(getDoc(doc(verified(ALICE), `groups/${GID}`)));
+      await assertSucceeds(getDoc(doc(verified(ALICE), 'boards/gb1')));
+      await assertSucceeds(
+        getDoc(doc(verified(ALICE), `groups/${GID}/members/${ALICE}`)),
+      );
+    });
+
+  // 그룹 삭제 후 전 멤버(BOB)의 "내 그룹 목록"(collectionGroup('members')
+  // .where('uid','==',BOB)) — GroupRepository.watchMyGroups/loadMyGroups가
+  // 쓰는 바로 그 쿼리 — 가 더는 이 그룹을 나열하지 않는다. BOB의 멤버
+  // 문서 자체가 연쇄의 "다른 멤버" 단계에서 지워지므로, 쿼리 결과에서
+  // 그 문서 자체가 사라진다.
+  test('그룹 삭제 후 전 멤버의 "내 그룹" collectionGroup 쿼리에 더는 뜨지 않는다',
+    async () => {
+      await seed(`groups/${GID}`, groupDoc(ALICE));
+      await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+      await seed(`groups/${GID}/members/${BOB}`, membership(BOB, GID, 'editor'));
+
+      // 지우기 전 — BOB에게 이 그룹이 보인다(대조군).
+      const before = await assertSucceeds(getDocs(
+        query(collectionGroup(verified(BOB), 'members'), where('uid', '==', BOB)),
+      ));
+      assert.equal(before.size, 1);
+
+      const db = verified(ALICE);
+      await assertSucceeds(deleteDoc(doc(db, `groups/${GID}/members/${BOB}`)));
+      await assertSucceeds(deleteDoc(doc(db, `groups/${GID}`)));
+      await assertSucceeds(deleteDoc(doc(db, `groups/${GID}/members/${ALICE}`)));
+
+      const after = await assertSucceeds(getDocs(
+        query(collectionGroup(verified(BOB), 'members'), where('uid', '==', BOB)),
+      ));
+      assert.equal(after.size, 0, '탈퇴·삭제된 멤버 문서는 더 이상 쿼리에 잡히면 안 된다');
+    });
+
+  // `BoardRepository.deleteByGroup`·`TaskRepository.deleteByGroup`·
+  // `TaskHistoryRepository.deleteByGroup`이 실제로 쓰는 쿼리 모양(groupId
+  // 동등 + minRole whereIn — admin 범위라 셋 전부)이 LIST 쿼리로도
+  // 통과하는가. 단건 delete(위 테스트들)는 매번 특정 문서 하나를 가리켜
+  // 이 "쿼리 자체의 모양"을 보지 못한다 — 쿼리는 문서가 아니라 필터로
+  // 검증되므로 별도로 확인해야 한다.
+  test('admin 범위(minRole 셋 전부)로 그룹의 보드·태스크·히스토리를 쿼리로 전부 찾는다',
+    async () => {
+      await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+      await seed('boards/gb-v', groupBoard(GID, { minRole: 'viewer' }));
+      await seed('boards/gb-e', groupBoard(GID, { minRole: 'editor' }));
+      await seed('boards/gb-a', groupBoard(GID, { minRole: 'admin' }));
+      await seed('tasks/gt-v', groupTask(GID, { minRole: 'viewer' }));
+      await seed('tasks/gt-a', groupTask(GID, { minRole: 'admin' }));
+      await seed('taskHistory/gh-v', groupHistory(GID, { minRole: 'viewer' }));
+      await seed('taskHistory/gh-a', groupHistory(GID, { minRole: 'admin' }));
+
+      const db = verified(ALICE);
+      const adminMinRoles = ['viewer', 'editor', 'admin'];
+
+      const boardsSnap = await assertSucceeds(getDocs(query(
+        collection(db, 'boards'),
+        where('groupId', '==', GID),
+        where('minRole', 'in', adminMinRoles),
+      )));
+      assert.equal(boardsSnap.size, 3);
+
+      const tasksSnap = await assertSucceeds(getDocs(query(
+        collection(db, 'tasks'),
+        where('groupId', '==', GID),
+        where('minRole', 'in', adminMinRoles),
+      )));
+      assert.equal(tasksSnap.size, 2);
+
+      const historySnap = await assertSucceeds(getDocs(query(
+        collection(db, 'taskHistory'),
+        where('groupId', '==', GID),
+        where('minRole', 'in', adminMinRoles),
+      )));
+      assert.equal(historySnap.size, 2);
+    });
+
+  // **발견된 기존 위험(Task 12).** `TaskRepositoryFirebase.
+  // updateMinRoleByBoard`·`TaskHistoryRepositoryFirebase.updateMinRoleByBoard`
+  // 는 `where('ownerId','==',groupOwnerId(gid)).where('boardId','==',boardId)`
+  // 로 쿼리한다 — `groupId`도 `minRole`도 걸지 않는다. 위 설명대로
+  // `ownerId` 동등만으로는 `isGroupDoc(resource.data) &&
+  // hasRole(resource.data.groupId, resource.data.minRole)` 쪽을 증명할
+  // 길이 없다(groupId·minRole 둘 다 쿼리로 묶이지 않는다). 이 테스트가
+  // 그 쿼리 모양을 그대로 재현해 실제로 거부되는지 확인한다 — 이 Task의
+  // 범위(Task 12 코드 수정)는 아니므로 **고치지 않고 보고만 한다.**
+  test(
+    '[발견] ownerId만으로 그룹 쿼리하면 거부된다 — Task 12의 updateMinRoleByBoard가 쓰는 모양',
+    async () => {
+      await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+      await seed('tasks/gt1', groupTask(GID, { minRole: 'viewer', boardId: 'gb1' }));
+
+      const db = verified(ALICE);
+      await assertFails(getDocs(query(
+        collection(db, 'tasks'),
+        where('ownerId', '==', `group:${GID}`),
+        where('boardId', '==', 'gb1'),
+      )));
+    },
+  );
+});

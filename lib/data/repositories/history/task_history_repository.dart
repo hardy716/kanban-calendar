@@ -66,6 +66,20 @@ abstract class TaskHistoryRepository {
   /// 그것을 지울 수 없다. `TaskRepository.deleteByOwner`와 같은 이유다.
   Future<Result<void>> deleteByOwner({required String ownerId});
 
+  /// 한 그룹의 기록을 전부 지운다. `DeleteGroupWithContentUseCase`가
+  /// 쓴다(태스크 다음, 보드·멤버·그룹 문서보다 먼저 — 그 클래스의 머리말
+  /// 참고).
+  ///
+  /// [watchRange]와 달리 날짜 범위를 받지 않는다 — 그룹을 지울 때는
+  /// 과거·미래를 가리지 않고 전부 지운다. `deleteByOwner`가 날짜 범위
+  /// 없이 전부 지우는 것과 같다.
+  ///
+  /// **`ownerId == groupOwnerId(groupId)` 동등만으로는 쿼리가 거부된다** —
+  /// `BoardRepository.deleteByGroup`의 dartdoc과 같은 이유다. 구현은
+  /// [GroupRole.admin]의 `allowedMinRoleNames`(셋 전부)를 `minRole`
+  /// whereIn으로 걸어 공개범위와 무관하게 그룹의 기록을 전부 찾는다.
+  Future<Result<void>> deleteByGroup({required String groupId});
+
   /// 한 보드의 기록 전부의 `minRole`을 [minRole]로 바꾼다.
   /// `SetBoardVisibilityUseCase`가 보드 공개범위를 바꿀 때 쓴다 —
   /// `TaskRepository.updateMinRoleByBoard`와 같은 이유(비정규화된 값을

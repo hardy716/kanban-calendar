@@ -101,6 +101,15 @@ class TaskHistoryRepositoryMemory implements TaskHistoryRepository {
     return const Result.ok(null);
   }
 
+  /// 데모 빌드의 그룹 삭제 경로. `watchGroupHistory`와 같은
+  /// `groupOwnerId(groupId)` 태그로 가른다.
+  @override
+  Future<Result<void>> deleteByGroup({required String groupId}) async {
+    _byOwner.remove(groupOwnerId(groupId));
+    _controller.add(null);
+    return const Result.ok(null);
+  }
+
   /// 데모 빌드에는 아무것도 하지 않는다 — `TaskHistory` 모델에는
   /// `minRole` 필드가 없다(`TaskRepositoryMemory.updateMinRoleByBoard`와
   /// 같은 이유). 단일 사용자 데모에는 숨기고 드러낼 범위가 없다.

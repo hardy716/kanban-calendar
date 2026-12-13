@@ -363,4 +363,85 @@ void main() {
       expect(loaded.map((h) => h.title), ['in']);
     });
   });
+
+  // Task 15 — 그룹 삭제 연쇄가 쓰는 `deleteByGroup`. `watchGroupHistory`
+  // 블록의 경고가 그대로 적용된다(FakeFirebaseFirestore는 규칙을 모른다).
+  group('deleteByGroup', () {
+    Future<String> seedGroup({
+      required String groupId,
+      required GroupRole minRole,
+      DateTime? occurrenceDate,
+      String title = 'group history',
+      String seriesId = 's1',
+    }) async {
+      final data = <String, dynamic>{
+        'ownerId': groupOwnerId(groupId),
+        'groupId': groupId,
+        'minRole': minRole.name,
+        'seriesId': seriesId,
+        'boardId': 'gb1',
+        'title': title,
+        'occurrenceDate':
+            Timestamp.fromDate(occurrenceDate ?? DateTime(2026, 12, 7)),
+        'done': false,
+      };
+      final ref = await firestore.collection('taskHistory').add(data);
+      return ref.id;
+    }
+
+    test('그룹의 기록을 날짜·공개범위와 무관하게 전부 지운다', () async {
+      await seedGroup(
+        groupId: 'g1',
+        minRole: GroupRole.viewer,
+        occurrenceDate: DateTime(2020, 1, 1),
+        title: 'old',
+      );
+      await seedGroup(
+        groupId: 'g1',
+        minRole: GroupRole.admin,
+        occurrenceDate: DateTime(2030, 1, 1),
+        title: 'future',
+      );
+
+      expect(await repo.deleteByGroup(groupId: 'g1'), isA<Ok<void>>());
+
+      final remaining =
+          await firestore.collection('taskHistory').where('groupId', isEqualTo: 'g1').get();
+      expect(remaining.docs, isEmpty);
+    });
+
+    test('다른 그룹과 개인 기록은 건드리지 않는다', () async {
+      await seedGroup(groupId: 'g1', minRole: GroupRole.viewer, title: 'mine');
+      await seedGroup(groupId: 'g2', minRole: GroupRole.viewer, title: 'other');
+      await repo.record(
+        ownerId: 'u1',
+        history: entry(date: DateTime(2026, 12, 7)).copyWith(title: 'personal'),
+      );
+
+      expect(await repo.deleteByGroup(groupId: 'g1'), isA<Ok<void>>());
+
+      final remaining = await firestore.collection('taskHistory').get();
+      expect(
+        remaining.docs.map((doc) => doc.data()['title']).toSet(),
+        {'other', 'personal'},
+      );
+    });
+
+    test('500개 한도를 넘겨 끊어 커밋한다', () async {
+      for (var i = 0; i < 501; i++) {
+        await seedGroup(
+          groupId: 'g1',
+          minRole: GroupRole.viewer,
+          seriesId: 's$i',
+          title: 'h$i',
+        );
+      }
+      await seedGroup(groupId: 'g2', minRole: GroupRole.viewer, title: 'keep');
+
+      expect(await repo.deleteByGroup(groupId: 'g1'), isA<Ok<void>>());
+
+      final remaining = await firestore.collection('taskHistory').get();
+      expect(remaining.docs.map((doc) => doc.data()['title']), ['keep']);
+    });
+  });
 }

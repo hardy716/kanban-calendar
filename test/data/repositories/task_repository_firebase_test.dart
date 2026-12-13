@@ -560,4 +560,68 @@ void main() {
       expect(doc.data()!['minRole'], 'editor');
     });
   });
+
+  // Task 15 — 그룹 삭제 연쇄가 쓰는 `deleteByGroup`. `watchGroupTasks`
+  // 블록의 경고가 그대로 적용된다(FakeFirebaseFirestore는 규칙을 모른다).
+  group('deleteByGroup', () {
+    Future<String> seedGroup({
+      required String groupId,
+      required GroupRole minRole,
+      String boardId = 'gb1',
+      String title = 'group task',
+    }) async {
+      final data = <String, dynamic>{
+        'ownerId': groupOwnerId(groupId),
+        'groupId': groupId,
+        'minRole': minRole.name,
+        'boardId': boardId,
+        'title': title,
+        'description': '',
+        'status': TaskStatus.backlog.name,
+        'createdAt': Timestamp.fromDate(DateTime(2026, 1, 1)),
+      };
+      final ref = await tasks().add(data);
+      return ref.id;
+    }
+
+    test('그룹의 태스크를 보드·공개범위와 무관하게 전부 지운다', () async {
+      await seedGroup(
+          groupId: 'g1', minRole: GroupRole.viewer, boardId: 'b1', title: 'v');
+      await seedGroup(
+          groupId: 'g1', minRole: GroupRole.editor, boardId: 'b2', title: 'e');
+      await seedGroup(
+          groupId: 'g1', minRole: GroupRole.admin, boardId: 'b3', title: 'a');
+
+      expect(await repository.deleteByGroup(groupId: 'g1'), isA<Ok<void>>());
+
+      final remaining = await tasks().where('groupId', isEqualTo: 'g1').get();
+      expect(remaining.docs, isEmpty);
+    });
+
+    test('다른 그룹과 개인 태스크는 건드리지 않는다', () async {
+      await seedGroup(groupId: 'g1', minRole: GroupRole.viewer, title: 'mine');
+      await seedGroup(groupId: 'g2', minRole: GroupRole.viewer, title: 'other');
+      await seed(ownerId: 'o1', boardId: 'b1', title: 'personal');
+
+      expect(await repository.deleteByGroup(groupId: 'g1'), isA<Ok<void>>());
+
+      final remaining = await tasks().get();
+      expect(
+        remaining.docs.map((doc) => doc.data()['title']).toSet(),
+        {'other', 'personal'},
+      );
+    });
+
+    test('500개 한도를 넘겨 끊어 커밋한다', () async {
+      for (var i = 0; i < 501; i++) {
+        await seedGroup(groupId: 'g1', minRole: GroupRole.viewer, title: 't$i');
+      }
+      await seedGroup(groupId: 'g2', minRole: GroupRole.viewer, title: 'keep');
+
+      expect(await repository.deleteByGroup(groupId: 'g1'), isA<Ok<void>>());
+
+      final remaining = await tasks().get();
+      expect(remaining.docs.map((doc) => doc.data()['title']), ['keep']);
+    });
+  });
 }

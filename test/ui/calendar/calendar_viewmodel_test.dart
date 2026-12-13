@@ -117,6 +117,12 @@ class _RecordingHistoryRepository implements TaskHistoryRepository {
   Future<Result<void>> deleteByOwner({required String ownerId}) async =>
       const Result.ok(null);
 
+  /// 이 대역은 개인 범위 스코프 전환만 본다 — 그룹 삭제는 이 테스트의
+  /// 관심사가 아니다.
+  @override
+  Future<Result<void>> deleteByGroup({required String groupId}) async =>
+      const Result.ok(null);
+
   /// 이 대역은 개인 범위 스코프 전환만 본다 — 그룹 쿼리는 이 테스트의
   /// 관심사가 아니다. 빈 스트림이면 충분하다.
   @override

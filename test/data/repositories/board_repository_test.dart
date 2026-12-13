@@ -207,6 +207,17 @@ class InMemoryBoardRepository implements BoardRepository {
     return const Result.ok(null);
   }
 
+  /// `deleteByOwner`와 같은 모양 — `groupOwnerId(groupId)` 태그로 좁혔다.
+  @override
+  Future<Result<void>> deleteByGroup({required String groupId}) async {
+    final failure = failWith;
+    if (failure != null) return Result.error(failure);
+
+    boardsByOwner.remove(groupOwnerId(groupId));
+    _changes.add(null);
+    return const Result.ok(null);
+  }
+
   void dispose() => _changes.close();
 }
 

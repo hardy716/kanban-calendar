@@ -163,6 +163,27 @@ class TaskHistoryRepositoryFirebase implements TaskHistoryRepository {
         }
       });
 
+  @override
+  Future<Result<void>> deleteByGroup({required String groupId}) =>
+      withRetry(() async {
+        try {
+          // `TaskHistoryRepository.deleteByGroup`의 dartdoc 참고 —
+          // `occurrenceDate` 범위 없이, `minRole` whereIn(admin이라
+          // 셋 전부)만으로 그룹의 기록을 전부 찾는다. `_groupRangeQuery`를
+          // 쓰지 않는 이유는 그게 날짜 범위를 **필수로** 받기 때문이다 —
+          // 여기서는 전체를 지운다.
+          final snapshot = await _ref
+              .where('groupId', isEqualTo: groupId)
+              .where('minRole', whereIn: GroupRole.admin.allowedMinRoleNames)
+              .get();
+          await _deleteInBatches(snapshot.docs);
+          return const Result.ok(null);
+        } on Exception catch (e, s) {
+          _log.warning('deleteByGroup failed for group $groupId', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
   /// WriteBatch는 쓰기 500개까지만 받는다. 상한을 넘겨 담으면 커밋 자체가
   /// 거부당해 **아무것도** 지워지지 않으므로 끊어서 커밋한다.
   Future<void> _deleteInBatches(
