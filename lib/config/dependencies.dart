@@ -7,6 +7,8 @@ import '../data/repositories/auth/auth_repository_memory.dart';
 import '../data/repositories/board/board_repository.dart';
 import '../data/repositories/board/board_repository_firebase.dart';
 import '../data/repositories/board/board_repository_memory.dart';
+import '../data/repositories/group/group_repository.dart';
+import '../data/repositories/group/group_repository_memory.dart';
 import '../data/repositories/history/task_history_repository.dart';
 import '../data/repositories/history/task_history_repository_firebase.dart';
 import '../data/repositories/history/task_history_repository_memory.dart';
@@ -119,6 +121,13 @@ List<SingleChildWidget> providersLocal({
     // 같은 이유다.
     Provider<TaskHistoryRepository>(
       create: (_) => TaskHistoryRepositoryMemory(),
+    ),
+    // 그룹은 **데모 배선에만** 둔다. Firebase 구현과 그것을 지키는 보안
+    // 규칙은 아직 없다 — 지금 providersFirebase에 등록하면 규칙 없는
+    // 컬렉션(`groups`)을 운영 빌드가 쿼리하게 된다. 뒤따르는 계획에서
+    // 규칙이 들어간 뒤에야 Firebase 구현과 함께 그쪽에도 배선한다.
+    Provider<GroupRepository>(
+      create: (_) => GroupRepositoryMemory(),
     ),
 
     ..._sharedProviders(sharedPreferencesService),
