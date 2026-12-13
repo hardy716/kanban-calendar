@@ -26,6 +26,7 @@ import '../domain/use_cases/task/advance_recurring_tasks_use_case.dart';
 import '../domain/use_cases/task/milestone_tasks_use_case.dart';
 import '../domain/use_cases/task/visible_tasks_use_case.dart';
 import '../ui/settings/view_models/locale_viewmodel.dart';
+import '../ui/settings/view_models/period_scope_viewmodel.dart';
 import '../ui/settings/view_models/theme_viewmodel.dart';
 
 /// Firebase에 연결하는 의존성 목록.
@@ -182,6 +183,13 @@ List<SingleChildWidget> _sharedProviders(
       ChangeNotifierProvider(
         create: (context) =>
             LocaleViewModel(settingsRepository: context.read()),
+        lazy: false,
+      ),
+      // 테마·언어와 같은 이유로 lazy를 끈다 — 첫 프레임부터 올바른 기간을
+      // 그려야 깜빡임이 없다.
+      ChangeNotifierProvider(
+        create: (context) =>
+            PeriodScopeViewModel(settingsRepository: context.read()),
         lazy: false,
       ),
     ];
