@@ -96,6 +96,19 @@ class _FailingHistoryRepository implements TaskHistoryRepository {
         from: from,
         to: to,
       );
+
+  /// 이 테스트의 관심사(삭제 순서)와 무관하다 — 그대로 위임한다.
+  @override
+  Future<Result<void>> updateMinRoleByBoard({
+    required String groupId,
+    required String boardId,
+    required GroupRole minRole,
+  }) =>
+      _delegate.updateMinRoleByBoard(
+        groupId: groupId,
+        boardId: boardId,
+        minRole: minRole,
+      );
 }
 
 Board _board(String id) => Board(

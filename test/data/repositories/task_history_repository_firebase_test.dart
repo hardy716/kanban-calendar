@@ -162,6 +162,58 @@ void main() {
     expect(snap.docs.single.data()['boardId'], 'b2');
   });
 
+  // Plan 03 Task 12 — 보드 공개범위 일괄 수정의 절반(히스토리 쪽).
+  // `task_repository_firebase_test.dart`의 같은 이름 테스트와 같은 이유로
+  // 501개를 심는다 — 한 배치에 전부 담는 구현이면 FakeFirebaseFirestore가
+  // 커밋을 통째로 거부해 아무 문서도 바뀌지 않는다.
+  test('updateMinRoleByBoard는 그 보드의 기록 전부를 바꾸고, 다른 보드는 건드리지 않는다',
+      () async {
+    await repo.record(
+      ownerId: groupOwnerId('g1'),
+      history: entry(date: DateTime(2026, 12, 7)).copyWith(boardId: 'b1'),
+    );
+    await repo.record(
+      ownerId: groupOwnerId('g1'),
+      history: entry(date: DateTime(2026, 12, 8))
+          .copyWith(seriesId: 's2', boardId: 'b2'),
+    );
+
+    final result = await repo.updateMinRoleByBoard(
+      groupId: 'g1',
+      boardId: 'b1',
+      minRole: GroupRole.admin,
+    );
+
+    expect(result, isA<Ok<void>>());
+    final snap = await firestore.collection('taskHistory').get();
+    final b1 = snap.docs.singleWhere((d) => d.data()['boardId'] == 'b1');
+    final b2 = snap.docs.singleWhere((d) => d.data()['boardId'] == 'b2');
+    expect(b1.data()['minRole'], 'admin');
+    expect(b2.data()['minRole'], isNull, reason: '다른 보드는 건드리면 안 된다');
+  });
+
+  test('updateMinRoleByBoard는 500개 한도를 넘는 보드도 전부 바꾼다', () async {
+    for (var i = 0; i < 501; i++) {
+      await repo.record(
+        ownerId: groupOwnerId('g1'),
+        history: entry(date: DateTime(2026, 12, 7))
+            .copyWith(seriesId: 'series-$i', boardId: 'b1'),
+      );
+    }
+
+    final result = await repo.updateMinRoleByBoard(
+      groupId: 'g1',
+      boardId: 'b1',
+      minRole: GroupRole.admin,
+    );
+
+    expect(result, isA<Ok<void>>());
+    final snap = await firestore.collection('taskHistory').get();
+    final changed =
+        snap.docs.where((d) => d.data()['minRole'] == 'admin').length;
+    expect(changed, 501, reason: '501개 전부 바뀌어야 한다 — 500개 경계를 넘겼다');
+  });
+
   // Plan 03 Task 7 — 그룹 범위 쿼리. 파일 머리말 참고: FakeFirebaseFirestore는
   // 규칙도 복합 인덱스도 모른다 — 여기서 보는 것은 쿼리 모양뿐이다.
   group('watchGroupHistory', () {

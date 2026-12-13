@@ -11,10 +11,11 @@ class BoardCard extends StatelessWidget {
 
   /// null이면 수정·삭제 아이콘을 **그리지 않는다.**
   ///
-  /// 그룹 보드를 볼 때가 그렇다 — `BoardListViewModel.canManageBoards`가
-  /// false면 `BoardListSection`이 둘 다 null로 넘긴다. 역할 기반 게이팅
-  /// (관리자만 수정 가능 등)은 이 계획의 뒤쪽 Task 몫이라, 지금은 "그룹을
-  /// 보는 동안은 이 화면에서 아무도 못 바꾼다"는 더 단순한 규칙만 지킨다.
+  /// My에서는 늘 그려진다. 그룹에서는 **admin일 때만** 그려진다 —
+  /// `BoardListViewModel.canManageBoards`가 그 문턱을 판정하고,
+  /// `BoardListSection`이 false면 둘 다 null로 넘긴다. editor·viewer에게
+  /// 보이는 버튼이 눌러도 규칙에 거부당하면 버그처럼 보이므로, UI가
+  /// 규칙과 같은 문턱을 미리 건다(Task 12).
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
 

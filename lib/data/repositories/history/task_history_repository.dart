@@ -65,4 +65,19 @@ abstract class TaskHistoryRepository {
   /// 잔재는 그 방식으로 영영 닿지 못하는데, 계정이 사라진 뒤에는 아무도
   /// 그것을 지울 수 없다. `TaskRepository.deleteByOwner`와 같은 이유다.
   Future<Result<void>> deleteByOwner({required String ownerId});
+
+  /// 한 보드의 기록 전부의 `minRole`을 [minRole]로 바꾼다.
+  /// `SetBoardVisibilityUseCase`가 보드 공개범위를 바꿀 때 쓴다 —
+  /// `TaskRepository.updateMinRoleByBoard`와 같은 이유(비정규화된 값을
+  /// 보드만 바꾸고 기록은 그대로 두면 권한 누수)이고, 같은 500개 배치
+  /// 분할이 필요하다.
+  ///
+  /// **`ownerId`가 아니라 [groupId]를 받는다** —
+  /// `TaskRepository.updateMinRoleByBoard`의 dartdoc과 같은 이유
+  /// (domain/은 `groupOwnerId`를 조립하는 data/services/를 모른다).
+  Future<Result<void>> updateMinRoleByBoard({
+    required String groupId,
+    required String boardId,
+    required GroupRole minRole,
+  });
 }

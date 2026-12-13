@@ -75,6 +75,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get color => '색';
 
   @override
+  String get boardVisibility => '공개범위';
+
+  @override
   String get deleteBoard => '보드 삭제';
 
   @override

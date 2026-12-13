@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
+import 'package:kanban_board/domain/models/group/group_role.dart';
 import 'package:kanban_board/domain/models/history/task_history.dart';
 import 'package:kanban_board/utils/result.dart';
 
@@ -151,5 +152,22 @@ void main() {
     );
 
     expect(_ok(result).length, 2);
+  });
+
+  // Task 12 — `TaskHistory` 모델에는 `minRole` 필드가 없어(전송 레이어
+  // 전용) 데모 구현은 아무것도 바꾸지 못한다. 그래도 호출 자체는
+  // 성공해야 한다 — 실패를 돌려주면 데모 빌드에서 보드 공개범위를 바꿀
+  // 때마다 오류 스낵바가 뜬다.
+  test('updateMinRoleByBoard는 아무것도 바꾸지 않고 성공한다 — 데모에는 minRole 개념이 없다',
+      () async {
+    await repo.record(ownerId: 'u1', history: entry(date: DateTime(2026, 12, 1)));
+
+    final result = await repo.updateMinRoleByBoard(
+      groupId: 'g1',
+      boardId: 'b1',
+      minRole: GroupRole.admin,
+    );
+
+    expect(result, isA<Ok<void>>());
   });
 }

@@ -97,4 +97,24 @@ abstract class TaskRepository {
   /// 속하지 않게 된 태스크(지워진 보드의 잔재)가 있으면 그 방식은 영영
   /// 닿지 못하는데, 계정이 사라진 뒤에는 아무도 그것을 지울 수 없다.
   Future<Result<void>> deleteByOwner({required String ownerId});
+
+  /// 한 보드의 태스크 전부의 `minRole`을 [minRole]로 바꾼다.
+  /// `SetBoardVisibilityUseCase`가 보드 공개범위를 바꿀 때 쓴다.
+  ///
+  /// **`ownerId`가 아니라 [groupId]를 받는다.** 이 메서드의 호출부
+  /// (`SetBoardVisibilityUseCase`)는 domain/ 레이어라 `"group:"` 접두사를
+  /// 조립하는 `groupOwnerId`(data/services/model)를 import할 수 없다 —
+  /// `domain/은 data/services/를 모른다`는 아키텍처 규칙(`dependency_rule_
+  /// test.dart`) 때문이다. 그래서 조립은 이 메서드의 구현(data/repositories,
+  /// 이미 `groupOwnerId`를 import할 수 있는 레이어) 안에서 한다.
+  ///
+  /// **보드의 `minRole`을 바꾸고 이 메서드를 부르지 않으면 권한 누수다** —
+  /// `minRole`은 보드에서 태스크로 비정규화된 값이라(계획서 "데이터 모양"),
+  /// 보드만 바뀌면 태스크는 옛 공개범위로 계속 읽힌다. `deleteByBoard`와
+  /// 같은 500개 배치 분할이 필요하다(태스크 수가 그만큼일 수 있다).
+  Future<Result<void>> updateMinRoleByBoard({
+    required String groupId,
+    required String boardId,
+    required GroupRole minRole,
+  });
 }

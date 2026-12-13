@@ -11,6 +11,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/board/board_repository.dart';
+import 'package:kanban_board/data/services/model/board_api_model.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/models/group/group_role.dart';
 import 'package:kanban_board/utils/result.dart';
@@ -103,6 +104,33 @@ class InMemoryBoardRepository implements BoardRepository {
     return Result.ok(created);
   }
 
+  /// Task 12 — 그룹 보드 생성. `add`와 같은 모양, `groupId`·`minRole`만
+  /// 더 채운다. ownerId는 받지 않는다 — `groupOwnerId`로 이 대역이 직접
+  /// 조립한다(실제 Repository 구현과 같은 계약, `BoardRepository.
+  /// addGroupBoard`의 dartdoc 참고).
+  @override
+  Future<Result<Board>> addGroupBoard({
+    required String groupId,
+    required String name,
+    required GroupRole minRole,
+  }) async {
+    final failure = failWith;
+    if (failure != null) return Result.error(failure);
+
+    final ownerId = groupOwnerId(groupId);
+    final created = Board(
+      id: 'mem-${_nextId++}',
+      name: name,
+      ownerId: ownerId,
+      createdAt: DateTime.now(),
+      groupId: groupId,
+      minRole: minRole,
+    );
+    _owned(ownerId).add(created);
+    _changes.add(null);
+    return Result.ok(created);
+  }
+
   @override
   Future<Result<void>> rename({
     required String boardId,
@@ -134,6 +162,24 @@ class InMemoryBoardRepository implements BoardRepository {
     final boards = boardsByOwner[at.ownerId]!;
     // null이면 지운다 — copyWith에 null을 명시해 "안 넘김"과 구분한다.
     boards[at.index] = boards[at.index].copyWith(colorValue: colorValue);
+    _changes.add(null);
+    return const Result.ok(null);
+  }
+
+  /// Task 12 — 보드 공개범위 변경. `changeColor`와 같은 모양.
+  @override
+  Future<Result<void>> changeMinRole({
+    required String boardId,
+    required GroupRole minRole,
+  }) async {
+    final failure = failWith;
+    if (failure != null) return Result.error(failure);
+
+    final at = _locate(boardId);
+    if (at == null) return Result.error(Exception('no board $boardId'));
+
+    final boards = boardsByOwner[at.ownerId]!;
+    boards[at.index] = boards[at.index].copyWith(minRole: minRole);
     _changes.add(null);
     return const Result.ok(null);
   }

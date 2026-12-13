@@ -104,6 +104,9 @@ GoRouter router(AuthRepository authRepository) => GoRouter(
                 boardRepository: context.read(),
                 taskRepository: context.read(),
                 deleteBoardUseCase: context.read(),
+                // 그룹 보드 공개범위 변경(Task 12) — lazy:true로 등록돼
+                // 있어 이 화면이 처음 읽을 때 만들어진다.
+                setBoardVisibilityUseCase: context.read(),
                 // 앱 전역 그룹 선택 — `_sharedProviders`에 lazy:false로
                 // 등록돼 있어 여기서는 읽기만 한다.
                 groupViewModel: context.read(),

@@ -13,9 +13,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/auth/auth_repository_memory.dart';
 import 'package:kanban_board/data/repositories/group/group_repository_memory.dart';
+import 'package:kanban_board/data/services/model/board_api_model.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
+import 'package:kanban_board/domain/models/group/group_role.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
+import 'package:kanban_board/domain/use_cases/group/set_board_visibility_use_case.dart';
 import 'package:kanban_board/ui/board_list/view_models/board_list_viewmodel.dart';
 import 'package:kanban_board/ui/board_list/widgets/board_dialogs.dart';
 import 'package:kanban_board/ui/core/themes/board_color.dart';
@@ -84,12 +87,17 @@ void main() {
   /// 직접 테스트하므로 화면 전체는 필요 없다 — ProviderScope도 필요 없다
   /// (이 트리에 Riverpod 위젯이 하나도 남지 않았다는 것 자체가 확인이다).
   Future<BoardListViewModel> pumpOpener(
-      WidgetTester tester, Board board) async {
-    boards.boardsByOwner[_ownerId] = [board];
+    WidgetTester tester,
+    Board board, {
+    // 채우면 그 이름의 그룹을 만들어(즉시 admin이 된다) 선택해 둔다 —
+    // Task 12의 공개범위 다이얼로그를 보는 테스트가 쓴다. 비면(기본) 이
+    // 파일 대부분의 테스트처럼 My(개인)를 본다.
+    String? groupName,
+  }) async {
+    boards.boardsByOwner[board.ownerId] = [board];
 
     final groupRepository = GroupRepositoryMemory();
     addTearDown(groupRepository.dispose);
-    // 이 파일은 My(개인) 색 선택 게이트만 본다 — 그룹은 쓰지 않는다.
     final groupViewModel = GroupViewModel(
       groupRepository: groupRepository,
       settingsRepository: InMemorySettingsRepository(),
@@ -97,10 +105,30 @@ void main() {
     );
     addTearDown(groupViewModel.dispose);
 
+    if (groupName != null) {
+      final created =
+          await groupRepository.create(ownerId: _ownerId, name: groupName);
+      final group = switch (created) {
+        Ok(:final value) => value,
+        Error(:final error) => throw StateError('그룹을 못 만들었다: $error'),
+      };
+      await groupViewModel.selectGroup(group.id);
+      // 그룹 목록·역할 조회가 둘 다 비동기라, `BoardListViewModel`을
+      // 만들기 전에 마이크로태스크 큐를 비운다 — 안 그러면 생성자가
+      // "역할 로딩 중" 상태로 구독을 건너뛸 수 있다. `testWidgets` 안이라
+      // `pumpEventQueue()` 대신 `tester.pump()`로 가짜 시계를 돌린다.
+      await tester.pump();
+    }
+
     final viewModel = BoardListViewModel(
       boardRepository: boards,
       taskRepository: tasks,
       deleteBoardUseCase: DeleteBoardWithTasksUseCase(
+        boardRepository: boards,
+        taskRepository: tasks,
+        historyRepository: TaskHistoryRepositoryMemory(),
+      ),
+      setBoardVisibilityUseCase: SetBoardVisibilityUseCase(
         boardRepository: boards,
         taskRepository: tasks,
         historyRepository: TaskHistoryRepositoryMemory(),
@@ -238,6 +266,87 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+  });
+
+  group('showEditBoardDialog 공개범위 (Task 12)', () {
+    testWidgets('개인 보드에는 공개범위 드롭다운이 보이지 않는다', (tester) async {
+      setSurface(tester);
+      await pumpOpener(tester, _board(id: 'b1'));
+
+      expect(find.byType(DropdownButtonFormField<GroupRole>), findsNothing);
+    });
+
+    testWidgets('그룹 보드에는 공개범위 드롭다운이 보이고, 현재 값이 선택돼 있다',
+        (tester) async {
+      setSurface(tester);
+      final groupBoard = Board(
+        id: 'gb1',
+        name: 'group board',
+        ownerId: groupOwnerId('g1'),
+        createdAt: DateTime(2026, 10, 1),
+        groupId: 'g1',
+        minRole: GroupRole.editor,
+      );
+
+      await pumpOpener(tester, groupBoard, groupName: 'Design Team');
+
+      expect(find.byType(DropdownButtonFormField<GroupRole>), findsOneWidget);
+      expect(find.text('Editor'), findsOneWidget);
+    });
+
+    testWidgets('공개범위를 바꾸고 Save하면 changeBoardVisibility가 그 값으로 불려 보드까지 바뀐다',
+        (tester) async {
+      setSurface(tester);
+      final groupBoard = Board(
+        id: 'gb1',
+        name: 'group board',
+        ownerId: groupOwnerId('g1'),
+        createdAt: DateTime(2026, 10, 1),
+        groupId: 'g1',
+        minRole: GroupRole.viewer,
+      );
+
+      await pumpOpener(tester, groupBoard, groupName: 'Design Team');
+
+      await tester.tap(find.byType(DropdownButtonFormField<GroupRole>));
+      await tester.pumpAndSettle();
+      // 드롭다운 메뉴가 열린 상태 — 팝업 안의 'Admin' 항목을 고른다.
+      await tester.tap(find.text('Admin').last);
+      await tester.pumpAndSettle();
+
+      await tapSave(tester);
+
+      final updated =
+          boards.boardsByOwner[groupOwnerId('g1')]!.single;
+      expect(updated.minRole, GroupRole.admin);
+      // 이름·색은 건드리지 않았다 — rename·changeColor 둘 다 불리지 않는다.
+      expect(boards.renameCalls, isEmpty);
+      expect(boards.colorCalls, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('공개범위를 바꾸지 않고 Save하면 changeBoardVisibility가 불리지 않는다',
+        (tester) async {
+      setSurface(tester);
+      final groupBoard = Board(
+        id: 'gb1',
+        name: 'group board',
+        ownerId: groupOwnerId('g1'),
+        createdAt: DateTime(2026, 10, 1),
+        groupId: 'g1',
+        minRole: GroupRole.viewer,
+      );
+
+      await pumpOpener(tester, groupBoard, groupName: 'Design Team');
+      await tapSave(tester);
+
+      // minRole이 그대로다 — changeMinRole 자체가 안 불렸다는 뜻이다
+      // (이 대역은 호출을 따로 기록하지 않으므로 최종 상태로 본다).
+      final unchanged =
+          boards.boardsByOwner[groupOwnerId('g1')]!.single;
+      expect(unchanged.minRole, GroupRole.viewer);
+      expect(tester.takeException(), isNull);
     });
   });
 

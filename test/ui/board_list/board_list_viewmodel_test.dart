@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/board/board_repository.dart';
+import 'package:kanban_board/data/services/model/board_api_model.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/models/group/group.dart';
 import 'package:kanban_board/domain/models/group/group_role.dart';
@@ -15,6 +16,7 @@ import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
+import 'package:kanban_board/domain/use_cases/group/set_board_visibility_use_case.dart';
 import 'package:kanban_board/ui/board_list/view_models/board_list_viewmodel.dart';
 import 'package:kanban_board/ui/group/view_models/group_viewmodel.dart';
 import 'package:kanban_board/utils/result.dart';
@@ -167,6 +169,11 @@ void main() {
         taskRepository: tasks,
         historyRepository: TaskHistoryRepositoryMemory(),
       ),
+      setBoardVisibilityUseCase: SetBoardVisibilityUseCase(
+        boardRepository: boardRepo,
+        taskRepository: tasks,
+        historyRepository: TaskHistoryRepositoryMemory(),
+      ),
       groupViewModel: group ?? groupViewModel,
       ownerId: ownerId,
     );
@@ -226,7 +233,9 @@ void main() {
     addTearDown(viewModel.dispose);
     await viewModel.load.execute();
 
-    await viewModel.addBoard.execute('Backlog grooming');
+    await viewModel.addBoard.execute(
+      const AddBoardArgs(name: 'Backlog grooming'),
+    );
 
     expect(viewModel.addBoard.completed, isTrue);
     expect(
@@ -405,16 +414,31 @@ void main() {
   });
 
   group('그룹 드롭다운이 바꾸는 scope', () {
-    test('canManageBoards는 My에서만 true다', () {
+    // Task 12 이전에는 그룹을 보는 동안 무조건 false였다(아래 주석은 그
+    // 시절의 근거) — 그룹 보드 생성·공개범위 변경 경로 자체가 없어서,
+    // 역할과 무관하게 이 화면에서 할 수 있는 그룹 보드 조작이 없었다.
+    // Task 12가 그 경로를 열면서 "My이거나 admin"으로 바뀌었다 —
+    // `firestore.rules`가 그룹 보드의 생성·수정·삭제를 admin으로만
+    // 제한하므로(Task 6), UI도 같은 문턱을 걸어야 editor·viewer가 버튼을
+    // 누른 뒤 조용히 거부당하지 않는다.
+    test('canManageBoards는 My이거나 그룹 admin일 때만 true다', () {
       final viewModel = buildViewModel();
       addTearDown(viewModel.dispose);
 
-      expect(viewModel.canManageBoards, isTrue);
+      expect(viewModel.canManageBoards, isTrue, reason: 'My는 늘 열려 있다');
 
       groupViewModel.pushState(groupId: 'g1', role: GroupRole.admin);
+      expect(viewModel.canManageBoards, isTrue,
+          reason: '그룹 admin은 보드를 만들고 고칠 수 있어야 한다 — '
+              '규칙이 이미 그렇게 허용한다');
+
+      groupViewModel.pushState(groupId: 'g1', role: GroupRole.editor);
       expect(viewModel.canManageBoards, isFalse,
-          reason: '그룹을 보는 동안은 이 화면에서 "+"로 개인 보드가 '
-              '생기면 안 된다');
+          reason: 'editor는 그룹 보드를 만들거나 고칠 수 없다 — 규칙이 '
+              '거부하는 조작을 버튼으로 내밀면 안 된다');
+
+      groupViewModel.pushState(groupId: 'g1', role: GroupRole.viewer);
+      expect(viewModel.canManageBoards, isFalse);
 
       groupViewModel.pushState(groupId: null, role: null);
       expect(viewModel.canManageBoards, isTrue);
@@ -519,6 +543,131 @@ void main() {
         reason: 'dispose 뒤에는 그룹이 바뀌어도 새 구독을 열면 안 된다 — '
             '리스너가 떼어졌다는 뜻이다',
       );
+    });
+  });
+
+  group('Task 12 — 그룹 보드 생성·공개범위 변경', () {
+    const groupId = 'g1';
+    final groupOwner = groupOwnerId(groupId);
+
+    test('addBoard는 그룹을 보는 동안 groupOwnerId(groupId)로 그룹 보드를 만든다',
+        () async {
+      final viewModel = buildViewModel();
+      addTearDown(viewModel.dispose);
+      groupViewModel.pushState(groupId: groupId, role: GroupRole.admin);
+
+      await viewModel.addBoard.execute(
+        const AddBoardArgs(name: 'Design Sprint', minRole: GroupRole.editor),
+      );
+
+      expect(viewModel.addBoard.completed, isTrue);
+      final created = boards.boardsByOwner[groupOwner]!.single;
+      expect(created.name, 'Design Sprint');
+      expect(created.ownerId, groupOwner);
+      expect(created.groupId, groupId);
+      expect(created.minRole, GroupRole.editor);
+      // 개인 보드 목록(ownerId)에는 늘어난 게 없다 — setUp이 심어 둔
+      // 'b1' 하나 그대로다.
+      expect(boards.boardsByOwner[ownerId]!.map((b) => b.id), ['b1']);
+    });
+
+    test('addBoard는 그룹에서 minRole을 안 고르면 viewer로 떨어진다 — 기본은 전체 공개',
+        () async {
+      final viewModel = buildViewModel();
+      addTearDown(viewModel.dispose);
+      groupViewModel.pushState(groupId: groupId, role: GroupRole.admin);
+
+      await viewModel.addBoard.execute(const AddBoardArgs(name: 'No Role Picked'));
+
+      final created = boards.boardsByOwner[groupOwner]!.single;
+      expect(created.minRole, GroupRole.viewer);
+    });
+
+    test('changeBoardVisibility는 SetBoardVisibilityUseCase를 거쳐 보드와 태스크를 함께 바꾼다',
+        () async {
+      boards.boardsByOwner[groupOwner] = [
+        Board(
+          id: 'gb1',
+          name: 'group board',
+          ownerId: groupOwner,
+          createdAt: DateTime(2026, 10, 1),
+          groupId: groupId,
+          minRole: GroupRole.viewer,
+        ),
+      ];
+      final viewModel = buildViewModel();
+      addTearDown(viewModel.dispose);
+      groupViewModel.pushState(groupId: groupId, role: GroupRole.admin);
+
+      await viewModel.changeBoardVisibility.execute(
+        const ChangeBoardVisibilityArgs(boardId: 'gb1', minRole: GroupRole.admin),
+      );
+
+      expect(viewModel.changeBoardVisibility.completed, isTrue);
+      expect(boards.boardsByOwner[groupOwner]!.single.minRole, GroupRole.admin);
+      // UseCase가 보드보다 먼저 태스크 쪽을 불렀다는 증거 — Repository
+      // 대역이 호출을 기록한다(`InMemoryTaskRepository.minRoleUpdateCalls`).
+      expect(tasks.minRoleUpdateCalls, [
+        (groupId: groupId, boardId: 'gb1', minRole: GroupRole.admin),
+      ]);
+    });
+
+    test('deleteBoard는 그룹 보드를 지울 때 그 보드 자신의 ownerId를 쓴다 — 개인 ownerId가 아니다',
+        () async {
+      boards.boardsByOwner[groupOwner] = [
+        Board(
+          id: 'gb1',
+          name: 'group board',
+          ownerId: groupOwner,
+          createdAt: DateTime(2026, 10, 1),
+          groupId: groupId,
+          minRole: GroupRole.viewer,
+        ),
+      ];
+      tasks.tasksByOwner[groupOwner] = [
+        task(id: 'gt1', boardId: 'gb1'),
+      ];
+      final viewModel = buildViewModel();
+      addTearDown(viewModel.dispose);
+      groupViewModel.pushState(groupId: groupId, role: GroupRole.admin);
+      // `_boardOwnerId`가 `_boards`에서 그룹 보드를 찾으려면, 그룹 구독의
+      // 첫 이벤트가 (비동기로) 도착할 때까지 기다려야 한다 — 평범한
+      // `test()`라 `pumpEventQueue()`가 안전하다(위젯 바인딩이 없다).
+      await pumpEventQueue();
+
+      await viewModel.deleteBoard.execute('gb1');
+
+      expect(viewModel.deleteBoard.completed, isTrue);
+      expect(boards.boardsByOwner[groupOwner], isEmpty);
+      // 태스크도 같은 ownerId 태그를 봐야 함께 지워진다 — _ownerId(개인
+      // uid)를 썼다면 이 쿼리가 아무것도 못 찾아 태스크가 고아로 남는다.
+      expect(tasks.tasksByOwner[groupOwner], isEmpty);
+    });
+
+    test('taskCount는 그룹 보드를 셀 때도 그 보드의 ownerId를 쓴다', () async {
+      boards.boardsByOwner[groupOwner] = [
+        Board(
+          id: 'gb1',
+          name: 'group board',
+          ownerId: groupOwner,
+          createdAt: DateTime(2026, 10, 1),
+          groupId: groupId,
+          minRole: GroupRole.viewer,
+        ),
+      ];
+      tasks.tasksByOwner[groupOwner] = [
+        task(id: 'gt1', boardId: 'gb1'),
+        task(id: 'gt2', boardId: 'gb1'),
+      ];
+      final viewModel = buildViewModel();
+      addTearDown(viewModel.dispose);
+      groupViewModel.pushState(groupId: groupId, role: GroupRole.admin);
+      await pumpEventQueue();
+
+      final result = await viewModel.taskCount('gb1');
+
+      expect(result, isA<Ok<int>>());
+      expect((result as Ok<int>).value, 2);
     });
   });
 }

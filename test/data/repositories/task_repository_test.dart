@@ -249,6 +249,29 @@ class InMemoryTaskRepository implements TaskRepository {
     return const Result.ok(null);
   }
 
+  /// 호출된 (groupId, boardId, minRole)을 전부 적어 둔다 — `Task` 모델에는
+  /// `minRole` 필드가 없어(`watchGroupTasks`의 dartdoc 참고) 실제로 값을
+  /// 바꿀 수는 없지만, `SetBoardVisibilityUseCase` 같은 호출부가 "이
+  /// 메서드를 불렀는가"·"어떤 값으로 불렀는가"를 보는 테스트는 이 목록으로
+  /// 충분하다.
+  final List<({String groupId, String boardId, GroupRole minRole})>
+      minRoleUpdateCalls = [];
+
+  @override
+  Future<Result<void>> updateMinRoleByBoard({
+    required String groupId,
+    required String boardId,
+    required GroupRole minRole,
+  }) async {
+    final failure = failWith;
+    if (failure != null) return Result.error(failure);
+
+    minRoleUpdateCalls
+        .add((groupId: groupId, boardId: boardId, minRole: minRole));
+    _changes.add(null);
+    return const Result.ok(null);
+  }
+
   void dispose() => _changes.close();
 }
 

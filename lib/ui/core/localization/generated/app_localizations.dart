@@ -230,6 +230,12 @@ abstract class AppLocalizations {
   /// **'Color'**
   String get color;
 
+  /// No description provided for @boardVisibility.
+  ///
+  /// In en, this message translates to:
+  /// **'Visibility'**
+  String get boardVisibility;
+
   /// No description provided for @deleteBoard.
   ///
   /// In en, this message translates to:

@@ -8,9 +8,33 @@ import '../../../data/repositories/task/task_repository.dart';
 import '../../../domain/models/board/board.dart';
 import '../../../domain/models/group/group_role.dart';
 import '../../../domain/use_cases/board/delete_board_with_tasks_use_case.dart';
+import '../../../domain/use_cases/group/set_board_visibility_use_case.dart';
 import '../../../utils/command.dart';
 import '../../../utils/result.dart';
 import '../../group/view_models/group_viewmodel.dart';
+
+/// [BoardListViewModel.addBoard]의 인자 묶음.
+///
+/// [minRole]은 그룹을 보는 동안만 뜻이 있다 — My(개인)에서는 무시된다.
+/// 이것을 "개인용 `addBoard`"와 "그룹용 `addGroupBoard`" 두 Command로
+/// 쪼개지 않은 이유: 그러면 화면이 "지금 개인인가 그룹인가"를 또 한 번
+/// 판단해 올바른 Command를 골라야 하는데, 그 판단은 이미
+/// [GroupViewModel.selectedGroupId] 하나가 하고 있다(앱 전역 단일
+/// 진실) — 여기서 또 판단점을 만들면 둘이 어긋날 길이 생긴다. 그래서
+/// Command는 하나로 두고, **어느 Repository 메서드를 부를지**는
+/// [_addBoard]가 그 하나의 진실을 보고 고른다.
+@immutable
+class AddBoardArgs {
+  const AddBoardArgs({required this.name, this.minRole});
+
+  final String name;
+
+  /// 그룹 보드 생성에만 쓴다. null이면(개인 보드, 또는 다이얼로그가
+  /// 고르게 하지 않은 경우) [_addBoard]가 `GroupRole.viewer`로 떨어뜨린다
+  /// — "생성 시 minRole을 고르게 한다. 기본은 viewer(전체 공개)"라는
+  /// 계획서의 계약이다.
+  final GroupRole? minRole;
+}
 
 /// [BoardListViewModel.renameBoard]의 인자 묶음.
 ///
@@ -38,6 +62,22 @@ class ChangeBoardColorArgs {
   final int? colorValue;
 }
 
+/// [BoardListViewModel.changeBoardVisibility]의 인자 묶음.
+///
+/// [RenameBoardArgs]와 같은 이유로 존재한다. **그룹 보드에만 뜻이 있다**
+/// — 개인 보드는 역할 개념이 없어 이 Command 자체가 UI에 노출되지 않는다
+/// ([canManageBoards]·[isGroupContext] 참고).
+@immutable
+class ChangeBoardVisibilityArgs {
+  const ChangeBoardVisibilityArgs({
+    required this.boardId,
+    required this.minRole,
+  });
+
+  final String boardId;
+  final GroupRole minRole;
+}
+
 /// 보드 목록 화면의 상태와 명령.
 ///
 /// 공식 아키텍처로 넘어온 두 번째 화면이다. 예전에는 화면 트리가
@@ -56,17 +96,20 @@ class BoardListViewModel extends ChangeNotifier {
     required BoardRepository boardRepository,
     required TaskRepository taskRepository,
     required DeleteBoardWithTasksUseCase deleteBoardUseCase,
+    required SetBoardVisibilityUseCase setBoardVisibilityUseCase,
     required GroupViewModel groupViewModel,
     required String ownerId,
   })  : _boardRepository = boardRepository,
         _taskRepository = taskRepository,
         _deleteBoardUseCase = deleteBoardUseCase,
+        _setBoardVisibilityUseCase = setBoardVisibilityUseCase,
         _groupViewModel = groupViewModel,
         _ownerId = ownerId {
     load = Command0(_load);
     addBoard = Command1(_addBoard);
     renameBoard = Command1(_renameBoard);
     changeBoardColor = Command1(_changeBoardColor);
+    changeBoardVisibility = Command1(_changeBoardVisibility);
     deleteBoard = Command1(_deleteBoard);
 
     // 앱 전역 그룹 선택을 듣는다 — 드롭다운이 그룹을 바꾸면(또는 내가
@@ -95,6 +138,12 @@ class BoardListViewModel extends ChangeNotifier {
   /// ViewModel이 두 Repository를 직접 순서대로 부르면 "태스크부터 지운다"는
   /// 규칙이 화면 코드에 흩어진다.
   final DeleteBoardWithTasksUseCase _deleteBoardUseCase;
+
+  /// 보드 공개범위 변경은 Repository 셋(보드·태스크·히스토리)을 걸치므로
+  /// UseCase가 조합한다 — 위 [_deleteBoardUseCase]와 같은 이유. **태스크·
+  /// 히스토리가 먼저, 보드가 마지막**이라는 순서는 이 ViewModel이 아니라
+  /// `SetBoardVisibilityUseCase`가 보장한다.
+  final SetBoardVisibilityUseCase _setBoardVisibilityUseCase;
 
   /// 지금 보고 있는 그룹의 단일 진실. 이 화면의 주인이 아니다 — 주인은
   /// 앱 전역 하나뿐이고(`GroupViewModel`의 머리말), 이 화면은 그것을
@@ -137,15 +186,21 @@ class BoardListViewModel extends ChangeNotifier {
   /// "load를 다시 실행한다"와 같아져서 별도 명령이 필요 없다.
   late final Command0<void> load;
 
-  /// 보드 이름만 받는다. id는 Firestore가 발급하고, 만들어진 보드는
-  /// 버린다 — 목록은 스트림이 가져온다.
-  late final Command1<void, String> addBoard;
+  /// 보드를 만든다. id는 Firestore가 발급하고, 만들어진 보드는 버린다 —
+  /// 목록은 스트림이 가져온다. My인지 그룹인지는 이 Command가 묻지 않는다
+  /// — [AddBoardArgs]의 dartdoc 참고.
+  late final Command1<void, AddBoardArgs> addBoard;
 
   /// 이름만 바꾼다. 색은 [changeBoardColor]가 따로 받는다 — Repository가
   /// 둘을 쪼갠 이유(한 호출에 합치면 이름만 고치는 편집이 색을 지울 수
   /// 있다)가 ViewModel에서 다시 합쳐지면 안 된다.
   late final Command1<void, RenameBoardArgs> renameBoard;
   late final Command1<void, ChangeBoardColorArgs> changeBoardColor;
+
+  /// 그룹 보드의 공개범위(`minRole`)를 바꾼다. **태스크·히스토리 일괄
+  /// 수정을 거친다** — `SetBoardVisibilityUseCase`의 머리말이 그 순서의
+  /// 근거다. 개인 보드에는 쓰지 않는다(역할 개념이 없다).
+  late final Command1<void, ChangeBoardVisibilityArgs> changeBoardVisibility;
 
   /// 보드와 그 보드의 태스크를 함께 지운다. 태스크 삭제가 실패하면 보드는
   /// 남는다 — 그 순서는 [DeleteBoardWithTasksUseCase]가 보장한다.
@@ -157,16 +212,32 @@ class BoardListViewModel extends ChangeNotifier {
   /// 화면에 그릴 보드. 최신순은 Repository가 정한다.
   List<Board> get boards => List.unmodifiable(_boards);
 
-  /// 이 화면에서 보드를 더하거나 이름·색을 바꾸거나 지울 수 있는가.
+  /// 이 화면에서 보드를 더하거나 이름·색·공개범위를 바꾸거나 지울 수
+  /// 있는가.
   ///
-  /// My를 볼 때만 true다. 그룹 보드의 생성·수정·삭제는 관리자만 할 수
-  /// 있어야 하는데, 역할에 따라 그 조작을 보이거나 숨기는 일은 이 계획의
-  /// 뒤쪽 Task(그룹 보드 공개범위·viewer 읽기 전용 UI)의 몫이다. 그렇다고
-  /// 그때까지 아무나 그룹을 보는 채로 "+"를 누르게 둘 수는 없다 — 이
-  /// 화면의 [addBoard]는 여전히 [_ownerId]로 쓰므로, 그룹을 보면서 추가한
-  /// 보드는 그 그룹이 아니라 **내 개인 보드**로 조용히 생긴다. 그 혼란을
-  /// 막으려고 그룹을 보는 동안은 이 창 자체를 닫는다.
-  bool get canManageBoards => _groupViewModel.selectedGroupId == null;
+  /// My(개인)에서는 늘 true다 — 역할 개념이 없으니 누구에게나 열려
+  /// 있다. 그룹에서는 **admin일 때만** true다 — `firestore.rules`가
+  /// 그룹 보드의 생성·수정(공개범위 포함)·삭제를 admin으로만 제한하므로
+  /// (Task 6), 여기서 더 느슨하게 열면 editor·viewer가 버튼을 누른 뒤
+  /// 조용히 거부당한다 — 거부당하는 조작은 버그처럼 보인다.
+  ///
+  /// Task 9까지는 그룹을 보는 동안 무조건 false였다 — 그 시점에는 그룹
+  /// 보드 생성·공개범위 변경 경로 자체가 없어서, 역할과 무관하게 이
+  /// 화면에서 할 수 있는 그룹 보드 조작이 없었다. Task 12가 그 경로를
+  /// 열면서 이 조건이 "My이거나 admin"으로 바뀌었다.
+  bool get canManageBoards {
+    final groupId = _groupViewModel.selectedGroupId;
+    if (groupId == null) return true;
+    return _groupViewModel.myRole == GroupRole.admin;
+  }
+
+  /// 지금 그룹을 보고 있는가. [canManageBoards]가 이미 (My이거나 admin인
+  /// 그룹)으로 걸러 주므로, 이 화면에 보드 추가·수정 UI가 보이는 동안
+  /// 이 값이 true면 반드시 **그룹 보드** 경로다 — 다이얼로그(`board_add_
+  /// button.dart`·`board_dialogs.dart`)가 이 값으로 공개범위 선택 UI를
+  /// 보여줄지 정한다. ViewModel 안에서 `_groupViewModel`을 직접 참조하지
+  /// 않도록 화면에 내주는 자리다.
+  bool get isGroupContext => _groupViewModel.selectedGroupId != null;
 
   /// 한 보드의 태스크 수.
   ///
@@ -178,8 +249,31 @@ class BoardListViewModel extends ChangeNotifier {
   /// 실패를 0으로 바꾸지 않는다 — 과거에 permission-denied를 삼켜 0을
   /// 돌려주는 바람에 확인창이 "0개가 함께 삭제됩니다"라고 거짓말했다.
   /// 호출부는 [Error]를 받으면 숫자 없이 안내한다.
-  Future<Result<int>> taskCount(String boardId) =>
-      _taskRepository.countByBoard(ownerId: _ownerId, boardId: boardId);
+  ///
+  /// `ownerId`는 [_boardOwnerId]가 고른다 — 그룹 보드의 태스크는
+  /// `"group:<gid>"`로 쓰여 있다. 안 맞추면 그룹 보드를 지울 때 확인창이
+  /// 항상 "0개"로 거짓말한다.
+  Future<Result<int>> taskCount(String boardId) => _taskRepository.countByBoard(
+        ownerId: _boardOwnerId(boardId),
+        boardId: boardId,
+      );
+
+  /// [boardId]로 지금 화면이 들고 있는 [Board]를 찾아 그 `ownerId`를
+  /// 그대로 쓴다 — 개인 보드든 그룹 보드든, Repository가 이미 올바른
+  /// 모양(`uid` 또는 `"group:<gid>"`)으로 적어 둔 값이다. [_ownerId]
+  /// (이 ViewModel의 개인 uid)로 **다시 조립하지 않는다** — 그러면
+  /// `"group:"` 접두사를 만드는 자리가 `groupOwnerId` 하나뿐이어야
+  /// 한다는 계약을 지키려고 이 ui/ 레이어가 data/services/를 import해야
+  /// 하는데, 그건 아키텍처 규칙이 막는다. 목록에 없으면(스트림이 아직
+  /// 안 왔거나 이미 지워진 경우) 개인 [_ownerId]로 떨어진다 — 틀릴 수
+  /// 있는 값이지만, 그 경우 호출부(Repository)가 not-found로 거부하므로
+  /// 조용히 남의 데이터를 긁지는 않는다.
+  String _boardOwnerId(String boardId) {
+    for (final board in _boards) {
+      if (board.id == boardId) return board.ownerId;
+    }
+    return _ownerId;
+  }
 
   @override
   void dispose() {
@@ -293,8 +387,30 @@ class BoardListViewModel extends ChangeNotifier {
   }
 
   /// 만들어진 보드는 버린다 — 목록은 스트림이 가져온다.
-  Future<Result<void>> _addBoard(String name) async {
-    final result = await _boardRepository.add(ownerId: _ownerId, name: name);
+  ///
+  /// **개인/그룹 판단은 [_groupViewModel] 하나만 본다** — 호출부(버튼·
+  /// 다이얼로그)가 "지금 어느 쪽인지"를 따로 판단해 다른 메서드를
+  /// 고르게 하면, 그 판단이 한 번이라도 어긋나는 순간 그룹을 보면서
+  /// 추가한 보드가 조용히 개인 보드로 잘못 생긴다(Task 9가 애초에
+  /// 이 화면의 보드 조작을 가렸던 이유이기도 하다) — `canManageBoards`가
+  /// 이미 admin만 여기 닿게 막으므로, 그룹일 때 이 메서드가 할 일은
+  /// "어떤 ownerId를 쓸지"뿐이고 그 답은 항상 `groupOwnerId(groupId)`다.
+  Future<Result<void>> _addBoard(AddBoardArgs args) async {
+    final groupId = _groupViewModel.selectedGroupId;
+    final result = groupId == null
+        ? await _boardRepository.add(ownerId: _ownerId, name: args.name)
+        : await _boardRepository.addGroupBoard(
+            // ownerId는 넘기지 않는다 — `"group:"` 접두사 조립은
+            // `BoardRepository.addGroupBoard`의 dartdoc이 설명하는 이유로
+            // Repository 구현 안에서 한다(이 ViewModel은 ui/ 레이어라
+            // 그 접두사를 만드는 `groupOwnerId`를 import할 수 없다).
+            groupId: groupId,
+            name: args.name,
+            // 생성 시 고르게 하되, 안 골랐으면(또는 호출부가 null을
+            // 넘겼으면) viewer — "기본은 viewer(전체 공개)"라는 계획서의
+            // 계약.
+            minRole: args.minRole ?? GroupRole.viewer,
+          );
     return switch (result) {
       Ok() => const Result.ok(null),
       Error(:final error) => Result.error(error),
@@ -310,11 +426,40 @@ class BoardListViewModel extends ChangeNotifier {
         colorValue: args.colorValue,
       );
 
+  /// `SetBoardVisibilityUseCase`를 거친다. 직접
+  /// `_boardRepository.changeMinRole`을 부르면 그 보드의 태스크·히스토리는
+  /// 옛 공개범위로 남아 권한 누수가 된다 — UseCase 머리말 참고.
+  ///
+  /// [_groupViewModel.selectedGroupId]가 null일 수 없다고 가정한다 —
+  /// 이 Command는 그룹 보드의 편집 다이얼로그에서만 노출된다
+  /// ([isGroupContext] 참고). null이면(화면이 그 계약을 어겼다는 뜻)
+  /// 조용히 성공한 척하지 않고 오류로 알린다.
+  Future<Result<void>> _changeBoardVisibility(
+    ChangeBoardVisibilityArgs args,
+  ) async {
+    final groupId = _groupViewModel.selectedGroupId;
+    if (groupId == null) {
+      return Result.error(
+        Exception('개인 보드는 공개범위를 바꿀 수 없다 — groupId가 없다'),
+      );
+    }
+    return _setBoardVisibilityUseCase(
+      groupId: groupId,
+      boardId: args.boardId,
+      minRole: args.minRole,
+    );
+  }
+
   /// Repository의 `delete`를 직접 부르지 **않는다**. 직접 부르면 태스크
   /// 삭제가 실패해도 보드가 사라져, 어떤 화면에서도 읽을 수 없는 고아
   /// 태스크가 영원히 남는다.
+  ///
+  /// `ownerId`는 [_boardOwnerId]가 고른다 — 그룹 보드의 태스크·히스토리는
+  /// `"group:<gid>"`로 쓰여 있으므로, 여기서 개인 [_ownerId]를 그대로
+  /// 쓰면 그룹 보드를 지울 때 `deleteByBoard`의 쿼리가 아무것도 찾지
+  /// 못해 태스크·히스토리가 고아로 남는다.
   Future<Result<void>> _deleteBoard(String boardId) => _deleteBoardUseCase(
-        ownerId: _ownerId,
+        ownerId: _boardOwnerId(boardId),
         boardId: boardId,
       );
 }

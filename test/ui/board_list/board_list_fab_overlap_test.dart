@@ -23,6 +23,7 @@ import 'package:kanban_board/data/repositories/history/task_history_repository_m
 import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import 'package:kanban_board/domain/use_cases/group/join_group_use_case.dart';
+import 'package:kanban_board/domain/use_cases/group/set_board_visibility_use_case.dart';
 import 'package:kanban_board/ui/board_list/view_models/board_list_viewmodel.dart';
 import 'package:kanban_board/ui/board_list/widgets/board_list_screen.dart';
 import 'package:kanban_board/ui/account/view_models/change_password_viewmodel.dart';
@@ -98,6 +99,11 @@ Future<void> _mount(
     boardRepository: boards,
     taskRepository: tasks,
     deleteBoardUseCase: DeleteBoardWithTasksUseCase(
+      boardRepository: boards,
+      taskRepository: tasks,
+      historyRepository: TaskHistoryRepositoryMemory(),
+    ),
+    setBoardVisibilityUseCase: SetBoardVisibilityUseCase(
       boardRepository: boards,
       taskRepository: tasks,
       historyRepository: TaskHistoryRepositoryMemory(),
@@ -241,5 +247,30 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
+  });
+
+  // Task 12 필수 검증 6의 절반(admin 쪽) — 그룹에서도 admin에게는 FAB이
+  // 보인다. `groupRepository.create`는 만든 사람을 즉시 admin으로 만든다
+  // (`GroupRepositoryMemory.create`의 dartdoc) — Task 9까지는 그룹을 보는
+  // 동안 역할과 무관하게 이 FAB이 숨었으므로, admin에게 다시 보이는 것
+  // 자체가 Task 12가 연 경로를 증명한다.
+  //
+  // editor·viewer에게 사라지는 반대쪽은
+  // `board_list_viewmodel_test.dart`의 `canManageBoards는 My이거나 그룹
+  // admin일 때만 true다`가 본다 — 이 위젯이 가리는 조건은 그 getter
+  // 하나뿐이라, ViewModel 단위 테스트가 그 getter의 모든 역할 분기를
+  // 이미 증명한다. 같은 역할을 이 화면에서 "실시간으로 내려가는" 경로로
+  // 또 보려면 `GroupViewModel._refreshRole`의 의도된 캐시(같은
+  // groupId로는 역할을 다시 조회하지 않는다 — Task 8)부터 우회해야 하는데,
+  // 그건 이 Task의 범위 밖이다(보고서의 self-review 참고).
+  testWidgets('Task 12 — 그룹 admin에게는 FAB이 보인다', (tester) async {
+    await _mount(
+      tester,
+      const Size(390, 844),
+      const FakeViewPadding(top: 47, bottom: 34),
+      selectedGroupName: 'Design Team',
+    );
+
+    expect(find.byType(FloatingActionButton), findsOneWidget);
   });
 }

@@ -27,6 +27,7 @@ import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
+import 'package:kanban_board/domain/use_cases/group/set_board_visibility_use_case.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/ui/group/view_models/group_viewmodel.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
@@ -154,6 +155,11 @@ void main() {
           boardRepository: boards,
           taskRepository: tasks,
           deleteBoardUseCase: DeleteBoardWithTasksUseCase(
+            boardRepository: boards,
+            taskRepository: tasks,
+            historyRepository: TaskHistoryRepositoryMemory(),
+          ),
+          setBoardVisibilityUseCase: SetBoardVisibilityUseCase(
             boardRepository: boards,
             taskRepository: tasks,
             historyRepository: TaskHistoryRepositoryMemory(),

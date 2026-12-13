@@ -111,6 +111,28 @@ class BoardRepositoryMemory implements BoardRepository {
     return Result.ok(created);
   }
 
+  /// 데모 빌드의 그룹 보드 생성 경로(Task 12). `groupOwnerId`로
+  /// ownerId를 만든다 — Firebase 구현과 같은 계약.
+  @override
+  Future<Result<Board>> addGroupBoard({
+    required String groupId,
+    required String name,
+    required GroupRole minRole,
+  }) async {
+    await _ensureSeeded();
+    final created = Board(
+      id: 'mem-board-${_nextId++}',
+      name: name,
+      ownerId: groupOwnerId(groupId),
+      createdAt: DateTime.now(),
+      groupId: groupId,
+      minRole: minRole,
+    );
+    _boards.add(created);
+    _changes.add(null);
+    return Result.ok(created);
+  }
+
   @override
   Future<Result<void>> rename({
     required String boardId,
@@ -137,6 +159,24 @@ class BoardRepositoryMemory implements BoardRepository {
     // null이면 지운다 — 해시 폴백으로 돌아간다.
     _boards[at] =
         _boards[at].copyWith(colorValue: colorValue, updatedAt: DateTime.now());
+    _changes.add(null);
+    return const Result.ok(null);
+  }
+
+  /// Task 12의 보드 공개범위 변경. `changeColor`와 같은 자리 —
+  /// 데모에도 `minRole`은 `Board` 모델의 필드라 실제로 바뀐다(Task
+  /// 모델과 달리 전송 레이어 전용이 아니다).
+  @override
+  Future<Result<void>> changeMinRole({
+    required String boardId,
+    required GroupRole minRole,
+  }) async {
+    await _ensureSeeded();
+    final at = _indexOf(boardId);
+    if (at == -1) return Result.error(Exception('no board $boardId'));
+
+    _boards[at] =
+        _boards[at].copyWith(minRole: minRole, updatedAt: DateTime.now());
     _changes.add(null);
     return const Result.ok(null);
   }

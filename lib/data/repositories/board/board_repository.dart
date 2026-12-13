@@ -42,6 +42,22 @@ abstract class BoardRepository {
 
   Future<Result<Board>> add({required String ownerId, required String name});
 
+  /// 그룹 보드를 만든다. **관리자만** 부를 수 있어야 한다 —
+  /// `firestore.rules`가 이미 그렇게 막고, 호출부(ViewModel)가 UI에서도
+  /// 같은 문턱을 걸어야 거부당하는 조작이 버그처럼 보이지 않는다.
+  ///
+  /// `ownerId`를 받지 않는다 — [groupId]만 받고, `"group:<gid>"` 조립은
+  /// 구현(이 인터페이스의 data/repositories 구현체) 안에서
+  /// `groupOwnerId(groupId)`로 한다. 호출부(ui/·domain/)가 직접 조립하게
+  /// 하면 그 레이어가 `board_api_model.dart`(data/services)를 import해야
+  /// 하는데, `ui/`·`domain/`은 `data/services/`를 몰라야 한다는 아키텍처
+  /// 규칙(`dependency_rule_test.dart`)을 어긴다.
+  Future<Result<Board>> addGroupBoard({
+    required String groupId,
+    required String name,
+    required GroupRole minRole,
+  });
+
   /// 이름만 바꾼다. 색은 [changeColor]가 따로 받는다 — 한 메서드가 둘을
   /// 같이 받으면 이름만 바꾸려다 색 인자를 빠뜨려 색이 지워지는 길이
   /// 생기고, 메서드를 쪼개면 그 버그가 구조적으로 불가능해진다.
@@ -64,6 +80,18 @@ abstract class BoardRepository {
   });
 
   Future<Result<void>> delete(String boardId);
+
+  /// 보드의 공개범위(`minRole`)만 바꾼다. 이름·색은 건드리지 않는다 —
+  /// [rename]·[changeColor]가 필드별로 쪼개져 있는 것과 같은 이유다.
+  ///
+  /// **`SetBoardVisibilityUseCase`가 가장 마지막에 부른다.** 그 UseCase의
+  /// 머리말이 설명하는 순서(태스크·히스토리를 먼저, 보드를 나중에)가
+  /// 지켜지려면 이 메서드가 그 순서의 "나중" 쪽 단일 쓰기여야 한다 — 이
+  /// 메서드 자신이 다른 Repository를 부르면 그 보장이 깨진다.
+  Future<Result<void>> changeMinRole({
+    required String boardId,
+    required GroupRole minRole,
+  });
 
   /// 소유자의 보드를 모두 지운다. 계정 삭제가 쓴다.
   ///

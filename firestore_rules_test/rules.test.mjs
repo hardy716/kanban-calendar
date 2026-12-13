@@ -1687,6 +1687,74 @@ describe('규칙 조회 제한 — tasks 컬렉션 재확인 (Task 6)', () => {
   });
 });
 
+// Plan 03 Task 12 — 보드 공개범위 일괄 수정의 **접근 변화가 실제인지**.
+// `fake_cloud_firestore`는 규칙을 모르므로(클래스 머리말들이 반복해서
+// 말하는 것), "바꾼 직후 editor의 쿼리가 실제로 그 태스크를 못 받는가"는
+// 에뮬레이터에서만 증명할 수 있다 — 이 describe가 그 증거다.
+describe('보드 공개범위를 좁히면 editor의 그룹 쿼리가 실제로 그 태스크를 못 받는다 (Task 12)', () => {
+  test('admin이 태스크의 minRole을 editor에서 admin으로 올리면, editor의 목록 쿼리에서 사라진다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed(`groups/${GID}/members/${BOB}`, membership(BOB, GID, 'admin'));
+    await seed('boards/gb1', groupBoard(GID, { minRole: 'editor' }));
+    await seed('tasks/gt1', groupTask(GID, { minRole: 'editor' }));
+
+    // editor(ALICE)가 실제로 쓰는 쿼리 모양 — `GroupRole.editor.
+    // allowedMinRoleNames`는 ['viewer','editor']뿐이다('admin'을 넣으면
+    // ALICE 자신은 그 값을 가진 문서에 접근할 수 없어 쿼리 전체가
+    // 거부된다 — 역할이 허용하는 것보다 넓게 묻는 쿼리 자체가 잘못이다).
+    const editorQuery = (db) => query(
+      collection(db, 'tasks'),
+      where('groupId', '==', GID),
+      where('minRole', 'in', ['viewer', 'editor']),
+    );
+
+    // 좁히기 전 — editor의 쿼리가 이 태스크를 받는다. 이 단정이 없으면
+    // 아래 "사라졌다"는 주장이 "애초에 안 보였다"와 구분되지 않는다.
+    const before = await assertSucceeds(getDocs(editorQuery(verified(ALICE))));
+    assert.equal(before.size, 1);
+
+    // `SetBoardVisibilityUseCase`가 하는 바로 그 쓰기 — admin이 태스크의
+    // minRole을 올린다(여기서는 보드 자체는 건드리지 않는다. 이 테스트의
+    // 관심사는 "태스크 쪽 쓰기 하나가 실제로 접근을 바꾸는가"다).
+    await assertSucceeds(
+      updateDoc(doc(verified(BOB), 'tasks/gt1'), { minRole: 'admin' }),
+    );
+
+    // ALICE의 **같은** 쿼리를 다시 돌린다 — 이제 'admin'으로 좁혀진
+    // 문서는 이 whereIn(['viewer','editor'])에서 걸러진다.
+    const after = await assertSucceeds(getDocs(editorQuery(verified(ALICE))));
+    assert.equal(after.size, 0, 'admin 전용으로 좁힌 태스크가 editor에게 더는 보이면 안 된다');
+
+    // 단건 읽기도 같은 방향으로 막힌다 — 쿼리만 막고 get()은 열려 있으면
+    // 그 자체가 또 다른 누수다.
+    await assertFails(getDoc(doc(verified(ALICE), 'tasks/gt1')));
+  });
+
+  test('같은 변화를 taskHistory에도 — admin이 올리면 editor의 쿼리에서 사라진다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed(`groups/${GID}/members/${BOB}`, membership(BOB, GID, 'admin'));
+    await seed('taskHistory/s1_20261207', groupHistory(GID, { minRole: 'editor' }));
+
+    const before = await assertSucceeds(getDocs(query(
+      collection(verified(ALICE), 'taskHistory'),
+      where('groupId', '==', GID),
+      where('minRole', 'in', ['viewer', 'editor']),
+    )));
+    assert.equal(before.size, 1);
+
+    await assertSucceeds(
+      updateDoc(doc(verified(BOB), 'taskHistory/s1_20261207'), { minRole: 'admin' }),
+    );
+
+    const after = await assertSucceeds(getDocs(query(
+      collection(verified(ALICE), 'taskHistory'),
+      where('groupId', '==', GID),
+      where('minRole', 'in', ['viewer', 'editor']),
+    )));
+    assert.equal(after.size, 0, 'admin 전용으로 좁힌 히스토리가 editor에게 더는 보이면 안 된다');
+  });
+});
+
 // Plan 03 Task 7 — 그룹 범위 쿼리(Repository의 watchGroupBoards·
 // watchGroupTasks·watchGroupHistory).
 //

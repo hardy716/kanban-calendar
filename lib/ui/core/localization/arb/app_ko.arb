@@ -22,6 +22,7 @@
   "enterBoardName": "보드 이름을 입력하세요",
   "editBoard": "보드 수정",
   "color": "색",
+  "boardVisibility": "공개범위",
   "deleteBoard": "보드 삭제",
   "deleteBoardConfirm": "\"{name}\" 보드를 삭제할까요?",
   "deleteBoardTaskLine": "{count, plural, =0{} other{태스크 {count}개도 함께 삭제됩니다.}}",

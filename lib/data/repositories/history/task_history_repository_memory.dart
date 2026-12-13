@@ -100,4 +100,15 @@ class TaskHistoryRepositoryMemory implements TaskHistoryRepository {
     _controller.add(null);
     return const Result.ok(null);
   }
+
+  /// 데모 빌드에는 아무것도 하지 않는다 — `TaskHistory` 모델에는
+  /// `minRole` 필드가 없다(`TaskRepositoryMemory.updateMinRoleByBoard`와
+  /// 같은 이유). 단일 사용자 데모에는 숨기고 드러낼 범위가 없다.
+  @override
+  Future<Result<void>> updateMinRoleByBoard({
+    required String groupId,
+    required String boardId,
+    required GroupRole minRole,
+  }) async =>
+      const Result.ok(null);
 }

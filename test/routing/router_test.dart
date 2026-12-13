@@ -24,6 +24,7 @@ import 'package:kanban_board/data/repositories/group/invite_repository_memory.da
 import 'package:kanban_board/domain/use_cases/group/join_group_use_case.dart';
 import 'package:kanban_board/data/repositories/task/task_repository.dart';
 import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
+import 'package:kanban_board/domain/use_cases/group/set_board_visibility_use_case.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
@@ -108,6 +109,15 @@ Future<GoRouter> _mount(WidgetTester tester, AuthRepository auth) async {
         Provider<TaskRepository>.value(value: tasks),
         Provider.value(
           value: DeleteBoardWithTasksUseCase(
+            boardRepository: boards,
+            taskRepository: tasks,
+            historyRepository: TaskHistoryRepositoryMemory(),
+          ),
+        ),
+        // `BoardListViewModel`이 Task 12부터 읽는다 — 심지 않으면
+        // `router.dart`의 `context.read()`가 터진다.
+        Provider.value(
+          value: SetBoardVisibilityUseCase(
             boardRepository: boards,
             taskRepository: tasks,
             historyRepository: TaskHistoryRepositoryMemory(),

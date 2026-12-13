@@ -75,6 +75,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get color => 'Color';
 
   @override
+  String get boardVisibility => 'Visibility';
+
+  @override
   String get deleteBoard => 'Delete Board';
 
   @override

@@ -22,6 +22,7 @@
   "enterBoardName": "Enter board name",
   "editBoard": "Edit Board",
   "color": "Color",
+  "boardVisibility": "Visibility",
   "deleteBoard": "Delete Board",
   "deleteBoardConfirm": "Are you sure you want to delete \"{name}\"?",
   "@deleteBoardConfirm": {

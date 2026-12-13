@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/models/board/board.dart';
+import '../../../domain/models/group/group_role.dart';
 import '../../core/ui/error_feedback.dart';
+import '../../core/ui/role_label.dart';
 import '../../../utils/result.dart';
 import '../../core/themes/board_color.dart';
 import '../view_models/board_list_viewmodel.dart';
@@ -15,6 +17,10 @@ void showEditBoardDialog(
   // 폴백을 이미 적용한 색을 주므로 "색을 고른 적 없음"과 "폴백과 우연히 같은
   // 색을 직접 골랐음"을 구분하지 못한다.
   int? selectedColorValue = board.colorValue;
+  // 그룹 보드일 때만 쓰인다 — 이 다이얼로그는 `canManageBoards`가 이미
+  // (My이거나 admin) 걸렀으므로, `board.groupId != null`이면 호출부는
+  // 반드시 admin이다. 개인 보드는 `minRole`이 애초에 null이다.
+  GroupRole? selectedMinRole = board.minRole;
 
   showDialog(
     context: context,
@@ -53,6 +59,31 @@ void showEditBoardDialog(
               );
 
               if (viewModel.changeBoardColor.result case Error(:final error)) {
+                showAppErrorOn(messenger, error, l10n);
+              }
+            }
+
+            // 공개범위는 그룹 보드에만 있다. 이름·색과 따로 명령하는
+            // 이유도 같다 — `SetBoardVisibilityUseCase`는 태스크·히스토리
+            // 일괄 수정까지 거치는 무거운 쓰기라, 안 바뀌었으면 아예
+            // 부르지 않는다.
+            final newMinRole = selectedMinRole;
+            if (newMinRole != null && newMinRole != board.minRole) {
+              await viewModel.changeBoardVisibility.execute(
+                ChangeBoardVisibilityArgs(
+                  boardId: board.id,
+                  minRole: newMinRole,
+                ),
+              );
+
+              if (viewModel.changeBoardVisibility.result
+                  case Error(:final error)) {
+                // 일부 문서만 바뀌고 실패했을 수 있다 — UseCase 머리말이
+                // 적어 둔 안전한 방향(보드는 옛 값 그대로)이지만, 바뀐
+                // 것이 없다는 거짓 안도감을 주면 안 되므로 여기서도 그냥
+                // 일반 오류로 알린다. 사용자는 다시 시도하면 된다 —
+                // 이미 좁혀진 태스크·히스토리는 재시도가 멱등하게
+                // 마저 좁힌다.
                 showAppErrorOn(messenger, error, l10n);
               }
             }
@@ -138,6 +169,27 @@ void showEditBoardDialog(
                     buildDefaultChip(),
                   ],
                 ),
+                // 그룹 보드에만 보인다 — 개인 보드는 `board.minRole`이
+                // 애초에 null이라 이 블록 자체가 나타나지 않는다.
+                if (board.groupId != null) ...[
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<GroupRole>(
+                    initialValue: selectedMinRole,
+                    decoration:
+                        InputDecoration(labelText: l10n.boardVisibility),
+                    items: [
+                      for (final role in GroupRole.values)
+                        DropdownMenuItem(
+                          value: role,
+                          child: Text(roleLabel(role, l10n)),
+                        ),
+                    ],
+                    onChanged: (role) {
+                      if (role == null) return;
+                      setState(() => selectedMinRole = role);
+                    },
+                  ),
+                ],
               ],
             ),
             actions: [

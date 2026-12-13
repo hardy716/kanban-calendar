@@ -245,5 +245,20 @@ class TaskRepositoryMemory implements TaskRepository {
     return const Result.ok(null);
   }
 
+  /// 데모 빌드에는 아무것도 하지 않는다 — `Task` 모델에는 애초에
+  /// `minRole` 필드가 없다(전송 레이어 전용, `watchGroupTasks`의 dartdoc
+  /// 참고). 그룹 보드 공개범위를 바꾸는 화면(Task 12)은 이 메모리 구현
+  /// 위에서 실제로 뭔가 숨기거나 드러낼 수 없는 단일 사용자 데모라,
+  /// 호출은 받아 성공만 돌려준다. 실제 동작은 Firebase 구현이 맡는다.
+  @override
+  Future<Result<void>> updateMinRoleByBoard({
+    required String groupId,
+    required String boardId,
+    required GroupRole minRole,
+  }) async {
+    await _ensureSeeded();
+    return const Result.ok(null);
+  }
+
   void dispose() => _changes.close();
 }

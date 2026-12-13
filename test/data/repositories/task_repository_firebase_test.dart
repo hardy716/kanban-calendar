@@ -252,6 +252,53 @@ void main() {
     expect(all.docs.map((doc) => doc.data()['title']), ['survivor']);
   });
 
+  // Plan 03 Task 12 — 보드 공개범위 일괄 수정의 핵심. `deleteByBoard`의
+  // 500개 분할 테스트와 같은 이유로 501개를 심는다: 한 배치에 전부
+  // 담는 구현이면 FakeFirebaseFirestore가 커밋 자체를 거부해 **아무
+  // 문서도** 바뀌지 않는다.
+  test('updateMinRoleByBoard는 그 보드의 태스크 전부를 바꾸고, 다른 보드는 건드리지 않는다',
+      () async {
+    await seed(ownerId: groupOwnerId('g1'), boardId: 'b1', title: 'untouched');
+    final result = await repository.updateMinRoleByBoard(
+      groupId: 'g1',
+      boardId: 'b1',
+      minRole: GroupRole.admin,
+    );
+
+    expect(result, isA<Ok<void>>());
+    final doc = (await tasks().get()).docs.single;
+    expect(doc.data()['minRole'], 'admin');
+  });
+
+  test('updateMinRoleByBoard는 500개 한도를 넘는 보드도 전부 바꾼다', () async {
+    for (var i = 0; i < 501; i++) {
+      await seed(ownerId: groupOwnerId('g1'), boardId: 'b1', id: 'seeded-$i');
+    }
+    await seed(ownerId: groupOwnerId('g1'), boardId: 'b2', title: 'other board');
+    await seed(ownerId: groupOwnerId('g2'), boardId: 'b1', title: 'other owner');
+
+    expect(
+      await repository.updateMinRoleByBoard(
+        groupId: 'g1',
+        boardId: 'b1',
+        minRole: GroupRole.admin,
+      ),
+      isA<Ok<void>>(),
+    );
+
+    final all = await tasks().get();
+    final changed = all.docs.where((doc) => doc.data()['minRole'] == 'admin');
+    expect(changed.length, 501, reason: '501개 전부 바뀌어야 한다 — 500개 경계를 넘겼다');
+
+    // 다른 보드·다른 소유자 문서에는 minRole이 쓰이지 않았다.
+    for (final doc in all.docs) {
+      final title = doc.data()['title'] as String;
+      if (title == 'other board' || title == 'other owner') {
+        expect(doc.data()['minRole'], isNull);
+      }
+    }
+  });
+
   test('watchByBoard는 변경이 생기면 다시 흘린다', () async {
     final emissions = repository
         .watchByBoard(ownerId: 'o1', boardId: 'b1')

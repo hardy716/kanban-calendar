@@ -238,6 +238,56 @@ void main() {
     expect(first.map((board) => board.name), ['mine']);
   });
 
+  // Plan 03 Task 12 — 그룹 보드 생성·공개범위 변경.
+  group('addGroupBoard / changeMinRole', () {
+    test('addGroupBoard는 ownerId·groupId·minRole을 전부 심는다', () async {
+      final created = _value(await repository.addGroupBoard(
+        groupId: 'g1',
+        name: 'group board',
+        minRole: GroupRole.viewer,
+      ));
+
+      expect(created.id, isNotEmpty);
+      final doc = (await boards().doc(created.id).get()).data()!;
+      // 심은 ownerId가 groupOwnerId와 글자 그대로 같다 —
+      // `board_repository_firebase_test.dart`의 다른 라운드트립 테스트와
+      // 같은 이유로, 이 문자열을 다시 조립하지 않았는지 확인한다.
+      expect(doc['ownerId'], 'group:g1');
+      expect(doc['groupId'], 'g1');
+      expect(doc['minRole'], 'viewer');
+    });
+
+    test('changeMinRole은 minRole만 바꾸고 이름·색은 그대로 둔다', () async {
+      final created = _value(await repository.addGroupBoard(
+        groupId: 'g1',
+        name: 'group board',
+        minRole: GroupRole.viewer,
+      ));
+
+      expect(
+        await repository.changeMinRole(
+          boardId: created.id,
+          minRole: GroupRole.admin,
+        ),
+        isA<Ok<void>>(),
+      );
+
+      final doc = (await boards().doc(created.id).get()).data()!;
+      expect(doc['minRole'], 'admin');
+      expect(doc['name'], 'group board');
+    });
+
+    test('없는 id로 changeMinRole하면 실패한다', () async {
+      expect(
+        await repository.changeMinRole(
+          boardId: 'ghost',
+          minRole: GroupRole.admin,
+        ),
+        isA<Error<void>>(),
+      );
+    });
+  });
+
   // Plan 03 Task 7 — 그룹 범위 쿼리.
   //
   // FakeFirebaseFirestore는 보안 규칙을 모른다 — 여기서 통과한다고 해서

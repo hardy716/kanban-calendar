@@ -30,6 +30,7 @@ import '../domain/use_cases/calendar/calendar_rows_use_case.dart';
 import '../domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
 import '../domain/use_cases/calendar/year_density_use_case.dart';
 import '../domain/use_cases/group/join_group_use_case.dart';
+import '../domain/use_cases/group/set_board_visibility_use_case.dart';
 import '../domain/use_cases/task/advance_recurring_tasks_use_case.dart';
 import '../domain/use_cases/task/milestone_tasks_use_case.dart';
 import '../domain/use_cases/task/visible_tasks_use_case.dart';
@@ -216,6 +217,18 @@ List<SingleChildWidget> _sharedProviders(
       Provider(
         create: (context) =>
             JoinGroupUseCase(inviteRepository: context.read()),
+        lazy: true,
+      ),
+      // 보드 공개범위 변경 + 태스크·히스토리 일괄 수정(Task 12). 이
+      // 계획에서 가장 위험한 쓰기라 조합하는 자리를 UseCase 하나로
+      // 모은다 — `DeleteBoardWithTasksUseCase`와 같은 이유(Repository
+      // 셋을 걸친다, 공식 가이드가 UseCase를 두라는 첫 번째 조건).
+      Provider(
+        create: (context) => SetBoardVisibilityUseCase(
+          boardRepository: context.read(),
+          taskRepository: context.read(),
+          historyRepository: context.read(),
+        ),
         lazy: true,
       ),
 

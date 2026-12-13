@@ -110,6 +110,32 @@ class BoardRepositoryFirebase implements BoardRepository {
   }
 
   @override
+  Future<Result<Board>> addGroupBoard({
+    required String groupId,
+    required String name,
+    required GroupRole minRole,
+  }) async {
+    try {
+      // `add()`와 같은 이유로 createdAt은 기기 시계다(목록이 즉시 정렬돼야
+      // 한다). `groupOwnerId`가 "group:" 접두사를 조립하는 유일한 자리다.
+      final board = Board(
+        id: '',
+        name: name,
+        ownerId: groupOwnerId(groupId),
+        createdAt: DateTime.now(),
+        groupId: groupId,
+        minRole: minRole,
+      );
+
+      final docRef = await _boardsRef.add(board.toFirestore());
+      return Result.ok(board.copyWith(id: docRef.id));
+    } on Exception catch (e, s) {
+      _log.warning('addGroupBoard failed', e, s);
+      return Result.error(firebaseAppError(e, s));
+    }
+  }
+
+  @override
   Future<Result<void>> rename({
     required String boardId,
     required String name,
@@ -150,6 +176,26 @@ class BoardRepositoryFirebase implements BoardRepository {
           return const Result.ok(null);
         } on Exception catch (e, s) {
           _log.warning('changeColor failed for $boardId', e, s);
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  @override
+  Future<Result<void>> changeMinRole({
+    required String boardId,
+    required GroupRole minRole,
+  }) =>
+      withRetry(() async {
+        try {
+          // minRole 필드만 쓴다 — `rename`·`changeColor`와 같은 이유로
+          // 다른 필드를 건드리지 않는다.
+          await _boardsRef.doc(boardId).update({
+            'minRole': minRole.name,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+          return const Result.ok(null);
+        } on Exception catch (e, s) {
+          _log.warning('changeMinRole failed for $boardId', e, s);
           return Result.error(firebaseAppError(e, s));
         }
       });

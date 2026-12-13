@@ -6,6 +6,7 @@ import '../../../domain/models/history/task_history.dart';
 import '../../../utils/dates.dart';
 import '../../../utils/result.dart';
 import '../../services/firestore_service.dart';
+import '../../services/model/board_api_model.dart';
 import '../../services/model/history_api_model.dart';
 import '../shared/firebase_app_error.dart';
 import '../shared/retry.dart';
@@ -171,6 +172,46 @@ class TaskHistoryRepositoryFirebase implements TaskHistoryRepository {
       final batch = _firestore.batch();
       for (final doc in docs.skip(i).take(_batchLimit)) {
         batch.delete(doc.reference);
+      }
+      await batch.commit();
+    }
+  }
+
+  @override
+  Future<Result<void>> updateMinRoleByBoard({
+    required String groupId,
+    required String boardId,
+    required GroupRole minRole,
+  }) =>
+      withRetry(() async {
+        try {
+          // `groupOwnerId`가 "group:" 접두사를 조립하는 유일한 자리다.
+          final snapshot = await _ref
+              .where('ownerId', isEqualTo: groupOwnerId(groupId))
+              .where('boardId', isEqualTo: boardId)
+              .get();
+
+          await _updateMinRoleInBatches(snapshot.docs, minRole);
+          return const Result.ok(null);
+        } on Exception catch (e, s) {
+          _log.warning(
+            'updateMinRoleByBoard failed for board $boardId',
+            e,
+            s,
+          );
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  /// `_deleteInBatches`와 같은 이유로 끊어서 커밋한다.
+  Future<void> _updateMinRoleInBatches(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+    GroupRole minRole,
+  ) async {
+    for (var i = 0; i < docs.length; i += _batchLimit) {
+      final batch = _firestore.batch();
+      for (final doc in docs.skip(i).take(_batchLimit)) {
+        batch.update(doc.reference, {'minRole': minRole.name});
       }
       await batch.commit();
     }

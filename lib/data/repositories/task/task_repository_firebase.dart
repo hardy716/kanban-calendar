@@ -10,6 +10,7 @@ import '../../../domain/models/task/task_status.dart';
 import '../../../utils/dates.dart';
 import '../../../utils/result.dart';
 import '../../services/firestore_service.dart';
+import '../../services/model/board_api_model.dart';
 import '../../services/model/firestore_value.dart';
 import '../../services/model/task_api_model.dart';
 import 'task_repository.dart';
@@ -346,6 +347,50 @@ class TaskRepositoryFirebase implements TaskRepository {
       final batch = _firestore.batch();
       for (final doc in docs.skip(i).take(_batchLimit)) {
         batch.delete(doc.reference);
+      }
+      await batch.commit();
+    }
+  }
+
+  @override
+  Future<Result<void>> updateMinRoleByBoard({
+    required String groupId,
+    required String boardId,
+    required GroupRole minRole,
+  }) =>
+      withRetry(() async {
+        try {
+          // orderBy를 걸지 않는다 — `deleteByBoard`와 같은 이유(쓰는 순서는
+          // 의미가 없고, 걸면 복합 인덱스를 요구한다). `groupOwnerId`가
+          // "group:" 접두사를 조립하는 유일한 자리다 — 여기서 문자열을
+          // 다시 짜 맞추지 않는다.
+          final snapshot = await _tasksRef
+              .where('ownerId', isEqualTo: groupOwnerId(groupId))
+              .where('boardId', isEqualTo: boardId)
+              .get();
+
+          await _updateMinRoleInBatches(snapshot.docs, minRole);
+          return const Result.ok(null);
+        } on Exception catch (e, s) {
+          _log.warning(
+            'updateMinRoleByBoard failed for board $boardId',
+            e,
+            s,
+          );
+          return Result.error(firebaseAppError(e, s));
+        }
+      });
+
+  /// `_deleteInBatches`와 같은 이유로 끊어서 커밋한다 — WriteBatch 500개
+  /// 상한을 넘기면 커밋 자체가 거부돼 **아무 문서도** 바뀌지 않는다.
+  Future<void> _updateMinRoleInBatches(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+    GroupRole minRole,
+  ) async {
+    for (var i = 0; i < docs.length; i += _batchLimit) {
+      final batch = _firestore.batch();
+      for (final doc in docs.skip(i).take(_batchLimit)) {
+        batch.update(doc.reference, {'minRole': minRole.name});
       }
       await batch.commit();
     }

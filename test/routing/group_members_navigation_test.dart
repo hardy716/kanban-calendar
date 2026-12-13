@@ -19,6 +19,7 @@ import 'package:kanban_board/data/repositories/group/invite_repository.dart';
 import 'package:kanban_board/data/repositories/group/invite_repository_memory.dart';
 import 'package:kanban_board/data/services/local/local_data_service.dart';
 import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
+import 'package:kanban_board/domain/use_cases/group/set_board_visibility_use_case.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/domain/use_cases/group/join_group_use_case.dart';
 import 'package:kanban_board/routing/routes.dart';
@@ -115,6 +116,11 @@ void main() {
                 boardRepository: boards,
                 taskRepository: tasks,
                 deleteBoardUseCase: DeleteBoardWithTasksUseCase(
+                  boardRepository: boards,
+                  taskRepository: tasks,
+                  historyRepository: TaskHistoryRepositoryMemory(),
+                ),
+                setBoardVisibilityUseCase: SetBoardVisibilityUseCase(
                   boardRepository: boards,
                   taskRepository: tasks,
                   historyRepository: TaskHistoryRepositoryMemory(),

@@ -128,6 +128,16 @@ class _RecordingHistoryRepository implements TaskHistoryRepository {
   }) async* {
     yield const <TaskHistory>[];
   }
+
+  /// 이 대역도 스코프 전환만 본다 — Task 12의 공개범위 일괄 수정은 이
+  /// 테스트의 관심사가 아니다.
+  @override
+  Future<Result<void>> updateMinRoleByBoard({
+    required String groupId,
+    required String boardId,
+    required GroupRole minRole,
+  }) async =>
+      const Result.ok(null);
 }
 
 void main() {
