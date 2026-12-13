@@ -160,11 +160,26 @@ service cloud.firestore {
                     && boundedRecurrence(request.resource.data);
 
       // 그룹 태스크 수정. **쓰기 전** 문서의 minRole로 접근을 가른다 —
-      // admin 전용 태스크는 admin만 건드릴 수 있고, 그 사람이 쓰는 새
-      // minRole은 애초에 자기 권한(hasRole 통과) 안에서만 의미가 있으므로
-      // 더 제한하지 않는다. groupId는 바뀌지 않는다(boards의
-      // ownerUnchanged()·groupId 불변과 같은 이유). minRole 자체는 바뀔 수
-      // 있다 — 보드 공개범위 변경이 태스크를 일괄 수정하는 경로다(Task 12).
+      // admin 전용 태스크는 admin만 건드릴 수 있다. groupId는 바뀌지
+      // 않는다(boards의 ownerUnchanged()·groupId 불변과 같은 이유).
+      //
+      // minRole을 **바꾸는 것**은 editor로는 안 되고 admin만 할 수 있다 —
+      // 아래 마지막 줄. 제목 등 나머지 필드는 여전히 editor로 충분하다.
+      // 방향이 비대칭인 이유: hasRole(groupId, resource.data.minRole)이
+      // "건드릴 수 있는가"는 이미 걸렀지만, "어떤 값으로 바꿔도 되는가"는
+      // 걸러주지 않는다. minRole을 **낮추는 것**은 자기보다 권한이 낮은
+      // 사람에게 접근을 넘겨주는 일이다 — editor가 minRole:'editor'인
+      // 태스크를 'viewer'로 낮추면, 그 태스크는 이제
+      // where('groupId','==',G).where('minRole','in',['viewer']) 쿼리를
+      // 통과해 그 보드를 전혀 볼 수 없는 viewer에게까지 보인다. 자신이
+      // 가진 접근 권한을 갖지 않은 사람에게 내준 것이다 — 보드 공개범위가
+      // 막으려는 바로 그 일이고, 한 번에 문서 하나씩이라 범위는 좁지만
+      // 방향은 틀렸다. **반대로 minRole을 높이는 것**은 문서를 숨길 뿐이라
+      // 되돌릴 수 있고 기밀성 문제가 아니다 — 그래서 이 한 줄이 막는
+      // 방향은 낮추는 쪽과 높이는 쪽을 가리지 않고 "바꾸는 것 자체"를
+      // admin에게 묶는다(낮추는 쪽만 막아도 되지만, 높이는 쪽도 관리자의
+      // 결정이라는 원칙은 같다). admin은 양방향 다 된다 — Task 12의
+      // 보드 공개범위 일괄 수정이 여기 의존한다.
       allow update: if verified()
                     && isGroupDoc(resource.data)
                     && hasRole(resource.data.groupId, 'editor')
@@ -172,6 +187,8 @@ service cloud.firestore {
                     && ownerUnchanged()
                     && request.resource.data.groupId == resource.data.groupId
                     && validRole(request.resource.data.minRole)
+                    && (request.resource.data.minRole == resource.data.minRole
+                        || hasRole(resource.data.groupId, 'admin'))
                     && boundedText(request.resource.data.title, 200)
                     && boundedRecurrence(request.resource.data);
 
@@ -265,6 +282,12 @@ service cloud.firestore {
       // 그룹 히스토리 재기록. 같은 occurrence를 다시 쓰는 것이 정상
       // 경로라(문서 id가 결정적이다) 두 번째부터는 update로 온다. tasks의
       // 수정 규칙과 같은 문턱 — 쓰기 전 minRole로 접근을 가른다.
+      //
+      // minRole을 바꾸는 것은 admin만 — tasks의 마지막 줄과 같은 이유다.
+      // 낮추면 editor가 자기보다 권한이 낮은 사람에게 그 문서의 접근을
+      // 내주는 것이고(한 문서씩이지만 방향이 틀렸다), 높이면 단순히
+      // 숨기는 것이라(되돌릴 수 있다) 기밀성 문제는 아니지만 두 방향 다
+      // "공개범위를 바꾸는 것은 admin의 결정"이라는 같은 원칙으로 묶는다.
       allow update: if verified()
                     && isGroupDoc(resource.data)
                     && hasRole(resource.data.groupId, 'editor')
@@ -272,6 +295,8 @@ service cloud.firestore {
                     && ownerUnchanged()
                     && request.resource.data.groupId == resource.data.groupId
                     && validRole(request.resource.data.minRole)
+                    && (request.resource.data.minRole == resource.data.minRole
+                        || hasRole(resource.data.groupId, 'admin'))
                     && boundedText(request.resource.data.title, 200);
 
       // 그룹 히스토리 삭제. tasks와 같은 문턱.

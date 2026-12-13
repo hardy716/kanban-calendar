@@ -1485,13 +1485,54 @@ describe('tasks — 그룹 생성/읽기/수정/삭제', () => {
     );
   });
 
-  // 보드 공개범위 변경(Task 12)이 태스크에 쓰는 경로 — minRole 자체는
-  // update에서 바뀔 수 있어야 한다.
-  test('editor는(자기 권한 안에서) 태스크의 minRole을 바꿀 수 있다', async () => {
+  // 코드 리뷰로 발견된 수정 — 이 테스트는 원래
+  // "editor는(자기 권한 안에서) 태스크의 minRole을 바꿀 수 있다"로 성공을
+  // 기대했다. 그 기대가 틀렸다: editor가 태스크의 minRole을 'viewer'로
+  // 낮추면, 그 태스크는 where('minRole','in',['viewer']) 쿼리를 통과해
+  // 그 보드를 전혀 볼 수 없는 viewer에게까지 보인다 — 자신이 가진 접근을
+  // 갖지 않은 사람에게 내준 것이다. minRole을 바꾸는 것 자체를 admin의
+  // 결정으로 묶는 것이 아래 네 테스트다(위 세 번째 필수 검증 1·2·3).
+  test('editor가 minRole을 바꾸지 않는 수정(제목만)은 된다 — 필수 검증 1', async () => {
     await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
-    await seed('tasks/t1', groupTask(GID, { minRole: 'viewer' }));
+    await seed('tasks/t1', groupTask(GID, { minRole: 'editor' }));
     await assertSucceeds(
-      updateDoc(doc(verified(ALICE), 'tasks/t1'), { minRole: 'editor' }),
+      updateDoc(doc(verified(ALICE), 'tasks/t1'), { title: 'renamed' }),
+    );
+  });
+
+  // 필수 검증 2 — 이것이 그 누수다. editor가 minRole을 'editor'에서
+  // 'viewer'로 **낮추는** 것은 자기보다 권한이 낮은 사람에게 접근을
+  // 내주는 일이라 거부돼야 한다.
+  test('editor가 태스크의 minRole을 editor에서 viewer로 낮추는 것은 거부된다 — 누수 차단', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('tasks/t1', groupTask(GID, { minRole: 'editor' }));
+    await assertFails(
+      updateDoc(doc(verified(ALICE), 'tasks/t1'), { minRole: 'viewer' }),
+    );
+  });
+
+  // 필수 검증 3 — 높이는 쪽도 같은 절(clause)이 막는다. 기밀성 문제는
+  // 아니지만(숨기는 것은 되돌릴 수 있다) "공개범위를 바꾸는 것은 admin의
+  // 결정"이라는 원칙은 방향을 가리지 않는다.
+  test('editor가 태스크의 minRole을 editor에서 admin으로 높이는 것도 거부된다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('tasks/t1', groupTask(GID, { minRole: 'editor' }));
+    await assertFails(
+      updateDoc(doc(verified(ALICE), 'tasks/t1'), { minRole: 'admin' }),
+    );
+  });
+
+  // 필수 검증 4 — admin은 양방향 다 된다. Task 12의 보드 공개범위 일괄
+  // 수정이 여기 의존한다.
+  test('admin은 태스크의 minRole을 낮출 수도 높일 수도 있다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await seed('tasks/t1', groupTask(GID, { minRole: 'editor' }));
+    await assertSucceeds(
+      updateDoc(doc(verified(ALICE), 'tasks/t1'), { minRole: 'viewer' }),
+    );
+    await seed('tasks/t2', groupTask(GID, { minRole: 'editor' }));
+    await assertSucceeds(
+      updateDoc(doc(verified(ALICE), 'tasks/t2'), { minRole: 'admin' }),
     );
   });
 
@@ -1549,6 +1590,48 @@ describe('taskHistory — 그룹 생성(재기록 포함)/읽기/삭제', () => 
     await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
     await seed('taskHistory/s1_20261201', groupHistory(GID, { minRole: 'admin' }));
     await assertFails(getDoc(doc(verified(ALICE), 'taskHistory/s1_20261201')));
+  });
+
+  // tasks와 같은 네 가지 — 필수 검증 5(taskHistory도 tasks와 같은 문턱).
+  test('editor가 minRole을 바꾸지 않는 재기록(done만)은 된다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('taskHistory/s1_20261201', groupHistory(GID, { minRole: 'editor', done: false }));
+    await assertSucceeds(
+      setDoc(doc(verified(ALICE), 'taskHistory/s1_20261201'),
+        groupHistory(GID, { minRole: 'editor', done: true })),
+    );
+  });
+
+  test('editor가 히스토리의 minRole을 editor에서 viewer로 낮추는 것은 거부된다 — 누수 차단', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('taskHistory/s1_20261201', groupHistory(GID, { minRole: 'editor' }));
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'taskHistory/s1_20261201'),
+        groupHistory(GID, { minRole: 'viewer' })),
+    );
+  });
+
+  test('editor가 히스토리의 minRole을 editor에서 admin으로 높이는 것도 거부된다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'editor'));
+    await seed('taskHistory/s1_20261201', groupHistory(GID, { minRole: 'editor' }));
+    await assertFails(
+      setDoc(doc(verified(ALICE), 'taskHistory/s1_20261201'),
+        groupHistory(GID, { minRole: 'admin' })),
+    );
+  });
+
+  test('admin은 히스토리의 minRole을 낮출 수도 높일 수도 있다', async () => {
+    await seed(`groups/${GID}/members/${ALICE}`, membership(ALICE, GID, 'admin'));
+    await seed('taskHistory/s1_20261201', groupHistory(GID, { minRole: 'editor' }));
+    await assertSucceeds(
+      setDoc(doc(verified(ALICE), 'taskHistory/s1_20261201'),
+        groupHistory(GID, { minRole: 'viewer' })),
+    );
+    await seed('taskHistory/s2_20261201', groupHistory(GID, { minRole: 'editor' }));
+    await assertSucceeds(
+      setDoc(doc(verified(ALICE), 'taskHistory/s2_20261201'),
+        groupHistory(GID, { minRole: 'admin' })),
+    );
   });
 
   test('viewer는 그룹 히스토리를 지우지 못한다', async () => {
