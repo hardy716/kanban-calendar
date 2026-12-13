@@ -40,4 +40,16 @@ abstract class SettingsRepository {
   PeriodUnit? get periodUnit;
 
   Future<Result<void>> setPeriodUnit(PeriodUnit value);
+
+  /// 마지막으로 고른 그룹의 id. 고른 적이 없거나 **명시적으로 My를
+  /// 골랐으면** null이다.
+  ///
+  /// [localeCode]·[periodUnit]과 달리 이 null에는 두 뜻을 가를 필요가
+  /// 없다 — 어느 쪽이든 `GroupViewModel`은 My를 보여준다(그룹 선택에는
+  /// "기기 기본값을 따른다" 같은 제3의 상태가 없다). 그래서 세 상태가
+  /// 아니라 두 상태(그룹 하나 또는 My)로 충분하다.
+  String? get selectedGroupId;
+
+  /// null을 넘기면 저장된 값을 지운다 — My로 돌아간다는 뜻이다.
+  Future<Result<void>> setSelectedGroupId(String? groupId);
 }

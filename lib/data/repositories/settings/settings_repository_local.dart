@@ -18,6 +18,7 @@ class SettingsRepositoryLocal implements SettingsRepository {
   static const String _darkModeKey = 'settings.darkMode';
   static const String _localeKey = 'settings.localeCode';
   static const String _periodUnitKey = 'settings.periodUnit';
+  static const String _selectedGroupIdKey = 'settings.selectedGroupId';
 
   final SharedPreferencesService _preferences;
   final Logger _log = Logger('SettingsRepositoryLocal');
@@ -98,6 +99,33 @@ class SettingsRepositoryLocal implements SettingsRepository {
       return const Result.ok(null);
     } on Exception catch (e, s) {
       _log.warning('setPeriodUnit($value) failed', e, s);
+      return Result.error(e);
+    }
+  }
+
+  @override
+  String? get selectedGroupId => _preferences.getString(_selectedGroupIdKey);
+
+  @override
+  Future<Result<void>> setSelectedGroupId(String? groupId) async {
+    try {
+      // null은 "지운다"다 — 빈 문자열을 쓰면 getString이 ''와 "저장된 적
+      // 없음"을 구별 못 하게 되므로, 실제로 키를 없앤다.
+      final written = groupId == null
+          ? await _preferences.remove(_selectedGroupIdKey)
+          : await _preferences.setString(_selectedGroupIdKey, groupId);
+      if (!written) {
+        _log.warning('setSelectedGroupId($groupId) returned false');
+        return Result.error(
+          Unexpected(
+            Exception('failed to persist settings.selectedGroupId'),
+            StackTrace.current,
+          ),
+        );
+      }
+      return const Result.ok(null);
+    } on Exception catch (e, s) {
+      _log.warning('setSelectedGroupId($groupId) failed', e, s);
       return Result.error(e);
     }
   }

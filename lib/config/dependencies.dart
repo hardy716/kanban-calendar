@@ -33,6 +33,7 @@ import '../domain/use_cases/group/join_group_use_case.dart';
 import '../domain/use_cases/task/advance_recurring_tasks_use_case.dart';
 import '../domain/use_cases/task/milestone_tasks_use_case.dart';
 import '../domain/use_cases/task/visible_tasks_use_case.dart';
+import '../ui/group/view_models/group_viewmodel.dart';
 import '../ui/settings/view_models/locale_viewmodel.dart';
 import '../ui/settings/view_models/period_scope_viewmodel.dart';
 import '../ui/settings/view_models/theme_viewmodel.dart';
@@ -230,6 +231,22 @@ List<SingleChildWidget> _sharedProviders(
       ChangeNotifierProvider(
         create: (context) =>
             PeriodScopeViewModel(settingsRepository: context.read()),
+        lazy: false,
+      ),
+      // 보드 목록(그리고 나중에 칸반·달력)이 함께 봐야 할 "지금 보고 있는
+      // 그룹" — `PeriodScopeViewModel`과 같은 자리라 앱 전역이다. lazy를
+      // 끄는 이유는 그와 달리 "첫 프레임에 필요해서"가 아니라, 그룹 목록
+      // 구독을 **화면이 뜨기 전에 미리 시작**해 두기 위해서다. 로그인
+      // 직후 보드 목록이 뜰 때쯤에는 이미 스냅샷이 와 있을 가능성이 높아
+      // My로 보이는 로딩 창(Task 8 필수 검증 2)이 그만큼 짧아진다. lazy로
+      // 두면 보드 목록 라우트가 처음 이 ViewModel을 읽는 순간에야 구독이
+      // 시작돼, 매번 그 창을 처음부터 겪는다.
+      ChangeNotifierProvider(
+        create: (context) => GroupViewModel(
+          groupRepository: context.read(),
+          settingsRepository: context.read(),
+          authRepository: context.read(),
+        ),
         lazy: false,
       ),
     ];

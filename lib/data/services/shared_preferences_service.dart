@@ -66,4 +66,11 @@ class SharedPreferencesService {
   /// 상태([unavailable])에서도 같은 값이 나오므로 호출부가 분기하지 않는다.
   Future<bool> setString(String key, String value) async =>
       await _prefs?.setString(key, value) ?? false;
+
+  /// 저장된 값을 지운다. 키가 없었어도 `shared_preferences`는 true를
+  /// 돌려준다 — "지울 것이 있었는가"가 아니라 "지금 없는 상태인가"를
+  /// 묻는 연산이라서다. 그래서 호출부(`SettingsRepository`의
+  /// `selectedGroupId`처럼 null로 되돌리는 설정)는 이 반환값을 "성공적으로
+  /// 없앴다"로 그대로 읽으면 된다.
+  Future<bool> remove(String key) async => await _prefs?.remove(key) ?? false;
 }

@@ -12,14 +12,20 @@ import 'package:kanban_board/utils/result.dart';
 
 /// 메모리에 들고 있는 [SettingsRepository]. ViewModel 테스트가 쓴다.
 class InMemorySettingsRepository implements SettingsRepository {
-  InMemorySettingsRepository({bool? darkMode, String? localeCode, PeriodUnit? periodUnit})
-      : _darkMode = darkMode,
+  InMemorySettingsRepository({
+    bool? darkMode,
+    String? localeCode,
+    PeriodUnit? periodUnit,
+    String? selectedGroupId,
+  })  : _darkMode = darkMode,
         _localeCode = localeCode,
-        _periodUnit = periodUnit;
+        _periodUnit = periodUnit,
+        _selectedGroupId = selectedGroupId;
 
   bool? _darkMode;
   String? _localeCode;
   PeriodUnit? _periodUnit;
+  String? _selectedGroupId;
 
   /// 쓰기 실패 경로를 타는 테스트가 쓴다.
   Exception? failWith;
@@ -62,6 +68,18 @@ class InMemorySettingsRepository implements SettingsRepository {
     _periodUnit = value;
     return const Result.ok(null);
   }
+
+  @override
+  String? get selectedGroupId => _selectedGroupId;
+
+  @override
+  Future<Result<void>> setSelectedGroupId(String? groupId) async {
+    writes++;
+    final failure = failWith;
+    if (failure != null) return Result.error(failure);
+    _selectedGroupId = groupId;
+    return const Result.ok(null);
+  }
 }
 
 void main() {
@@ -102,5 +120,20 @@ void main() {
 
     expect(result, isA<Error<void>>());
     expect(repository.darkMode, isTrue, reason: '실패했는데 값이 바뀌었다');
+  });
+
+  test('저장된 적이 없으면 selectedGroupId가 null이다', () {
+    // localeCode와 같은 계약이다 — 기본값을 여기서 정하지 않는다.
+    expect(InMemorySettingsRepository().selectedGroupId, isNull);
+  });
+
+  test('쓴 그룹 id를 그대로 돌려주고, null을 쓰면 다시 null이다', () async {
+    final repository = InMemorySettingsRepository();
+
+    await repository.setSelectedGroupId('g1');
+    expect(repository.selectedGroupId, 'g1');
+
+    await repository.setSelectedGroupId(null);
+    expect(repository.selectedGroupId, isNull);
   });
 }

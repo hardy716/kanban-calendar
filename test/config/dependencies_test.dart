@@ -42,6 +42,7 @@ import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.da
 import 'package:kanban_board/domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
 import 'package:kanban_board/domain/use_cases/calendar/year_density_use_case.dart';
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
+import 'package:kanban_board/ui/group/view_models/group_viewmodel.dart';
 import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
@@ -123,6 +124,7 @@ void main() {
       YearDensityUseCase: context.read<YearDensityUseCase>(),
       DeleteBoardWithTasksUseCase: context.read<DeleteBoardWithTasksUseCase>(),
       ThemeViewModel: context.read<ThemeViewModel>(),
+      GroupViewModel: context.read<GroupViewModel>(),
     };
 
     expect(resolved.values, everyElement(isNotNull));
@@ -132,8 +134,10 @@ void main() {
     // `context.read()`하게 되어 11에서 13으로 늘었다 — 이 테스트가 막으려는
     // 바로 그 구멍(새 context.read가 이 목록에 안 실리면 앱을 실행하는
     // 순간에만 실패가 드러난다)이다. Task 7(년 뷰)에서 YearDensityUseCase가
-    // 더해져 13에서 14가 됐다.
-    expect(resolved, hasLength(14));
+    // 더해져 13에서 14가 됐고, Plan 03 Task 8·9에서 `GroupViewModel`이
+    // `BoardListScreen`/`BoardListViewModel`의 `context.read()` 대상이 되며
+    // 14에서 15가 됐다.
+    expect(resolved, hasLength(15));
   });
 
   testWidgets('AuthRepository는 Firebase 구현으로 풀린다', (tester) async {

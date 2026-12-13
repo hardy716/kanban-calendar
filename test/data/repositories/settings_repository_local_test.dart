@@ -18,6 +18,10 @@ const _key = 'settings.darkMode';
 /// periodUnit에 실제로 쓰이는 키. 위 [_key]와 같은 이유로 따로 붙들고 있는다.
 const _periodUnitKey = 'settings.periodUnit';
 
+/// selectedGroupId에 실제로 쓰이는 키. 위 [_key]와 같은 이유로 따로
+/// 붙들고 있는다.
+const _selectedGroupIdKey = 'settings.selectedGroupId';
+
 Future<SettingsRepositoryLocal> _repository(
   Map<String, Object> initialValues,
 ) async {
@@ -89,5 +93,34 @@ void main() {
     final repository = await _repository({_periodUnitKey: 'fortnight'});
 
     expect(repository.periodUnit, isNull);
+  });
+
+  test('고른 적 없으면 selectedGroupId는 null이다', () async {
+    final repository = await _repository({});
+
+    expect(repository.selectedGroupId, isNull);
+  });
+
+  test('고른 그룹 id가 저장되고 읽힌다', () async {
+    final repository = await _repository({});
+
+    await repository.setSelectedGroupId('g1');
+
+    expect(repository.selectedGroupId, 'g1');
+  });
+
+  test('null을 쓰면 저장된 키 자체가 지워진다', () async {
+    // 빈 문자열이 아니라 **키 제거**인지가 중요하다 — 빈 문자열로
+    // 남으면 "고른 적 없음"과 구별이 안 돼 My로 떨어지는 계약은 같지만,
+    // 다음에 저장소를 열어보는 사람(지원 로그 등)에게 거짓 흔적을 남긴다.
+    final repository = await _repository({_selectedGroupIdKey: 'g1'});
+    expect(repository.selectedGroupId, 'g1');
+
+    final result = await repository.setSelectedGroupId(null);
+
+    expect(result, isA<Ok<void>>());
+    expect(repository.selectedGroupId, isNull);
+    final raw = await SharedPreferences.getInstance();
+    expect(raw.containsKey(_selectedGroupIdKey), isFalse);
   });
 }
