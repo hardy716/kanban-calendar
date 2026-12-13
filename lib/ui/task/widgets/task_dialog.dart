@@ -375,6 +375,25 @@ class _TaskDialogState extends State<TaskDialog> {
                                     onClear: () => setState(() {
                                       _dueDate = null;
                                       _dateError = null;
+                                      // 반복도 함께 지운다. RecurrenceField는
+                                      // 이 즉시 dueDate==null을 받아 "마감일이
+                                      // 필요하다"는 비활성 상태로 돌아가 보여
+                                      // 준다 — 화면이 이미 "반복이 불가능하다"
+                                      // 고 말하고 있는데 _recurrence만 몰래
+                                      // 남아 있으면, 보이는 것과 저장되는
+                                      // 것이 어긋난다. 그 상태로 저장하면
+                                      // dueDate는 없는데 recurrence는 있는
+                                      // 조합이 되고, 전진 엔진은 dueDate만
+                                      // 보므로 그 반복은 영원히 멈춘 채 조용히
+                                      // 남는다 — 규칙 1이 막으려던 침묵하는
+                                      // 실패와 같은 모양이다. 저장을 막거나
+                                      // (마감일을 지우는 것은 정당한 조작이라
+                                      // 막을 이유가 없다) 읽는 쪽에서 무시하게
+                                      // 두는 대신(아무도 안 지키는 규칙이
+                                      // 문서에 남아 있다가 마감일을 다시
+                                      // 넣으면 불쑥 되살아난다) 여기서 지운다.
+                                      _recurrence = null;
+                                      _recurrenceUntil = null;
                                     }),
                                     errorText: _dateError,
                                   );

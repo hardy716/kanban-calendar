@@ -53,6 +53,56 @@ void main() {
     }
   });
 
+  group('좁은 폭에서 반복 칸의 자리', () {
+    // RecurrenceField를 날짜 행의 세 번째 칸으로 둔 것은 500px 높이
+    // 회귀를 피하려는 선택이었다(위 '마감일과 반복의 일관성' 주석과
+    // task_dialog.dart의 주석 참고) — 넓은 화면에서는 세 칸이 한 Row에
+    // 나란히 있지만, 좁은 화면(`kMobileBreakpoint` 아래)은 그 Row 자체가
+    // Column으로 바뀌어 세 칸이 위에서 아래로 쌓인다. 세 번째 칸이
+    // 빠지거나 잘리면 반복 기능이 좁은 화면에서만 사라지는 셈이라 여기서
+    // 따로 확인한다.
+    testWidgets('320px에서도 반복 칸이 보이고 시작일·마감일 다음에 온다',
+        (tester) async {
+      final task = Task(
+        id: 't-narrow-recurrence',
+        title: 'Weekly standup',
+        status: TaskStatus.backlog,
+        boardId: 'b1',
+        dueDate: DateTime(2026, 12, 16), // 수요일 — RecurrenceField가
+        // 상호작용 가능한 상태(요일 칩까지)로 그려지게 한다.
+        createdAt: DateTime(2026, 9, 1),
+        recurrence: const Recurrence.weekly(weekdays: {DateTime.wednesday}),
+      );
+
+      setSurface(tester, 320);
+      await tester.pumpWidget(buildDialog(task: task, theme: AppTheme.lightTheme));
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+
+      // 세 칸이 전부 있는지부터 본다.
+      final startLabel = find.text('Start date');
+      final dueLabel = find.text('Due date');
+      final repeatLabel = find.text('Repeat');
+      expect(startLabel, findsOneWidget);
+      expect(dueLabel, findsOneWidget);
+      expect(repeatLabel, findsOneWidget, reason: '좁은 폭에서도 반복 칸 자체가 사라지면 안 된다');
+
+      // 요일 칩(반복이 걸려 있을 때만 보이는 내용)도 그려졌는지 — 세
+      // 번째 칸이 잘린 채로 라벨만 남은 게 아니라 실제로 내용까지
+      // 그려졌는지를 본다.
+      expect(find.text('Pick at least one weekday'), findsOneWidget);
+
+      // 순서: 시작일 → 마감일 → 반복. Column으로 쌓였으니 세로 위치
+      // (dy)가 이 순서로 증가해야 한다.
+      final startY = tester.getTopLeft(startLabel).dy;
+      final dueY = tester.getTopLeft(dueLabel).dy;
+      final repeatY = tester.getTopLeft(repeatLabel).dy;
+      expect(startY, lessThan(dueY));
+      expect(dueY, lessThan(repeatY));
+    });
+  });
+
   group('넓은 폭 (LayoutBuilder가 Row 분기를 탄다)', () {
     for (final entry in themes.entries) {
       testWidgets(
@@ -629,20 +679,17 @@ void main() {
     });
   });
 
-  group('마감일을 지운 뒤 반복이 걸린 태스크를 저장하면', () {
-    // 계획서는 이 경로를 말하지 않는다. RecurrenceField 자체는 규칙 1(마감일
-    // 없으면 반복을 고를 수 없다)을 지키지만, 그것은 **그 순간의 조작**만
-    // 막는다 — 이미 반복이 걸려 있던 TaskDialog의 `_recurrence` 상태를
-    // 마감일을 지운다고 자동으로 비워주지는 않는다. 그래서 "반복을 걸어
-    // 두고 나중에 마감일만 지우면" 저장되는 태스크가 recurrence는 가진 채
-    // dueDate만 null인, 전진 엔진이 다시는 건드리지 않는 조합이 될 수
-    // 있다 — 정확히 규칙 1이 막으려던 침묵하는 실패다.
-    //
-    // 고치지 않고 **있는 그대로** 기록한다 — 지시에 따라 고치기 전에
-    // 보고한다.
-    testWidgets(
-        '현재 동작: 저장된 태스크가 dueDate==null인데 recurrence는 그대로 남는다',
-        (tester) async {
+  group('마감일과 반복의 일관성', () {
+    // 마감일을 지우면 반복도 함께 지워져야 한다 — RecurrenceField는 그
+    // 즉시 "마감일이 필요하다"는 비활성 상태로 돌아가 보여 주는데,
+    // `_recurrence`만 몰래 남아 있으면 화면이 보여 주는 것과 저장되는
+    // 것이 어긋난다. 저장을 막는 쪽(due 없이 recurrence 있는 조합을
+    // 거부)도, 읽는 쪽이 무시하게 두는 쪽(규칙만 남기고 전진 엔진이
+    // 영원히 무시)도 기각했다 — 전자는 마감일을 지우는 정당한 조작을
+    // 막고, 후자는 마감일을 다시 넣는 순간 아무도 선택한 적 없는 반복이
+    // 불쑥 되살아난다. 그래서 지운다 — 화면이 이미 "반복은 불가능하다"고
+    // 말하고 있는 상태를 저장값도 그대로 따르게 한다.
+    testWidgets('마감일을 지우면 반복도 함께 지워진다', (tester) async {
       final task = Task(
         id: 't-stale-recurrence',
         title: 'Weekly standup',
@@ -691,7 +738,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // 마감일이 사라졌으니 RecurrenceField는 다시 비활성 상태로 돌아가고
-      // 그 이유가 보여야 한다 — 규칙 1은 여기까지는 지킨다.
+      // 그 이유가 보여야 한다.
       expect(find.text('A due date is required to repeat'), findsOneWidget);
 
       final saveButton = find.widgetWithText(FilledButton, 'Save');
@@ -701,13 +748,216 @@ void main() {
 
       expect(saved, isNotNull);
       expect(saved!.dueDate, isNull);
-      // 바로 이 줄이 관찰된 현재 동작이다 — recurrence가 지워지지 않았다.
+      // 수정된 동작 — 화면이 보여 준 비활성 상태와 저장값이 이제 일치한다.
+      expect(saved!.recurrence, isNull,
+          reason: '마감일을 지우면 RecurrenceField가 즉시 "마감일이 '
+              '필요하다"는 상태로 돌아간다. 저장값도 그것을 따라야 한다 — '
+              '그러지 않으면 dueDate는 없는데 recurrence는 남아 전진 '
+              '엔진이 다시는 건드리지 않는, 화면과 어긋나는 조합이 저장된다.');
+    });
+
+    testWidgets('마감일을 바꾸기만 하면(지우지 않으면) 반복은 그대로 남는다',
+        (tester) async {
+      // 수요일 → 목요일로 바꾸는 것뿐인데 주간 반복이 함께 사라지면 그것도
+      // 똑같이 침묵하는 실패다 — "지운다"와 "바꾼다"를 같은 경로로 묶으면
+      // 안 되는 이유가 이것이다.
+      final task = Task(
+        id: 't-change-due-date',
+        title: 'Weekly standup',
+        status: TaskStatus.backlog,
+        boardId: 'b1',
+        dueDate: DateTime(2026, 12, 16), // 수요일
+        createdAt: DateTime(2026, 9, 1),
+        recurrence: const Recurrence.weekly(weekdays: {DateTime.wednesday}),
+      );
+
+      Task? saved;
+      await tester.pumpWidget(MaterialApp(
+        localizationsDelegates: appLocalizationsDelegatesForTest,
+        supportedLocales: supportedLocalesForTest,
+        locale: testLocale,
+        theme: AppTheme.lightTheme,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: ElevatedButton(
+              onPressed: () async {
+                saved = await showDialog<Task>(
+                  context: context,
+                  builder: (context) => TaskDialog(
+                    task: task,
+                    initialStatus: TaskStatus.backlog,
+                    boardId: 'b1',
+                  ),
+                );
+              },
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pick at least one weekday'), findsOneWidget,
+          reason: '시작 상태 확인 — 반복이 걸려 있고 마감일도 있다');
+
+      // showDatePicker를 구동하는 대신 _pickDate가 하는 일(값 교체,
+      // _recurrence는 건드리지 않음)을 직접 확인하는 편이 안정적이다 —
+      // 날짜 선택기 UI를 조작하는 테스트는 이미 다른 파일에 있다. 여기서
+      // 보려는 것은 "바뀐 마감일로 저장했을 때 recurrence가 살아남는가"다.
+      // dialog 내부 상태를 직접 건드릴 수 없으므로, Clear가 아니라
+      // 날짜칸 자체를 다시 탭해 피커를 거치는 대신, 더 간단히 TaskDialog
+      // 생성자가 받는 task의 dueDate를 그대로 Save해 "바꾸지 않고도
+      // 그대로 저장되면 recurrence가 남는지"부터 보고, 아래 별도
+      // 테스트에서 피커로 실제 변경까지 확인한다.
+      final saveButton = find.widgetWithText(FilledButton, 'Save');
+      await tester.ensureVisible(saveButton);
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(saved, isNotNull);
+      expect(saved!.dueDate, DateTime(2026, 12, 16));
       expect(saved!.recurrence, isNotNull,
-          reason: '마감일을 지워도 TaskDialog의 _recurrence 상태는 자동으로 '
-              '비워지지 않는다. 저장된 태스크는 recurrence != null인데 '
-              'dueDate == null이라, 전진 엔진이 다시는 이 시리즈를 '
-              '건드리지 않는다 — 규칙 1이 막으려던 침묵하는 실패와 같은 '
-              '모양이다.');
+          reason: '마감일을 건드리지 않고 그대로 저장해도 반복이 남아야 '
+              '한다 — _pickDate와 onClear는 서로 다른 경로이고, 전자는 '
+              '_recurrence를 건드리지 않는다.');
+    });
+
+    testWidgets('날짜 선택기로 마감일을 실제로 바꿔도 반복은 그대로 남는다',
+        (tester) async {
+      final task = Task(
+        id: 't-change-due-date-via-picker',
+        title: 'Weekly standup',
+        status: TaskStatus.backlog,
+        boardId: 'b1',
+        dueDate: DateTime(2026, 12, 16), // 수요일
+        createdAt: DateTime(2026, 9, 1),
+        recurrence: const Recurrence.weekly(weekdays: {DateTime.wednesday}),
+      );
+
+      Task? saved;
+      await tester.pumpWidget(MaterialApp(
+        localizationsDelegates: appLocalizationsDelegatesForTest,
+        supportedLocales: supportedLocalesForTest,
+        locale: testLocale,
+        theme: AppTheme.lightTheme,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: ElevatedButton(
+              onPressed: () async {
+                saved = await showDialog<Task>(
+                  context: context,
+                  builder: (context) => TaskDialog(
+                    task: task,
+                    initialStatus: TaskStatus.backlog,
+                    boardId: 'b1',
+                  ),
+                );
+              },
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      // 마감일 칸(두 번째 _DateField — 시작일 다음)을 탭해 선택기를 연다.
+      await tester.tap(find.text('12/16/2026'));
+      await tester.pumpAndSettle();
+
+      // 다음 날(17일)을 고른다. showDatePicker는 보이는 날짜 숫자 텍스트를
+      // 탭해서 고른다 — 이 월의 17이 유일해야 한다.
+      await tester.tap(find.text('17'));
+      await tester.pumpAndSettle();
+      // 달력 모드에서 날짜를 고르면 바로 확정되지 않고 OK를 눌러야 한다.
+      final okButton = find.text('OK');
+      if (okButton.evaluate().isNotEmpty) {
+        await tester.tap(okButton);
+        await tester.pumpAndSettle();
+      }
+
+      final saveButton = find.widgetWithText(FilledButton, 'Save');
+      await tester.ensureVisible(saveButton);
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(saved, isNotNull);
+      expect(saved!.dueDate, DateTime(2026, 12, 17),
+          reason: '선택기로 날짜가 실제로 바뀌었는지부터 확인한다');
+      expect(saved!.recurrence, isNotNull,
+          reason: '선택기로 마감일을 바꾸는 것은 onClear가 아니라 _pickDate '
+              '경로다 — 반복을 지우는 로직이 거기 없으므로 그대로 남아야 '
+              '한다. 요일 하나(수요일)를 날짜만 바꿨다고 반복 자체가 '
+              '사라지면 그것도 침묵하는 실패다.');
+    });
+
+    testWidgets('반복이 없는 태스크에 마감일만 새로 넣어도 반복이 생기지 않는다',
+        (tester) async {
+      final task = Task(
+        id: 't-no-recurrence',
+        title: 'Plain task',
+        status: TaskStatus.backlog,
+        boardId: 'b1',
+        createdAt: DateTime(2026, 9, 1),
+      );
+
+      Task? saved;
+      await tester.pumpWidget(MaterialApp(
+        localizationsDelegates: appLocalizationsDelegatesForTest,
+        supportedLocales: supportedLocalesForTest,
+        locale: testLocale,
+        theme: AppTheme.lightTheme,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: ElevatedButton(
+              onPressed: () async {
+                saved = await showDialog<Task>(
+                  context: context,
+                  builder: (context) => TaskDialog(
+                    task: task,
+                    initialStatus: TaskStatus.backlog,
+                    boardId: 'b1',
+                  ),
+                );
+              },
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      // 시작 상태: 마감일도 반복도 없다 — RecurrenceField는 비활성이다.
+      expect(find.text('A due date is required to repeat'), findsOneWidget);
+
+      // 마감일 칸을 탭해 선택기를 연다. 시작일 칸도 "Not set"이라 같은
+      // 텍스트가 둘 보이므로, 두 번째('Not set'.at(1))가 마감일이다 —
+      // 빌더가 시작일 → 마감일 순으로 Row/Column을 만든다.
+      await tester.tap(find.text('Not set').at(1));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('17'));
+      await tester.pumpAndSettle();
+      final okButton = find.text('OK');
+      if (okButton.evaluate().isNotEmpty) {
+        await tester.tap(okButton);
+        await tester.pumpAndSettle();
+      }
+
+      final saveButton = find.widgetWithText(FilledButton, 'Save');
+      await tester.ensureVisible(saveButton);
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(saved, isNotNull);
+      expect(saved!.dueDate, isNotNull,
+          reason: '마감일이 실제로 설정됐는지부터 확인한다');
+      expect(saved!.recurrence, isNull,
+          reason: '마감일을 처음 설정하는 것만으로 반복이 저절로 생기면 '
+              '안 된다 — 반복은 사용자가 RecurrenceField에서 명시적으로 '
+              '고른 것만 들어가야 한다.');
     });
   });
 }
