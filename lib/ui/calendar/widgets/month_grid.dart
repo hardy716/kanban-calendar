@@ -18,6 +18,7 @@ class MonthGrid extends StatelessWidget {
     required this.anchorMonth,
     this.colorOf,
     this.onTaskTap,
+    this.onOpenSeries,
     this.onMoreTap,
   });
 
@@ -25,10 +26,11 @@ class MonthGrid extends StatelessWidget {
   final DateTime today;
   final DateTime anchorMonth;
 
-  /// 아래 [WeekStrip]으로 그대로 흘려보내는 세 콜백. 뜻은 그 파일에 있다 —
+  /// 아래 [WeekStrip]으로 그대로 흘려보내는 네 콜백. 뜻은 그 파일에 있다 —
   /// 이 위젯은 줄을 쌓는 일만 한다.
   final Color Function(String boardId)? colorOf;
   final void Function(CalendarEntry entry)? onTaskTap;
+  final void Function(String seriesId)? onOpenSeries;
   final void Function(DateTime day)? onMoreTap;
 
   static const int _maxLanes = 3;
@@ -47,6 +49,7 @@ class MonthGrid extends StatelessWidget {
               currentMonth: anchorMonth,
               colorOf: colorOf,
               onTaskTap: onTaskTap,
+              onOpenSeries: onOpenSeries,
               onMoreTap: onMoreTap,
             ),
           ),

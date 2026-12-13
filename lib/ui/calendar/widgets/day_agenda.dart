@@ -20,9 +20,11 @@ import '../../core/ui/status_label.dart';
 /// 직접 읽었지만, 그 셋은 모두 [CalendarViewModel]의 몫이 되었고 이 위젯은
 /// 이름·색·탭을 인자로 받는 순수한 렌더러가 되었다.
 ///
-/// [HistoryEntry]·[GhostEntry]는 설명이 없고(그런 필드를 들고 있지 않다),
-/// 탭에도 반응하지 않는다 — [onTaskTap]을 받아도 [CalendarEntry.isInteractive]가
-/// false면 부르지 않는다.
+/// [HistoryEntry]는 설명이 없고(그런 필드를 들고 있지 않다) 탭에도
+/// 반응하지 않는다 — [onTaskTap]을 받아도 [CalendarEntry.isInteractive]가
+/// false면 부르지 않는다. [GhostEntry]도 [onTaskTap](편집)에는 반응하지
+/// 않지만, [onOpenSeries]로 그 시리즈의 실제 카드를 열 수는 있다 —
+/// `task_bar.dart`의 dartdoc에 같은 결정이 적혀 있다.
 class DayAgenda extends StatelessWidget {
   const DayAgenda({
     super.key,
@@ -30,6 +32,7 @@ class DayAgenda extends StatelessWidget {
     this.boardNameOf,
     this.colorOf,
     this.onTaskTap,
+    this.onOpenSeries,
   });
 
   final CalendarRow row;
@@ -41,8 +44,14 @@ class DayAgenda extends StatelessWidget {
   /// 보드 id를 색 띠의 색으로 바꾸는 함수. null이면 해시 폴백만 쓴다.
   final Color Function(String boardId)? colorOf;
 
-  /// 타일을 탭했을 때. null이거나 항목이 상호작용하지 않으면 무시된다.
+  /// 타일을 탭했을 때(편집 제스처). null이거나 항목이 상호작용하지 않으면
+  /// 무시된다.
   final void Function(CalendarEntry entry)? onTaskTap;
+
+  /// 고스트 타일을 탭했을 때 그 시리즈를 연다. [onTaskTap]과는 별개
+  /// 경로다 — [_DayAgendaTile]이 [CalendarEntry.isInteractive]를 보지
+  /// 않고 [GhostEntry]에서만 이 콜백을 부른다.
+  final void Function(String seriesId)? onOpenSeries;
 
   @override
   Widget build(BuildContext context) {
@@ -93,9 +102,9 @@ class DayAgenda extends StatelessWidget {
                         color: (colorOf ?? boardColorFromHash)(
                           span.payload.boardId,
                         ),
-                        onTap: onTaskTap == null || !span.payload.isInteractive
-                            ? null
-                            : () => onTaskTap!(span.payload),
+                        onTap:
+                            onTaskTap == null ? null : () => onTaskTap!(span.payload),
+                        onOpenSeries: onOpenSeries,
                       ),
                   ],
                 ),
@@ -136,12 +145,20 @@ class _DayAgendaTile extends StatelessWidget {
     required this.boardName,
     required this.color,
     this.onTap,
+    this.onOpenSeries,
   });
 
   final PlacedSpan<CalendarEntry> span;
   final String boardName;
   final Color color;
+
+  /// 편집 제스처. [CalendarEntry.isInteractive]가 아니면(히스토리·고스트)
+  /// 값이 있어도 무시한다.
   final VoidCallback? onTap;
+
+  /// 고스트 전용 길. 카드·히스토리에서는 값이 있어도 부르지 않는다 —
+  /// `task_bar.dart`의 같은 이름 콜백과 같은 결정이다.
+  final void Function(String seriesId)? onOpenSeries;
 
   @override
   Widget build(BuildContext context) {
@@ -181,7 +198,11 @@ class _DayAgendaTile extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: InkWell(
-        onTap: entry.isInteractive ? onTap : null,
+        onTap: switch (entry) {
+          CardEntry() || HistoryEntry() => entry.isInteractive ? onTap : null,
+          GhostEntry(:final seriesId) =>
+            onOpenSeries == null ? null : () => onOpenSeries!(seriesId),
+        },
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(

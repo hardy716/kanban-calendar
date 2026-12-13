@@ -25,6 +25,14 @@ import '../../../utils/dates.dart';
 import '../../../utils/result.dart';
 import '../../core/themes/board_color.dart' as board_color;
 
+/// 카드·히스토리·고스트가 같은 (seriesId, 날짜)를 가리키는지 판정할 때 쓰는 키.
+///
+/// 세 계층이 전부 이 식 하나로만 겹침을 판정해야 한다 — 식이 세 군데 따로
+/// 있으면 한 곳만 날짜 정규화를 고치는 길이 열리고, 그러면 "카드가 이긴다"는
+/// 규칙이 계층 조합에 따라 다르게 동작하게 된다.
+String _occurrenceKey(String seriesId, DateTime date) =>
+    '$seriesId:${dateOnly(date)}';
+
 /// 달력 화면의 상태와 명령.
 ///
 /// 공식 아키텍처로 넘어온 세 번째 화면이다. 예전에는 화면 트리가 provider
@@ -192,30 +200,51 @@ class CalendarViewModel extends ChangeNotifier {
 
   /// 달력이 그리는 세 계층(과거·현재·미래)을 합친다.
   ///
-  /// 겹침 규칙: 같은 (seriesId, 날짜)에 카드와 히스토리가 동시에 있으면
-  /// **카드가 이긴다**(스펙 §5.3) — 전진 패스가 히스토리만 쓰고 전진에
-  /// 실패한 중간 상태에서도 막대가 두 겹으로 그려지지 않는다. seriesId는
-  /// 시리즈당 카드가 1장이므로 곧 `task.id`다.
+  /// 겹침 규칙: 같은 (seriesId, 날짜)를 카드가 차지하면 히스토리도
+  /// 고스트도 그 자리에 그리지 않는다(스펙 §5.3) — 전진 패스가 히스토리만
+  /// 쓰고 전진에 실패한 중간 상태에서도 막대가 두 겹으로 그려지지 않는다.
+  /// seriesId는 시리즈당 카드가 1장이므로 곧 `task.id`다.
+  ///
+  /// **고스트도 히스토리의 점유를 봐야 한다.** 전진이 부분 실패하면(문서
+  /// 쓰기는 됐지만 advanceOccurrence 자체가 실패) `Task.dueDate`가 지나간
+  /// 날짜에 멈춰 선 채로 히스토리만 다음 회차까지 쌓일 수 있다 —
+  /// [RecurrenceGhostsUseCase]는 그 멈춘 dueDate를 "지금 회차"로 보고
+  /// 거기서부터 미래를 펼치므로, 이미 히스토리로 기록된(=지나간) 날이
+  /// "다가올 회차"(고스트)로 다시 보이는 결과가 나온다. 그래서 점유
+  /// 집합(`occupied`)을 카드 → 히스토리 순으로 채우고, 고스트는 맨
+  /// 마지막에 그 전체 집합으로 거른다 — 세 계층이 같은 키 하나로만
+  /// 겹침을 판정하게 하기 위해서다.
   List<CalendarEntry> _entries(List<Task> tasks, List<TaskHistory> history) {
-    final cardOccurrenceKeys = {
-      for (final task in tasks)
-        if (task.dueDate case final due?) '${task.id}:${dateOnly(due)}',
-    };
+    final occupied = <String>{};
+    final entries = <CalendarEntry>[];
+
+    for (final task in tasks) {
+      entries.add(CalendarEntry.card(task));
+      if (task.dueDate case final due?) {
+        occupied.add(_occurrenceKey(task.id, due));
+      }
+    }
+
+    for (final h in history) {
+      final key = _occurrenceKey(h.seriesId, h.occurrenceDate);
+      if (occupied.contains(key)) continue; // 카드가 이미 이 자리를 차지한다
+      entries.add(CalendarEntry.history(h));
+      occupied.add(key);
+    }
 
     final window = _window;
+    for (final ghost in _recurrenceGhostsUseCase(
+      tasks: tasks,
+      from: window.start,
+      to: window.end,
+    )) {
+      if (ghost case GhostEntry(:final seriesId, :final date)) {
+        if (occupied.contains(_occurrenceKey(seriesId, date))) continue;
+      }
+      entries.add(ghost);
+    }
 
-    return [
-      for (final task in tasks) CalendarEntry.card(task),
-      for (final h in history)
-        if (!cardOccurrenceKeys
-            .contains('${h.seriesId}:${dateOnly(h.occurrenceDate)}'))
-          CalendarEntry.history(h),
-      ..._recurrenceGhostsUseCase(
-        tasks: tasks,
-        from: window.start,
-        to: window.end,
-      ),
-    ];
+    return entries;
   }
 
   /// 지금 창에 그릴 줄들. month는 6줄, week/day는 1줄이다.

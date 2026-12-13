@@ -37,6 +37,7 @@ Widget _wrap(
   required double width,
   Color? color,
   VoidCallback? onTap,
+  void Function(String seriesId)? onOpenSeries,
 }) {
   return MaterialApp(
       localizationsDelegates: appLocalizationsDelegatesForTest,
@@ -52,6 +53,7 @@ Widget _wrap(
             span: span,
             color: color ?? boardColorFromHash(span.payload.boardId),
             onTap: onTap,
+            onOpenSeries: onOpenSeries,
           ),
         ),
       ),
@@ -309,6 +311,117 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tapped, isTrue, reason: '대조군이 공허하지 않다는 증거 — 카드는 탭에 반응해야 한다');
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('TaskBar — Task 14b: 고스트 탭은 onOpenSeries로만 간다(isInteractive를 풀지 않는다)', () {
+    PlacedSpan<CalendarEntry> spanOf(CalendarEntry entry) => (
+          payload: entry,
+          start: DateTime(2026, 10, 5),
+          end: DateTime(2026, 10, 5),
+          lane: 0,
+          continuesBefore: false,
+          continuesAfter: false,
+        );
+
+    testWidgets('고스트를 탭하면 onOpenSeries가 그 seriesId로 불린다', (tester) async {
+      String? openedSeriesId;
+      final entry = CalendarEntry.ghost(
+        seriesId: 's1',
+        boardId: 'b1',
+        title: '다가올 회차',
+        date: DateTime(2026, 10, 5),
+      );
+
+      await tester.pumpWidget(_wrap(
+        spanOf(entry),
+        width: 200,
+        onOpenSeries: (seriesId) => openedSeriesId = seriesId,
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(InkWell));
+      await tester.pumpAndSettle();
+
+      expect(openedSeriesId, 's1');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('고스트를 탭해도 onTap(편집 경로)은 불리지 않는다 — isInteractive는 그대로다',
+        (tester) async {
+      var editTapped = false;
+      String? openedSeriesId;
+      final entry = CalendarEntry.ghost(
+        seriesId: 's1',
+        boardId: 'b1',
+        title: '다가올 회차',
+        date: DateTime(2026, 10, 5),
+      );
+
+      await tester.pumpWidget(_wrap(
+        spanOf(entry),
+        width: 200,
+        onTap: () => editTapped = true,
+        onOpenSeries: (seriesId) => openedSeriesId = seriesId,
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(InkWell));
+      await tester.pumpAndSettle();
+
+      expect(editTapped, isFalse, reason: '고스트는 편집 제스처를 받지 않는다');
+      expect(openedSeriesId, 's1', reason: '그래도 시리즈 열기는 불려야 한다');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('히스토리를 탭하면 onOpenSeries도 onTap도 불리지 않는다 — 보여줄 상세가 없다',
+        (tester) async {
+      var editTapped = false;
+      String? openedSeriesId;
+      final entry = CalendarEntry.history(TaskHistory(
+        id: 's1_20261005',
+        seriesId: 's1',
+        boardId: 'b1',
+        title: '지난 회차',
+        occurrenceDate: DateTime(2026, 10, 5),
+        done: true,
+      ));
+
+      await tester.pumpWidget(_wrap(
+        spanOf(entry),
+        width: 200,
+        onTap: () => editTapped = true,
+        onOpenSeries: (seriesId) => openedSeriesId = seriesId,
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(InkWell));
+      await tester.pumpAndSettle();
+
+      expect(editTapped, isFalse);
+      expect(openedSeriesId, isNull);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('카드를 탭하면 onOpenSeries는 불리지 않는다 — 카드는 onTap이 연다', (tester) async {
+      var editTapped = false;
+      String? openedSeriesId;
+      final entry = CalendarEntry.card(_task(id: 't1', title: '카드'));
+
+      await tester.pumpWidget(_wrap(
+        spanOf(entry),
+        width: 200,
+        onTap: () => editTapped = true,
+        onOpenSeries: (seriesId) => openedSeriesId = seriesId,
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(InkWell));
+      await tester.pumpAndSettle();
+
+      expect(editTapped, isTrue);
+      expect(openedSeriesId, isNull);
       expect(tester.takeException(), isNull);
     });
   });

@@ -6,9 +6,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
+import 'package:kanban_board/domain/models/calendar/calendar_entry.dart';
 import 'package:kanban_board/domain/models/calendar/calendar_view_mode.dart';
+import 'package:kanban_board/domain/models/history/task_history.dart';
+import 'package:kanban_board/domain/models/task/recurrence.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
+import 'package:kanban_board/data/repositories/history/task_history_repository.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
 import 'package:kanban_board/domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
@@ -80,13 +84,14 @@ void main() {
     required CalendarViewMode mode,
     required DateTime anchor,
     required DateTime today,
+    TaskHistoryRepository? history,
   }) async {
     tasks.tasksByOwner[ownerId] = [...seed];
 
     final viewModel = CalendarViewModel(
       taskRepository: tasks,
       boardRepository: boards,
-      taskHistoryRepository: TaskHistoryRepositoryMemory(),
+      taskHistoryRepository: history ?? TaskHistoryRepositoryMemory(),
       calendarRowsUseCase: const CalendarRowsUseCase(),
       recurrenceGhostsUseCase: const RecurrenceGhostsUseCase(),
       visibleTasksUseCase: const VisibleTasksUseCase(),
@@ -461,6 +466,80 @@ void main() {
       final stored = tasks.tasksByOwner[ownerId]!.single;
       expect(stored.id, 't1');
       expect(stored.status, TaskStatus.done);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('T14b: 고스트/히스토리 탭 — isInteractive를 풀지 않고도 고스트는 시리즈를 연다', () {
+    testWidgets('고스트 막대를 탭하면 그 시리즈의 TaskDialog가 열린다', (tester) async {
+      final recurringTask = _task(
+        id: 's1',
+        title: '반복 태스크',
+        start: DateTime(2026, 10, 12),
+        due: DateTime(2026, 10, 12),
+      ).copyWith(recurrence: const Recurrence.daily());
+
+      await pump(
+        tester,
+        seed: [recurringTask],
+        mode: CalendarViewMode.week,
+        anchor: DateTime(2026, 10, 14),
+        today: DateTime(2026, 10, 14),
+      );
+
+      final ghostBar = find.byWidgetPredicate(
+        (w) => w is TaskBar && w.span.payload is GhostEntry,
+      );
+      // 고스트가 실제로 떠 있어야 이 테스트가 공허하지 않다 — daily
+      // 규칙이 10/13~10/17에 걸쳐 고스트를 펼친다.
+      expect(ghostBar, findsAtLeastNWidgets(1));
+
+      await tester.tap(ghostBar.first);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TaskDialog), findsOneWidget);
+      expect(find.text('Edit Task'), findsOneWidget);
+      final titleField = tester.widget<TextField>(find.byType(TextField).first);
+      expect(
+        titleField.controller!.text,
+        '반복 태스크',
+        reason: 'onOpenSeries가 seriesId로 실제 태스크를 찾아 열어야 한다',
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('히스토리 막대를 탭해도 아무 일도 일어나지 않는다', (tester) async {
+      final history = TaskHistoryRepositoryMemory();
+      await history.record(
+        ownerId: ownerId,
+        history: TaskHistory(
+          id: 's1_20261012',
+          seriesId: 's1',
+          boardId: 'b1',
+          title: '지난 회차',
+          occurrenceDate: DateTime(2026, 10, 12),
+          done: true,
+        ),
+      );
+
+      await pump(
+        tester,
+        seed: const [],
+        mode: CalendarViewMode.week,
+        anchor: DateTime(2026, 10, 14),
+        today: DateTime(2026, 10, 14),
+        history: history,
+      );
+
+      final historyBar = find.byWidgetPredicate(
+        (w) => w is TaskBar && w.span.payload is HistoryEntry,
+      );
+      expect(historyBar, findsOneWidget, reason: '히스토리 막대가 실제로 떠 있어야 공허하지 않다');
+
+      await tester.tap(historyBar);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TaskDialog), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });

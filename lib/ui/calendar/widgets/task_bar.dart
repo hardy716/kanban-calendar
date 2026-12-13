@@ -47,12 +47,22 @@ import '../../../domain/models/task/task_status.dart';
 /// 탭 동작은 [onTap]으로 받지만, **[CalendarEntry.isInteractive]가 아니면
 /// 절대 부르지 않는다** — 호출부가 실수로 콜백을 넘겨도 이 위젯 안에서
 /// 막는다. 편집 다이얼로그를 여는 쪽은 ViewModel을 쥔 [CalendarView]다.
+///
+/// [onOpenSeries]는 **다른 길**이다. 고스트는 편집 대상이 아니지만(문서가
+/// 없다) 탭했을 때 아무 반응이 없으면 막대가 고장난 것처럼 보인다 — 그래서
+/// 고스트를 탭하면 그 시리즈의 실제 카드를 연다. `isInteractive`를
+/// 느슨하게 풀어서 이걸 만들지 않는다: `isInteractive`는 여전히
+/// "드래그·수정 같은 편집 제스처가 통하는가"만 뜻하고(그래서 [onTap] 게이트는
+/// 그대로다), [onOpenSeries]는 [GhostEntry]에서만, 그것도 [onTap]과는 별개
+/// 콜백으로 불린다. 히스토리는 [onOpenSeries]도 부르지 않는다 — 보여줄
+/// 읽기 전용 상세가 없다.
 class TaskBar extends StatelessWidget {
   const TaskBar({
     super.key,
     required this.span,
     required this.color,
     this.onTap,
+    this.onOpenSeries,
   });
 
   final PlacedSpan<CalendarEntry> span;
@@ -63,6 +73,11 @@ class TaskBar extends StatelessWidget {
   /// null이면 탭에 반응하지 않는다. [CalendarEntry.isInteractive]가
   /// false이면(히스토리·고스트) 값이 있어도 무시한다.
   final VoidCallback? onTap;
+
+  /// 고스트를 탭했을 때 그 시리즈(= 원본 태스크 id)를 연다. [CardEntry]·
+  /// [HistoryEntry]에서는 값이 있어도 부르지 않는다 — 카드는 [onTap]이
+  /// 이미 열고, 히스토리는 열 것이 없다.
+  final void Function(String seriesId)? onOpenSeries;
 
   @override
   Widget build(BuildContext context) {
@@ -98,8 +113,17 @@ class TaskBar extends StatelessWidget {
             ? Colors.black87
             : Colors.white;
 
+    // 편집 제스처([onTap])는 isInteractive에만 묶인다. 고스트는 거기 묶이지
+    // 않는 별도 경로([onOpenSeries])로만 탭에 반응한다 — 히스토리는 둘 다
+    // 받지 않는다.
+    final effectiveOnTap = switch (entry) {
+      CardEntry() || HistoryEntry() => entry.isInteractive ? onTap : null,
+      GhostEntry(:final seriesId) =>
+        onOpenSeries == null ? null : () => onOpenSeries!(seriesId),
+    };
+
     return InkWell(
-      onTap: entry.isInteractive ? onTap : null,
+      onTap: effectiveOnTap,
       borderRadius: BorderRadius.circular(4),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),

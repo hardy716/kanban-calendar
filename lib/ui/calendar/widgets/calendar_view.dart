@@ -24,6 +24,13 @@ import '../../core/localization/generated/app_localizations.dart';
 /// ([MonthGrid]·[WeekStrip]·[DayAgenda])은 ViewModel을 모르는 순수한
 /// 렌더러이고, 이 위젯이 그 경계에서 ViewModel을 콜백으로 바꿔 준다 —
 /// 칸반의 `KanbanBoardView`가 `KanbanColumn`에 콜백을 꿰는 것과 같은 모양이다.
+///
+/// 고스트를 탭하면(`onOpenSeries`) **같은 다이얼로그**가 열리지만 경로는
+/// 다르다 — `onTaskTap`(편집 제스처)은 `CardEntry`만 받아들이고,
+/// `onOpenSeries`는 `seriesId`(= 시리즈의 실제 태스크 id)만 받아
+/// [viewModel.tasks]에서 그 태스크를 찾는다. 못 찾으면 아무 일도 하지
+/// 않는다 — 고스트가 가리키는 태스크가 그 사이에 지워졌거나 아직
+/// 스트림이 따라잡지 못한 경우다.
 class CalendarView extends StatelessWidget {
   const CalendarView({super.key, required this.viewModel});
 
@@ -77,14 +84,25 @@ class CalendarView extends StatelessWidget {
 
         final rows = viewModel.rows;
 
-        // 카드만 상호작용한다(스펙 §5.3) — 히스토리·고스트를 탭해도 아무 일도
-        // 일어나지 않는다. [CalendarEntry.isInteractive]가 이미 위젯 안에서
-        // (TaskBar·DayAgenda) 콜백 자체를 막아 주지만, 여기서도 CardEntry가
-        // 아니면 다이얼로그를 열지 않는다 — 두 레이어가 같은 결정을
-        // 두 번 확인하는 편이 "막아주는 쪽이 하나뿐이라 빠뜨리면 바로
-        // 새는" 상태보다 안전하다.
+        // 카드만 편집 제스처에 반응한다(스펙 §5.3) — 히스토리를 탭해도
+        // 아무 일도 일어나지 않는다. [CalendarEntry.isInteractive]가 이미
+        // 위젯 안에서(TaskBar·DayAgenda) 콜백 자체를 막아 주지만, 여기서도
+        // CardEntry가 아니면 다이얼로그를 열지 않는다 — 두 레이어가 같은
+        // 결정을 두 번 확인하는 편이 "막아주는 쪽이 하나뿐이라 빠뜨리면
+        // 바로 새는" 상태보다 안전하다.
         void onTaskTap(CalendarEntry entry) {
           if (entry case CardEntry(:final task)) _editTask(context, task);
+        }
+
+        // 고스트 전용 경로. `isInteractive`를 거치지 않는다 — 그것을
+        // 느슨하게 풀면 드래그 같은 편집 제스처까지 함께 열리므로, 대신
+        // `seriesId`로 원본 태스크를 찾아 **같은** 편집 다이얼로그를 연다.
+        // 못 찾으면 아무 일도 하지 않는다(요청 §B) — 예외를 던지면 탭 한
+        // 번으로 화면 전체가 날아간다.
+        void onOpenSeries(String seriesId) {
+          final matches = viewModel.tasks.where((t) => t.id == seriesId);
+          if (matches.isEmpty) return;
+          _editTask(context, matches.first);
         }
 
         return switch (viewModel.mode) {
@@ -94,6 +112,7 @@ class CalendarView extends StatelessWidget {
               anchorMonth: viewModel.anchor,
               colorOf: viewModel.boardColorOf,
               onTaskTap: onTaskTap,
+              onOpenSeries: onOpenSeries,
               onMoreTap: viewModel.openDay,
             ),
           CalendarViewMode.week => Column(
@@ -105,6 +124,7 @@ class CalendarView extends StatelessWidget {
                     showWeekdayHeader: true,
                     colorOf: viewModel.boardColorOf,
                     onTaskTap: onTaskTap,
+                    onOpenSeries: onOpenSeries,
                   ),
                 ),
               ],
@@ -114,6 +134,7 @@ class CalendarView extends StatelessWidget {
               boardNameOf: viewModel.boardNameOf,
               colorOf: viewModel.boardColorOf,
               onTaskTap: onTaskTap,
+              onOpenSeries: onOpenSeries,
             ),
         };
       },

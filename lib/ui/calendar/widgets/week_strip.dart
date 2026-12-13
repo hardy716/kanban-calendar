@@ -32,6 +32,7 @@ class WeekStrip extends StatelessWidget {
     this.currentMonth,
     this.colorOf,
     this.onTaskTap,
+    this.onOpenSeries,
     this.onMoreTap,
   });
 
@@ -49,11 +50,16 @@ class WeekStrip extends StatelessWidget {
   /// 데이터가 없어도 막대는 색을 가져야 하기 때문이다.
   final Color Function(String boardId)? colorOf;
 
-  /// 막대를 탭했을 때. null이면 막대가 탭에 반응하지 않는다.
+  /// 막대를 탭했을 때(편집 제스처). null이면 막대가 탭에 반응하지 않는다.
   ///
   /// **[TaskBar]가 다시 한번 [CalendarEntry.isInteractive]로 거른다** — 이
   /// 콜백을 넘겨도 히스토리·고스트 막대는 부르지 않는다.
   final void Function(CalendarEntry entry)? onTaskTap;
+
+  /// 고스트 막대를 탭했을 때 그 시리즈를 연다. [onTaskTap]과는 별개
+  /// 경로다 — `TaskBar`가 [CalendarEntry.isInteractive]를 보지 않고
+  /// `GhostEntry`에서만 이 콜백을 부른다.
+  final void Function(String seriesId)? onOpenSeries;
 
   /// "+N more"를 탭했을 때. null이면 그 자리도 탭에 반응하지 않는다.
   final void Function(DateTime day)? onMoreTap;
@@ -193,6 +199,7 @@ class WeekStrip extends StatelessWidget {
         color: (colorOf ?? boardColorFromHash)(span.payload.boardId),
         onTap:
             onTaskTap == null ? null : () => onTaskTap!(span.payload),
+        onOpenSeries: onOpenSeries,
       ),
     );
   }

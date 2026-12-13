@@ -16,6 +16,7 @@ import 'package:kanban_board/domain/models/calendar/calendar_entry.dart';
 import 'package:kanban_board/domain/models/calendar/calendar_view_mode.dart';
 import 'package:kanban_board/domain/models/filter/board_filter.dart';
 import 'package:kanban_board/domain/models/history/task_history.dart';
+import 'package:kanban_board/domain/models/task/recurrence.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
@@ -791,6 +792,106 @@ void main() {
         reason: '날짜가 없는 태스크는 어느 줄에도 들어가지 않는다',
       );
       expect(viewModel.unscheduledTasks.map((t) => t.id), ['unscheduled']);
+    });
+
+    test(
+        '부분 실패한 전진의 중간 상태: 히스토리가 차지한 날에는 고스트도 생기지 않는다',
+        () async {
+      // 코드 리뷰가 잡은 시나리오: 전진 패스가 D0·D1의 히스토리는 썼지만
+      // advanceOccurrence 자체(태스크 문서의 dueDate 갱신)가 네트워크
+      // 오류로 실패해 로그만 남기고 끝난 상태다. 그래서 Task.dueDate는
+      // D0에 멈춰 있는데 히스토리는 D0·D1 둘 다 있다.
+      //
+      // RecurrenceGhostsUseCase는 그 멈춘 dueDate(D0)를 "지금 회차"로 보고
+      // nextAfter(D0)부터 미래를 펼친다 — daily 규칙이면 D1이 첫 고스트다.
+      // 고치지 않으면 이미 히스토리로 기록된(=지나간) D1이 "다가올
+      // 회차"(고스트)로 다시 보인다.
+      final d0 = DateTime(2026, 10, 7);
+      final d1 = DateTime(2026, 10, 8);
+
+      tasks.tasksByOwner[ownerId] = [
+        task(id: 's1', title: '반복 태스크', startDate: d0, dueDate: d0)
+            .copyWith(recurrence: const Recurrence.daily()),
+      ];
+      await history.record(
+        ownerId: ownerId,
+        history: TaskHistory(
+          id: 's1_20261007',
+          seriesId: 's1',
+          boardId: 'b1',
+          title: '반복 태스크',
+          occurrenceDate: d0,
+          done: true,
+        ),
+      );
+      await history.record(
+        ownerId: ownerId,
+        history: TaskHistory(
+          id: 's1_20261008',
+          seriesId: 's1',
+          boardId: 'b1',
+          title: '반복 태스크',
+          occurrenceDate: d1,
+          done: false,
+        ),
+      );
+
+      final viewModel = buildViewModel();
+      addTearDown(viewModel.dispose);
+      await viewModel.load.execute();
+      await pumpEventQueue();
+
+      String? seriesIdOf(CalendarEntry e) => switch (e) {
+            CardEntry(:final task) => task.id,
+            HistoryEntry(:final history) => history.seriesId,
+            GhostEntry(:final seriesId) => seriesId,
+          };
+
+      final seriesEntries = viewModel.rows
+          .expand((row) => row.spans)
+          .map((s) => s.payload)
+          .where((e) => seriesIdOf(e) == 's1')
+          .toList();
+
+      // daily 규칙은 recurrenceUntil이 없으므로 D1 다음에도(D2, D3, ...
+      // 창 끝까지) 전부 합법적인 고스트다 — 거기까지 막으면 안 된다.
+      // 이 테스트가 잡는 것은 오직 D1 하나다: 카드도 고스트도 아니고
+      // 히스토리가 이미 차지한 날이라서다.
+      final entriesOnD1 =
+          seriesEntries.where((e) => e.start == d1).toList();
+      expect(
+        entriesOnD1,
+        hasLength(1),
+        reason: 'D1에는 막대가 정확히 하나여야 한다 — 히스토리와 고스트가 '
+            '겹치면 둘이 된다',
+      );
+      expect(
+        entriesOnD1.single,
+        isA<HistoryEntry>(),
+        reason: 'D1의 막대는 히스토리여야 한다 — 거기 고스트가 끼면 안 된다',
+      );
+      expect(
+        seriesEntries.whereType<GhostEntry>().map((g) => g.date),
+        isNot(contains(d1)),
+        reason: 'D1은 이미 히스토리가 차지했으니 고스트가 생기면 안 된다',
+      );
+
+      final entriesOnD0 =
+          seriesEntries.where((e) => e.start == d0).toList();
+      expect(
+        entriesOnD0,
+        hasLength(1),
+        reason: 'D0에도 막대가 정확히 하나(카드)여야 한다 — 카드가 이긴다',
+      );
+      expect(entriesOnD0.single, isA<CardEntry>());
+
+      // 대조군: D2 이후는 막지 않았는지 확인한다 — 고스트 전체를
+      // 지워버리는 과도한 수정이 아니라는 증거다.
+      expect(
+        seriesEntries.whereType<GhostEntry>(),
+        isNotEmpty,
+        reason: '아직 히스토리가 없는 미래 날짜(D2 이후)는 여전히 고스트여야 한다',
+      );
     });
   });
 }
