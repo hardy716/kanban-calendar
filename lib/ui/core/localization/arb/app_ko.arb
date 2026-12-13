@@ -163,5 +163,13 @@
   "milestoneOffsetChip": "D+{offset}",
   "@milestoneOffsetChip": {
     "placeholders": { "offset": { "type": "int" } }
-  }
+  },
+  "periodDay": "일",
+  "periodWeek": "주",
+  "periodMonth": "월",
+  "periodYear": "년",
+  "periodToday": "오늘",
+  "periodPrevious": "이전",
+  "periodNext": "다음",
+  "yearViewComingSoon": "년 보기는 준비 중입니다"
 }

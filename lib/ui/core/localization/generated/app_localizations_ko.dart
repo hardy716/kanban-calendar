@@ -529,4 +529,28 @@ class AppLocalizationsKo extends AppLocalizations {
   String milestoneOffsetChip(int offset) {
     return 'D+$offset';
   }
+
+  @override
+  String get periodDay => '일';
+
+  @override
+  String get periodWeek => '주';
+
+  @override
+  String get periodMonth => '월';
+
+  @override
+  String get periodYear => '년';
+
+  @override
+  String get periodToday => '오늘';
+
+  @override
+  String get periodPrevious => '이전';
+
+  @override
+  String get periodNext => '다음';
+
+  @override
+  String get yearViewComingSoon => '년 보기는 준비 중입니다';
 }

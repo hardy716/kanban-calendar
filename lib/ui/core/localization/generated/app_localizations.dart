@@ -1039,6 +1039,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'D+{offset}'**
   String milestoneOffsetChip(int offset);
+
+  /// No description provided for @periodDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Day'**
+  String get periodDay;
+
+  /// No description provided for @periodWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Week'**
+  String get periodWeek;
+
+  /// No description provided for @periodMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Month'**
+  String get periodMonth;
+
+  /// No description provided for @periodYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Year'**
+  String get periodYear;
+
+  /// No description provided for @periodToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get periodToday;
+
+  /// No description provided for @periodPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous'**
+  String get periodPrevious;
+
+  /// No description provided for @periodNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get periodNext;
+
+  /// No description provided for @yearViewComingSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Year view is coming soon'**
+  String get yearViewComingSoon;
 }
 
 class _AppLocalizationsDelegate

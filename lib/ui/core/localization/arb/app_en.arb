@@ -261,5 +261,13 @@
   "milestoneOffsetChip": "D+{offset}",
   "@milestoneOffsetChip": {
     "placeholders": { "offset": { "type": "int" } }
-  }
+  },
+  "periodDay": "Day",
+  "periodWeek": "Week",
+  "periodMonth": "Month",
+  "periodYear": "Year",
+  "periodToday": "Today",
+  "periodPrevious": "Previous",
+  "periodNext": "Next",
+  "yearViewComingSoon": "Year view is coming soon"
 }

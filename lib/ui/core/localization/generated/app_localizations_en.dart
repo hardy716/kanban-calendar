@@ -545,4 +545,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String milestoneOffsetChip(int offset) {
     return 'D+$offset';
   }
+
+  @override
+  String get periodDay => 'Day';
+
+  @override
+  String get periodWeek => 'Week';
+
+  @override
+  String get periodMonth => 'Month';
+
+  @override
+  String get periodYear => 'Year';
+
+  @override
+  String get periodToday => 'Today';
+
+  @override
+  String get periodPrevious => 'Previous';
+
+  @override
+  String get periodNext => 'Next';
+
+  @override
+  String get yearViewComingSoon => 'Year view is coming soon';
 }
