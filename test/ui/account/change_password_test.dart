@@ -10,6 +10,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/ui/core/themes/fonts.gen.dart';
 import 'package:kanban_board/ui/core/themes/theme.dart';
 import 'package:kanban_board/domain/models/auth/auth_outcome.dart';
@@ -74,6 +75,7 @@ Future<_Harness> _openDialog(
               authRepository: harness.auth,
               boardRepository: harness.boards,
               taskRepository: harness.tasks,
+              historyRepository: TaskHistoryRepositoryMemory(),
             ),
             changePasswordViewModel: harness.viewModel,
             switchAccountViewModel:

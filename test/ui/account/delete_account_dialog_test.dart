@@ -7,6 +7,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/domain/models/auth/auth_outcome.dart';
 import 'package:kanban_board/ui/account/widgets/account_menu_button.dart';
 import 'package:kanban_board/ui/account/view_models/change_password_viewmodel.dart';
@@ -39,6 +40,7 @@ class _Harness {
       authRepository: auth,
       boardRepository: boards,
       taskRepository: tasks,
+      historyRepository: TaskHistoryRepositoryMemory(),
     );
   }
 

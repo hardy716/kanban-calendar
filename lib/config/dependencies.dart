@@ -154,6 +154,7 @@ List<SingleChildWidget> _sharedProviders(
         create: (context) => DeleteBoardWithTasksUseCase(
           boardRepository: context.read(),
           taskRepository: context.read(),
+          historyRepository: context.read(),
         ),
         lazy: true,
       ),

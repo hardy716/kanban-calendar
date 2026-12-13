@@ -10,6 +10,7 @@ import 'package:kanban_board/data/repositories/board/board_repository.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
+import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import 'package:kanban_board/ui/board_list/view_models/board_list_viewmodel.dart';
 import 'package:kanban_board/utils/result.dart';
@@ -89,6 +90,7 @@ void main() {
       deleteBoardUseCase: DeleteBoardWithTasksUseCase(
         boardRepository: boardRepo,
         taskRepository: tasks,
+        historyRepository: TaskHistoryRepositoryMemory(),
       ),
       ownerId: ownerId,
     );

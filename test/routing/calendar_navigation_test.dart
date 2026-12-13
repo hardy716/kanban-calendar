@@ -57,6 +57,7 @@ class _BoardListRoute {
       deleteBoardUseCase: DeleteBoardWithTasksUseCase(
         boardRepository: boards,
         taskRepository: tasks,
+        historyRepository: TaskHistoryRepositoryMemory(),
       ),
       ownerId: 'u1',
     );
@@ -67,6 +68,7 @@ class _BoardListRoute {
         authRepository: FakeAuthRepository(),
         boardRepository: boards,
         taskRepository: tasks,
+        historyRepository: TaskHistoryRepositoryMemory(),
       ),
       changePasswordViewModel:
           ChangePasswordViewModel(authRepository: FakeAuthRepository()),

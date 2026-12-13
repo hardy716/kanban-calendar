@@ -77,6 +77,7 @@ GoRouter router(AuthRepository authRepository) => GoRouter(
                 authRepository: context.read(),
                 boardRepository: context.read(),
                 taskRepository: context.read(),
+                historyRepository: context.read(),
               ),
               viewModel: BoardListViewModel(
                 boardRepository: context.read(),

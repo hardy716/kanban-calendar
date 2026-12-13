@@ -129,6 +129,7 @@ void main() {
           deleteBoardUseCase: DeleteBoardWithTasksUseCase(
             boardRepository: boards,
             taskRepository: tasks,
+            historyRepository: TaskHistoryRepositoryMemory(),
           ),
           ownerId: _ownerId,
         ),
@@ -142,6 +143,7 @@ void main() {
           authRepository: FakeAuthRepository(),
           boardRepository: boards,
           taskRepository: tasks,
+          historyRepository: TaskHistoryRepositoryMemory(),
         ),
       ));
 

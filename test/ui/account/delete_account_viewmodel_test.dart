@@ -7,8 +7,10 @@
 // 대상으로 영원히 남는다. 그래서 "성공했다"가 아니라 **호출 순서**를 본다.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/domain/models/auth/auth_outcome.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
+import 'package:kanban_board/domain/models/history/task_history.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 import 'package:kanban_board/ui/account/view_models/delete_account_viewmodel.dart';
@@ -21,6 +23,13 @@ import '../../data/repositories/board_repository_test.dart'
     show InMemoryBoardRepository;
 import '../../data/repositories/task_repository_test.dart'
     show InMemoryTaskRepository;
+
+/// Ok면 값을, Error면 테스트를 실패시킨다. `(result as Ok<T>).value`로
+/// 캐스트하면 Error일 때 "무엇이 잘못됐는지"가 아니라 CastError만 보인다.
+T _ok<T>(Result<T> result) => switch (result) {
+      Ok(:final value) => value,
+      Error(:final error) => fail('기대한 Ok 대신 Error: $error'),
+    };
 
 const _email = 'owner@example.com';
 const _password = 'pw-123456';
@@ -73,6 +82,29 @@ class _RecordingBoards extends InMemoryBoardRepository {
   }
 }
 
+/// [TaskHistoryRepositoryMemory]를 감싸 호출을 [log]에 남기고, [failWith]가
+/// 걸리면 실패를 돌려준다. `TaskHistoryRepositoryMemory`에는 `failWith`가
+/// 없으므로(InMemoryTaskRepository·InMemoryBoardRepository와 달리) 여기서
+/// 직접 그 역할을 한다.
+///
+/// 전용 '순서' 그룹의 테스트만 쓴다 — 공유 `_Fixture.history`는 일부러
+/// 기록하지 않는 plain 인스턴스로 둔다. 그래야 이 파일의 기존 테스트가
+/// 보는 `log.calls` 값에 'history' 항목이 끼어들어 깨지지 않는다.
+class _RecordingHistory extends TaskHistoryRepositoryMemory {
+  _RecordingHistory(this.log);
+
+  final _Log log;
+  Exception? failWith;
+
+  @override
+  Future<Result<void>> deleteByOwner({required String ownerId}) async {
+    log.calls.add('history');
+    final failure = failWith;
+    if (failure != null) return Result.error(failure);
+    return super.deleteByOwner(ownerId: ownerId);
+  }
+}
+
 /// 보드 하나와 태스크 하나를 가진, 로그인된 사용자 한 명.
 class _Fixture {
   _Fixture() {
@@ -101,6 +133,11 @@ class _Fixture {
   late final boards = _RecordingBoards(log);
   late final tasks = _RecordingTasks(log);
 
+  // **기록하지 않는** plain 인스턴스다. 이 파일의 기존 '순서' 단언들은
+  // 'history'가 없던 시절의 `log.calls` 값을 그대로 지킨다 — 순서 자체는
+  // 아래 전용 그룹(`_RecordingHistory`로 기록)이 검증한다.
+  late final history = TaskHistoryRepositoryMemory();
+
   Future<DeleteAccountViewModel> signedIn() async {
     await auth.signIn(email: _email, password: _password);
     expect(auth.userId, _ownerId, reason: '대역이 로그인되지 않았다');
@@ -109,6 +146,7 @@ class _Fixture {
       authRepository: auth,
       boardRepository: boards,
       taskRepository: tasks,
+      historyRepository: history,
     );
     addTearDown(viewModel.dispose);
     addTearDown(boards.dispose);
@@ -228,6 +266,7 @@ void main() {
       authRepository: fixture.auth,
       boardRepository: fixture.boards,
       taskRepository: fixture.tasks,
+      historyRepository: fixture.history,
     );
     addTearDown(viewModel.dispose);
     addTearDown(fixture.boards.dispose);
@@ -264,6 +303,7 @@ void main() {
       authRepository: fixture.auth,
       boardRepository: fixture.boards,
       taskRepository: fixture.tasks,
+      historyRepository: fixture.history,
     );
     addTearDown(fixture.boards.dispose);
     addTearDown(fixture.tasks.dispose);
@@ -274,5 +314,111 @@ void main() {
       viewModel.deleteAccount.execute(_password),
       throwsA(isA<StateError>()),
     );
+  });
+
+  group('히스토리', () {
+    test('계정 탈퇴는 히스토리도 지운다', () async {
+      final fixture = _Fixture();
+      final viewModel = await fixture.signedIn();
+      await fixture.history.record(
+        ownerId: _ownerId,
+        history: TaskHistory(
+          id: 's1_20261207',
+          seriesId: 's1',
+          boardId: 'b1',
+          title: 't',
+          occurrenceDate: DateTime(2026, 12, 7),
+          done: true,
+        ),
+      );
+
+      await viewModel.deleteAccount.execute(_password);
+
+      final remaining = _ok(await fixture.history.loadRange(
+        ownerId: _ownerId,
+        from: DateTime(2026, 12, 1),
+        to: DateTime(2026, 12, 31),
+      ));
+      expect(remaining, isEmpty);
+    });
+
+    test('보드가 먼저 사라진 뒤 남은 고아 히스토리도 지운다', () async {
+      // `deleteByOwner`가 존재하는 이유 그 자체다 — `deleteByBoard`를
+      // 보드마다 도는 것으로 갈음하면, 이미 지워진 보드의 잔재는 어떤
+      // boardId로도 다시 찾을 수 없다. boardId가 가리키는 보드가 이미
+      // 없는 기록을 심어서 그 경로가 실제로 지워지는지 본다.
+      final fixture = _Fixture();
+      final viewModel = await fixture.signedIn();
+      await fixture.history.record(
+        ownerId: _ownerId,
+        history: TaskHistory(
+          id: 's9_20261207',
+          seriesId: 's9',
+          boardId: 'board-that-no-longer-exists',
+          title: 't',
+          occurrenceDate: DateTime(2026, 12, 7),
+          done: true,
+        ),
+      );
+
+      await viewModel.deleteAccount.execute(_password);
+
+      final remaining = _ok(await fixture.history.loadRange(
+        ownerId: _ownerId,
+        from: DateTime(2026, 12, 1),
+        to: DateTime(2026, 12, 31),
+      ));
+      expect(remaining, isEmpty);
+    });
+
+    test('재인증 → 히스토리 → 태스크 → 보드 → 계정 순서로 지운다', () async {
+      // `_Fixture.history`는 의도적으로 기록하지 않는다(위 주석 참고) —
+      // 이 테스트만 `_RecordingHistory`로 바꿔 끼워서 순서를 직접 본다.
+      final fixture = _Fixture();
+      final recordingHistory = _RecordingHistory(fixture.log);
+      final viewModel = DeleteAccountViewModel(
+        authRepository: fixture.auth,
+        boardRepository: fixture.boards,
+        taskRepository: fixture.tasks,
+        historyRepository: recordingHistory,
+      );
+      await fixture.auth.signIn(email: _email, password: _password);
+      addTearDown(viewModel.dispose);
+      addTearDown(fixture.boards.dispose);
+      addTearDown(fixture.tasks.dispose);
+
+      await viewModel.deleteAccount.execute(_password);
+
+      expect(fixture.log.calls,
+          ['reauthenticate', 'history', 'tasks', 'boards', 'account']);
+    });
+
+    test('히스토리 삭제가 실패하면 그 뒤 아무것도 지우지 않고 계정을 남긴다',
+        () async {
+      final fixture = _Fixture();
+      final recordingHistory = _RecordingHistory(fixture.log)
+        ..failWith = const NetworkUnavailable();
+      final viewModel = DeleteAccountViewModel(
+        authRepository: fixture.auth,
+        boardRepository: fixture.boards,
+        taskRepository: fixture.tasks,
+        historyRepository: recordingHistory,
+      );
+      await fixture.auth.signIn(email: _email, password: _password);
+      addTearDown(viewModel.dispose);
+      addTearDown(fixture.boards.dispose);
+      addTearDown(fixture.tasks.dispose);
+
+      await viewModel.deleteAccount.execute(_password);
+
+      expect(viewModel.deleteAccount.error, isTrue);
+      expect(viewModel.outcome, isNull);
+      expect(fixture.log.calls, ['reauthenticate', 'history']);
+      expect(fixture.auth.deleteAccountCalls, 0);
+      expect(fixture.auth.isAuthenticated, isTrue,
+          reason: '데이터가 남았는데 계정이 사라지면 아무도 그것을 지울 수 없다');
+      expect(fixture.remainingTasks, 1);
+      expect(fixture.remainingBoards, 1);
+    });
   });
 }

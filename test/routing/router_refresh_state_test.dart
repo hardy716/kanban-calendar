@@ -76,6 +76,7 @@ Future<GoRouter> _mount(WidgetTester tester, AuthRepository auth) async {
           value: DeleteBoardWithTasksUseCase(
             boardRepository: boards,
             taskRepository: tasks,
+            historyRepository: TaskHistoryRepositoryMemory(),
           ),
         ),
         Provider.value(value: const VisibleTasksUseCase()),

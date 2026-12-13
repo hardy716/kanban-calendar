@@ -2,6 +2,7 @@ import 'package:logging/logging.dart';
 
 import '../../../data/repositories/auth/auth_repository.dart';
 import '../../../data/repositories/board/board_repository.dart';
+import '../../../data/repositories/history/task_history_repository.dart';
 import '../../../data/repositories/task/task_repository.dart';
 import '../../../domain/models/auth/auth_outcome.dart';
 import '../../../utils/app_error.dart';
@@ -24,33 +25,42 @@ import '../../../utils/result.dart';
 /// **순서가 이 클래스의 전부다.**
 ///
 /// 1. 비밀번호를 다시 확인한다. 틀리면 아무것도 지우지 않고 돌아간다.
-/// 2. 태스크를 지운다.
-/// 3. 보드를 지운다.
-/// 4. 계정과 사용자 문서를 지운다.
+/// 2. 히스토리를 지운다.
+/// 3. 태스크를 지운다.
+/// 4. 보드를 지운다.
+/// 5. 계정과 사용자 문서를 지운다.
 ///
 /// 계정을 먼저 지우면 토큰이 무효가 되고, 보안 규칙이 모든 문서에
 /// `ownerId == request.auth.uid`를 요구하므로 **그 데이터를 지울 수 있는
 /// 주체가 세상에서 사라진다.** 읽을 수도 지울 수도 없는 문서가 과금 대상으로
-/// 영원히 남는다. `DeleteBoardWithTasksUseCase`가 태스크를 먼저 지우는 것과
-/// 같은 이유이고, 여기서는 되돌릴 길이 아예 없어서 더 세다.
+/// 영원히 남는다. `DeleteBoardWithTasksUseCase`가 히스토리와 태스크를 먼저
+/// 지우는 것과 같은 이유이고, 여기서는 되돌릴 길이 아예 없어서 더 세다.
+///
+/// 히스토리를 태스크·보드보다도 앞에 두는 이유는 하나 더 있다: 보드가
+/// 먼저 사라지면 지워진 보드 id는 어느 화면도 다시 입에 담지 않으므로,
+/// 그 뒤에 히스토리 삭제가 실패하면 남은 기록은 누구도 다시 가리킬 수
+/// 없는 고아가 된다. `TaskRepository.deleteByOwner`의 주석과 같은 함정이다.
 ///
 /// 중간에 실패하면 **계정을 남긴다.** 데이터가 일부 지워진 채로 계정이 살아
-/// 있는 상태는 사용자가 다시 눌러 이어갈 수 있다(2·3단계는 멱등이다).
+/// 있는 상태는 사용자가 다시 눌러 이어갈 수 있다(2·3·4단계는 멱등이다).
 /// 반대로 계정만 사라지고 데이터가 남은 상태는 누구도 손댈 수 없다.
 class DeleteAccountViewModel {
   DeleteAccountViewModel({
     required AuthRepository authRepository,
     required BoardRepository boardRepository,
     required TaskRepository taskRepository,
+    required TaskHistoryRepository historyRepository,
   })  : _auth = authRepository,
         _boards = boardRepository,
-        _tasks = taskRepository {
+        _tasks = taskRepository,
+        _history = historyRepository {
     deleteAccount = Command1(_deleteAccount);
   }
 
   final AuthRepository _auth;
   final BoardRepository _boards;
   final TaskRepository _tasks;
+  final TaskHistoryRepository _history;
   final _log = Logger('DeleteAccountViewModel');
 
   /// 인자는 확인용 비밀번호다. 성공하면 [outcome]으로 답이 나온다.
@@ -85,6 +95,12 @@ class DeleteAccountViewModel {
         return const Result.ok(null);
       case Ok<bool>():
         break;
+    }
+
+    final historyDeleted = await _history.deleteByOwner(ownerId: ownerId);
+    if (historyDeleted case Error<void>(:final error)) {
+      _log.warning('history deletion failed, keeping account: $error');
+      return Result.error(error);
     }
 
     final tasksDeleted = await _tasks.deleteByOwner(ownerId: ownerId);
