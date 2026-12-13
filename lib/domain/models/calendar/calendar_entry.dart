@@ -33,13 +33,13 @@ sealed class CalendarEntry with _$CalendarEntry {
   ///
   /// 카드만 기간을 가질 수 있다 — `startDate`가 없으면 `dueDate`로 수렴한다.
   DateTime? get start => switch (this) {
-        CardEntry(:final task) => task.startDate ?? task.dueDate,
+        CardEntry(:final task) => _dateOrNull(task.startDate ?? task.dueDate),
         HistoryEntry(:final history) => dateOnly(history.occurrenceDate),
         GhostEntry(:final date) => dateOnly(date),
       };
 
   DateTime? get end => switch (this) {
-        CardEntry(:final task) => task.dueDate ?? task.startDate,
+        CardEntry(:final task) => _dateOrNull(task.dueDate ?? task.startDate),
         HistoryEntry(:final history) => dateOnly(history.occurrenceDate),
         GhostEntry(:final date) => dateOnly(date),
       };
@@ -55,6 +55,19 @@ sealed class CalendarEntry with _$CalendarEntry {
         HistoryEntry(:final history) => history.boardId,
         GhostEntry(:final boardId) => boardId,
       };
+
+  /// null이면 null, 아니면 자정으로 정규화한다.
+  ///
+  /// 카드만 이것이 필요하다 — 히스토리와 고스트는 날짜 하나를 들고 있어
+  /// 게터에서 바로 `dateOnly`를 거치지만, 카드는 `Task`의 날짜를 그대로
+  /// 꺼내므로 시각이 섞여 들어올 수 있다. `utils/dates.dart`가 적어 둔
+  /// 그대로 **Firestore에서 읽은 값은 자정으로 정규화돼 있다는 보장이
+  /// 없다**(다이얼로그를 거친 값만 그렇다).
+  ///
+  /// 세 갈래 중 하나만 정규화를 건너뛰면 소비자마다 각자 방어하게 된다 —
+  /// 실제로 `YearDensityUseCase`와 달력의 겹침 규칙이 둘 다 자기 손으로
+  /// `dateOnly`를 다시 부르고 있었다. 함정은 여기서 한 번 막는다.
+  static DateTime? _dateOrNull(DateTime? d) => d == null ? null : dateOnly(d);
 
   /// 탭·드래그로 고칠 수 있는가. 카드만 true다.
   bool get isInteractive => this is CardEntry;
