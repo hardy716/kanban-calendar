@@ -91,19 +91,36 @@ service cloud.firestore {
       return value is string && value.size() > 0 && value.size() <= max;
     }
 
+    // 반복 규칙의 크기 상한. 형식은 검증하지 않는다 —
+    // `boundedText`의 주석과 같은 이유로, 소유권이 고정된 뒤의 잘못된
+    // 데이터는 자기 자신에게만 영향을 주고, 필수 필드를 늘리면 그 필드가
+    // 없는 기존 문서(1.0.0이 만든 것)의 수정이 조용히 막힌다.
+    //
+    // 여기서 막는 것은 하나뿐이다: weekdays에 수만 개를 담아 문서를
+    // 부풀리는 비용 남용.
+    function boundedRecurrence(d) {
+      return !('recurrence' in d)
+             || d.recurrence == null
+             || !('weekdays' in d.recurrence)
+             || (d.recurrence.weekdays is list
+                 && d.recurrence.weekdays.size() <= 7);
+    }
+
     match /tasks/{taskId} {
       allow read, delete: if verified() && isOwner(resource.data.ownerId);
 
       allow create: if verified()
                     && isOwner(request.resource.data.ownerId)
-                    && boundedText(request.resource.data.title, 200);
+                    && boundedText(request.resource.data.title, 200)
+                    && boundedRecurrence(request.resource.data);
 
       // update의 request.resource.data는 **병합된 결과**라, 일부 필드만
       // 보내는 move()·update()도 여기서 온전한 문서로 검사된다.
       allow update: if verified()
                     && isOwner(resource.data.ownerId)
                     && ownerUnchanged()
-                    && boundedText(request.resource.data.title, 200);
+                    && boundedText(request.resource.data.title, 200)
+                    && boundedRecurrence(request.resource.data);
     }
 
     match /boards/{boardId} {

@@ -489,3 +489,64 @@ describe('규칙 조회 제한 스파이크 — 쿼리 안의 get() 합산 여�
     )));
   });
 });
+
+describe('tasks — 반복 필드 (1.1.0)', () => {
+  test('반복 규칙을 담아 만들 수 있다', async () => {
+    await assertSucceeds(setDoc(doc(verified(ALICE), 'tasks/t1'), task(ALICE, {
+      recurrence: { type: 'weekly', weekdays: [1, 3, 5] },
+    })));
+  });
+
+  test('반복 규칙이 없어도 만들 수 있다 — 필수가 아니다', async () => {
+    // 이것이 깨지면 1.0.0이 태스크를 못 만든다.
+    await assertSucceeds(setDoc(doc(verified(ALICE), 'tasks/t2'), task(ALICE)));
+  });
+
+  test('반복 없는 기존 문서의 수정이 막히지 않는다', async () => {
+    // firestore.rules의 경고: "필수 필드를 늘리면 그 필드가 없는 기존
+    // 문서의 수정이 조용히 막힌다." 1.0.0이 만든 문서가 바로 그것이다.
+    await seed('tasks/t3', task(ALICE));
+    await assertSucceeds(
+      updateDoc(doc(verified(ALICE), 'tasks/t3'), { title: 'renamed' }),
+    );
+  });
+
+  test('weekdays가 7개를 넘으면 거부된다 — 비용 남용 차단', async () => {
+    await assertFails(setDoc(doc(verified(ALICE), 'tasks/t4'), task(ALICE, {
+      recurrence: { type: 'weekly', weekdays: Array(100).fill(1) },
+    })));
+  });
+
+  test('weekdays 정확히 7개는 허용된다 — 경계', async () => {
+    await assertSucceeds(setDoc(doc(verified(ALICE), 'tasks/t5'), task(ALICE, {
+      recurrence: { type: 'weekly', weekdays: Array(7).fill(1) },
+    })));
+  });
+
+  test('weekdays 정확히 8개는 거부된다 — 경계에서 하나 넘음', async () => {
+    await assertFails(setDoc(doc(verified(ALICE), 'tasks/t6'), task(ALICE, {
+      recurrence: { type: 'weekly', weekdays: Array(8).fill(1) },
+    })));
+  });
+
+  test('recurrence: null도 허용된다 — toFirestore()가 흔히 쓰는 모양', async () => {
+    // 'recurrence' in d는 값이 null이어도 키가 있으면 true다(존재 검사라
+    // 값을 안 본다). 그래서 boundedRecurrence의 첫 절(!('recurrence' in d))은
+    // 여기서 false가 되고, 두 번째 절(d.recurrence == null)이 통과시킨다.
+    await assertSucceeds(setDoc(doc(verified(ALICE), 'tasks/t7'), task(ALICE, {
+      recurrence: null,
+    })));
+  });
+
+  test('title만 보내는 update는 기존 weekdays 7개가 병합된 채로도 통과한다', async () => {
+    // update의 request.resource.data는 병합된 결과다 — 클라이언트가
+    // title만 보내도, 검사 시점엔 기존 recurrence.weekdays(7개)가 함께
+    // 들어 있다. 그 병합 문서가 상한 이내라 통과해야 한다.
+    await seed('tasks/t8', task(ALICE, {
+      recurrence: { type: 'weekly', weekdays: Array(7).fill(1) },
+    }));
+    await assertSucceeds(
+      updateDoc(doc(verified(ALICE), 'tasks/t8'), { title: 'renamed' }),
+    );
+  });
+});
