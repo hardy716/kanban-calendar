@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/services/model/history_api_model.dart';
-import 'package:kanban_board/domain/models/history/task_history.dart';
 
 void main() {
   test('문서 id는 {seriesId}_{yyyyMMdd}다 — 멱등성의 전부', () {
