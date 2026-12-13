@@ -14,6 +14,7 @@ import 'package:kanban_board/domain/use_cases/calendar/recurrence_ghosts_use_cas
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/ui/calendar/view_models/calendar_viewmodel.dart';
 import 'package:kanban_board/ui/calendar/widgets/unscheduled_button.dart';
+import 'package:kanban_board/ui/settings/view_models/period_scope_viewmodel.dart';
 import 'package:kanban_board/ui/task/widgets/task_dialog.dart';
 import 'package:kanban_board/utils/result.dart';
 
@@ -23,6 +24,8 @@ import '../../data/repositories/board_repository_test.dart'
     show InMemoryBoardRepository;
 import '../../data/repositories/task_repository_test.dart'
     show InMemoryTaskRepository;
+import '../../data/repositories/settings_repository_test.dart'
+    show InMemorySettingsRepository;
 
 /// update 호출을 기록하고 그대로 흘려보낸다 — 옛 `_RecordingAllTasks`가
 /// 하던 일이다. 기록만 하고 진짜 쓰기를 건너뛰면 "시트가 사라지는지"까지
@@ -91,8 +94,11 @@ void main() {
       calendarRowsUseCase: const CalendarRowsUseCase(),
       recurrenceGhostsUseCase: const RecurrenceGhostsUseCase(),
       visibleTasksUseCase: const VisibleTasksUseCase(),
+      periodScopeViewModel: PeriodScopeViewModel(
+        settingsRepository: InMemorySettingsRepository(),
+        today: DateTime(2026, 10, 9),
+      ),
       ownerId: 'u1',
-      today: DateTime(2026, 10, 9),
     );
     addTearDown(viewModel.dispose);
     await viewModel.load.execute();

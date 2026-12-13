@@ -27,6 +27,7 @@ import 'package:kanban_board/domain/use_cases/calendar/recurrence_ghosts_use_cas
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/routing/router.dart';
 import 'package:kanban_board/routing/routes.dart';
+import 'package:kanban_board/ui/settings/view_models/period_scope_viewmodel.dart';
 import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
 
 import '../helpers/localized.dart';
@@ -85,6 +86,13 @@ Future<GoRouter> _mount(WidgetTester tester, AuthRepository auth) async {
         Provider.value(value: const RecurrenceGhostsUseCase()),
         ChangeNotifierProvider(create: (_) => _themeViewModel()),
         ChangeNotifierProvider(create: (_) => localeViewModelForTest()),
+        // 실제 router()가 칸반·달력 양쪽에 공유하는 전역 스코프를 읽는다 —
+        // 심지 않으면 ProviderNotFoundException으로 라우트 빌더가 터진다.
+        ChangeNotifierProvider(
+          create: (_) => PeriodScopeViewModel(
+            settingsRepository: InMemorySettingsRepository(),
+          ),
+        ),
       ],
       child: MaterialApp.router(
         localizationsDelegates: appLocalizationsDelegatesForTest,
@@ -98,12 +106,15 @@ Future<GoRouter> _mount(WidgetTester tester, AuthRepository auth) async {
   return goRouter;
 }
 
-/// AppBar에 떠 있는 월/연 라벨. 달력이 **어느 달을 보고 있는지**다.
+/// 달력이 **어느 범위를 보고 있는지**를 보여주는 라벨. 한때 AppBar
+/// 제목이었지만, PeriodScopeBar가 그 정보(범위 라벨)를 떠맡으며 제목은
+/// 정적인 "Calendar"로 바뀌었다 — 그래서 더는 "AppBar 안의 첫 Text"로
+/// 찾을 수 없다(그 첫 Text가 이제 "Calendar"다). `period_scope_bar.dart`가
+/// 이 라벨에 단 key로 겨냥한다.
 String _monthLabel(WidgetTester tester) {
-  final appBar = find.byType(AppBar);
-  expect(appBar, findsOneWidget, reason: '달력 화면이 아니다');
-  final titles = find.descendant(of: appBar, matching: find.byType(Text));
-  return (tester.widget<Text>(titles.first)).data!;
+  final label = find.byKey(const Key('periodScopeRangeLabel'));
+  expect(label, findsOneWidget, reason: '달력 화면이 아니다');
+  return (tester.widget<Text>(label)).data!;
 }
 
 void main() {
@@ -119,6 +130,7 @@ void main() {
     final thisMonth = _monthLabel(tester);
 
     // 다음 달로 넘긴다. 이 한 번의 탭이 유일한 사용자 조작이다.
+    await tester.ensureVisible(find.byIcon(Icons.chevron_right));
     await tester.tap(find.byIcon(Icons.chevron_right));
     await tester.pumpAndSettle();
 
@@ -154,6 +166,7 @@ void main() {
     goRouter.go(Routes.calendarPath);
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.byIcon(Icons.chevron_right));
     await tester.tap(find.byIcon(Icons.chevron_right));
     await tester.pumpAndSettle();
     final movedTo = _monthLabel(tester);

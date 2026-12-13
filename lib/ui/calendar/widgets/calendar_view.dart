@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/models/calendar/calendar_entry.dart';
-import '../../../domain/models/calendar/calendar_view_mode.dart';
+import '../../../domain/models/filter/period_scope.dart';
 import '../../../domain/models/task/task.dart';
 import '../../core/ui/error_feedback.dart';
 import '../../../utils/result.dart';
@@ -106,7 +106,7 @@ class CalendarView extends StatelessWidget {
         }
 
         return switch (viewModel.mode) {
-          CalendarViewMode.month => MonthGrid(
+          PeriodUnit.month => MonthGrid(
               rows: rows,
               today: viewModel.today,
               anchorMonth: viewModel.anchor,
@@ -115,7 +115,7 @@ class CalendarView extends StatelessWidget {
               onOpenSeries: onOpenSeries,
               onMoreTap: viewModel.openDay,
             ),
-          CalendarViewMode.week => Column(
+          PeriodUnit.week => Column(
               children: [
                 Expanded(
                   child: WeekStrip(
@@ -129,12 +129,20 @@ class CalendarView extends StatelessWidget {
                 ),
               ],
             ),
-          CalendarViewMode.day => DayAgenda(
+          PeriodUnit.day => DayAgenda(
               row: rows.single,
               boardNameOf: viewModel.boardNameOf,
               colorOf: viewModel.boardColorOf,
               onTaskTap: onTaskTap,
               onOpenSeries: onOpenSeries,
+            ),
+          // Task 7이 일자별 점을 찍는 년 그리드를 만든다. 그 전까지는
+          // `rows`가 빈 목록이라(CalendarRowsUseCase.windows 참고) 그냥
+          // 비워 두면 설명 없는 흰 화면이 된다 — 예외도 아니고 크래시도
+          // 아니지만 "왜 아무것도 없지"를 사용자가 알 길이 없다. 그래서
+          // 명시적으로 "준비 중"을 보여준다.
+          PeriodUnit.year => Center(
+              child: Text(AppLocalizations.of(context).yearViewComingSoon),
             ),
         };
       },

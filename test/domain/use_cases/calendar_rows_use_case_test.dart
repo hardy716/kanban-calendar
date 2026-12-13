@@ -7,7 +7,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/domain/models/calendar/calendar_entry.dart';
-import 'package:kanban_board/domain/models/calendar/calendar_view_mode.dart';
+import 'package:kanban_board/domain/models/filter/period_scope.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
@@ -43,7 +43,7 @@ void main() {
     test('하루짜리 태스크는 레인 0에 막대 하나로 놓인다', () {
       final rows = _useCase(
         entries: [_card(id: 'a', start: DateTime(2026, 10, 14), due: DateTime(2026, 10, 14))],
-        mode: CalendarViewMode.day,
+        mode: PeriodUnit.day,
         anchor: DateTime(2026, 10, 14),
       );
 
@@ -58,7 +58,7 @@ void main() {
     test('날짜가 하나도 없는 태스크는 어디에도 놓이지 않는다', () {
       final rows = _useCase(
         entries: [_card(id: 'unscheduled')],
-        mode: CalendarViewMode.day,
+        mode: PeriodUnit.day,
         anchor: DateTime(2026, 10, 14),
       );
 
@@ -71,7 +71,7 @@ void main() {
       // 2026-10-14는 수요일. 그 주의 일요일은 2026-10-11.
       final rows = _useCase(
         entries: const [],
-        mode: CalendarViewMode.week,
+        mode: PeriodUnit.week,
         anchor: DateTime(2026, 10, 14),
       );
 
@@ -86,7 +86,7 @@ void main() {
           _card(id: 'x', start: DateTime(2026, 10, 12), due: DateTime(2026, 10, 15)),
           _card(id: 'y', start: DateTime(2026, 10, 14), due: DateTime(2026, 10, 16)),
         ],
-        mode: CalendarViewMode.week,
+        mode: PeriodUnit.week,
         anchor: DateTime(2026, 10, 14),
       );
 
@@ -103,7 +103,7 @@ void main() {
           _card(id: 'early', start: DateTime(2026, 10, 12), due: DateTime(2026, 10, 12)),
           _card(id: 'late', start: DateTime(2026, 10, 16), due: DateTime(2026, 10, 16)),
         ],
-        mode: CalendarViewMode.week,
+        mode: PeriodUnit.week,
         anchor: DateTime(2026, 10, 14),
       );
 
@@ -115,7 +115,7 @@ void main() {
       // 진행 중인 긴 작업을 그 주에 아예 보지 못한다.
       final rows = _useCase(
         entries: [_card(id: 'long', start: DateTime(2026, 10, 8), due: DateTime(2026, 10, 20))],
-        mode: CalendarViewMode.week,
+        mode: PeriodUnit.week,
         anchor: DateTime(2026, 10, 14),
       );
 
@@ -130,7 +130,7 @@ void main() {
     test('창을 완전히 벗어난 태스크는 빠진다', () {
       final rows = _useCase(
         entries: [_card(id: 'far', start: DateTime(2026, 12, 1), due: DateTime(2026, 12, 2))],
-        mode: CalendarViewMode.week,
+        mode: PeriodUnit.week,
         anchor: DateTime(2026, 10, 14),
       );
 
@@ -140,7 +140,7 @@ void main() {
     test('마감일 없는 태스크는 시작일 하루 막대가 된다', () {
       final rows = _useCase(
         entries: [_card(id: 'open', start: DateTime(2026, 10, 13))],
-        mode: CalendarViewMode.week,
+        mode: PeriodUnit.week,
         anchor: DateTime(2026, 10, 14),
       );
 
@@ -160,7 +160,7 @@ void main() {
           _card(id: 'x', start: DateTime(2026, 10, 4), due: DateTime(2026, 10, 6)),
           _card(id: 'y', start: DateTime(2026, 10, 5), due: DateTime(2026, 10, 10)),
         ],
-        mode: CalendarViewMode.month,
+        mode: PeriodUnit.month,
         anchor: DateTime(2026, 10, 1),
       );
 
@@ -181,7 +181,7 @@ void main() {
     test('각 줄은 정확히 7일이고 줄끼리 이어 붙는다', () {
       final rows = _useCase(
         entries: const [],
-        mode: CalendarViewMode.month,
+        mode: PeriodUnit.month,
         anchor: DateTime(2026, 2, 15),
       );
 
@@ -199,6 +199,24 @@ void main() {
       for (var i = 1; i < rows.length; i++) {
         expect(rows[i].start, addDays(rows[i - 1].end, 1));
       }
+    });
+  });
+
+  group('year 모드', () {
+    test('windows는 빈 목록이다 — 년은 줄 기반이 아니다', () {
+      // year_grid(Task 7)가 일자별 점을 찍지, 막대 줄을 그리지 않는다.
+      // 빈 목록은 "이 단위는 줄 기반이 아니다"는 신호다.
+      expect(_useCase.windows(PeriodUnit.year, DateTime(2026, 6, 15)), isEmpty);
+    });
+
+    test('call도 빈 줄 목록을 돌려준다 — entries가 있어도 그렇다', () {
+      final rows = _useCase(
+        entries: [_card(id: 'a', start: DateTime(2026, 3, 5), due: DateTime(2026, 3, 5))],
+        mode: PeriodUnit.year,
+        anchor: DateTime(2026, 6, 15),
+      );
+
+      expect(rows, isEmpty);
     });
   });
 
@@ -222,7 +240,7 @@ void main() {
 
       final rows = _useCase(
         entries: [card, ghost],
-        mode: CalendarViewMode.day,
+        mode: PeriodUnit.day,
         anchor: DateTime(2026, 10, 14),
       );
 

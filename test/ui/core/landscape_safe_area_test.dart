@@ -34,6 +34,7 @@ import 'package:kanban_board/ui/account/view_models/switch_account_viewmodel.dar
 import 'package:kanban_board/ui/board_list/view_models/board_list_viewmodel.dart';
 import 'package:kanban_board/ui/board_list/widgets/board_list_screen.dart';
 import 'package:kanban_board/ui/calendar/view_models/calendar_viewmodel.dart';
+import 'package:kanban_board/ui/settings/view_models/period_scope_viewmodel.dart';
 import 'package:kanban_board/ui/calendar/widgets/calendar_screen.dart';
 import 'package:kanban_board/ui/kanban/view_models/kanban_viewmodel.dart';
 import 'package:kanban_board/ui/kanban/widgets/kanban_screen.dart';
@@ -155,8 +156,11 @@ void main() {
           calendarRowsUseCase: const CalendarRowsUseCase(),
           recurrenceGhostsUseCase: const RecurrenceGhostsUseCase(),
           visibleTasksUseCase: const VisibleTasksUseCase(),
+          periodScopeViewModel: PeriodScopeViewModel(
+            settingsRepository: InMemorySettingsRepository(),
+            today: DateTime(2026, 10, 9),
+          ),
           ownerId: _ownerId,
-          today: DateTime(2026, 10, 9),
         ),
       ));
 

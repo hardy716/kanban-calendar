@@ -13,7 +13,7 @@ import 'package:kanban_board/data/repositories/history/task_history_repository_m
 import 'package:kanban_board/data/repositories/task/task_repository.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/models/calendar/calendar_entry.dart';
-import 'package:kanban_board/domain/models/calendar/calendar_view_mode.dart';
+import 'package:kanban_board/domain/models/filter/period_scope.dart';
 import 'package:kanban_board/domain/models/filter/board_filter.dart';
 import 'package:kanban_board/domain/models/history/task_history.dart';
 import 'package:kanban_board/domain/models/task/recurrence.dart';
@@ -24,12 +24,15 @@ import 'package:kanban_board/domain/use_cases/calendar/recurrence_ghosts_use_cas
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/ui/calendar/view_models/calendar_viewmodel.dart';
 import 'package:kanban_board/ui/core/themes/board_color.dart';
+import 'package:kanban_board/ui/settings/view_models/period_scope_viewmodel.dart';
 import 'package:kanban_board/utils/result.dart';
 
 import '../../data/repositories/board_repository_test.dart'
     show InMemoryBoardRepository;
 import '../../data/repositories/task_repository_test.dart'
     show InMemoryTaskRepository;
+import '../../data/repositories/settings_repository_test.dart'
+    show InMemorySettingsRepository;
 
 /// 스팬의 페이로드([CalendarEntry])가 [CardEntry]라고 가정하고 그 안의
 /// `task.id`를 꺼낸다. 날짜·레인 단정에서 "그 태스크가 맞는지" 확인하는
@@ -147,9 +150,16 @@ void main() {
   late InMemoryBoardRepository boards;
   late TaskHistoryRepository history;
 
+  /// 전역 스코프의 단일 인스턴스. `buildViewModel`이 기본으로 이것을
+  /// 넘긴다 — 테스트가 `periodScope.setUnit(...)` 등으로 **진짜 경로를
+  /// 통해** 스코프를 바꿔보고 ViewModel이 따라오는지 볼 수 있어야 한다
+  /// (#3·#4 검증: 필드를 직접 대입하는 것은 가짜 경로다).
+  late PeriodScopeViewModel periodScope;
+
   CalendarViewModel buildViewModel({
     TaskRepository? taskRepository,
     TaskHistoryRepository? taskHistoryRepository,
+    PeriodScopeViewModel? periodScopeViewModel,
   }) =>
       CalendarViewModel(
         taskRepository: taskRepository ?? tasks,
@@ -158,14 +168,18 @@ void main() {
         calendarRowsUseCase: const CalendarRowsUseCase(),
         recurrenceGhostsUseCase: const RecurrenceGhostsUseCase(),
         visibleTasksUseCase: const VisibleTasksUseCase(),
+        periodScopeViewModel: periodScopeViewModel ?? periodScope,
         ownerId: ownerId,
-        today: today,
       );
 
   setUp(() {
     tasks = InMemoryTaskRepository();
     boards = InMemoryBoardRepository();
     history = TaskHistoryRepositoryMemory();
+    periodScope = PeriodScopeViewModel(
+      settingsRepository: InMemorySettingsRepository(),
+      today: today,
+    );
     boards.boardsByOwner[ownerId] = [board(id: 'b1', name: 'Sprint 1')];
     tasks.tasksByOwner[ownerId] = [
       task(
@@ -184,7 +198,7 @@ void main() {
     addTearDown(viewModel.dispose);
 
     // 옛 CalendarFocus.build()가 `mode: month, anchor: calendarToday`였다.
-    expect(viewModel.mode, CalendarViewMode.month);
+    expect(viewModel.mode, PeriodUnit.month);
     expect(viewModel.anchor, today);
     expect(viewModel.today, today);
   });
@@ -196,9 +210,9 @@ void main() {
     var notifications = 0;
     viewModel.addListener(() => notifications++);
 
-    viewModel.setViewMode(CalendarViewMode.week);
+    viewModel.setViewMode(PeriodUnit.week);
 
-    expect(viewModel.mode, CalendarViewMode.week);
+    expect(viewModel.mode, PeriodUnit.week);
     expect(notifications, 1, reason: '모드 변경은 화면에 알려야 한다');
   });
 
@@ -215,13 +229,20 @@ void main() {
     viewModel.previous();
     expect(viewModel.anchor, DateTime(2026, 9, 9));
 
-    viewModel.setViewMode(CalendarViewMode.week);
+    // **의도된 동작 변경(Task 3, 전역 스코프 채택의 직접적 결과).**
+    // setViewMode가 이제 PeriodScopeViewModel.setUnit으로 위임되는데,
+    // 그 메서드는 단위를 바꿀 때 기준일을 오늘로 되돌린다(그 ViewModel의
+    // dartdoc: "3개월 전을 보던 중에 년으로 바꾸면 3년 전이 아니라 올해가
+    // 떠야 한다"). 그래서 setViewMode(week) 직후의 기준일은 9/9가 아니라
+    // 오늘(10/9)이다 — 예전 CalendarViewModel은 모드만 바꾸고 기준일은
+    // 건드리지 않았으므로 이 값 자체가 바뀌었다.
+    viewModel.setViewMode(PeriodUnit.week);
     viewModel.next();
-    expect(viewModel.anchor, DateTime(2026, 9, 16), reason: 'week는 7일');
+    expect(viewModel.anchor, DateTime(2026, 10, 16), reason: 'week는 7일, 기준일은 오늘(10/9)에서 출발한다');
 
-    viewModel.setViewMode(CalendarViewMode.day);
+    viewModel.setViewMode(PeriodUnit.day);
     viewModel.next();
-    expect(viewModel.anchor, DateTime(2026, 9, 17), reason: 'day는 하루');
+    expect(viewModel.anchor, DateTime(2026, 10, 10), reason: 'day는 하루, 기준일은 다시 오늘(10/9)에서 출발한다');
 
     viewModel.goToToday();
     expect(viewModel.anchor, today);
@@ -236,8 +257,11 @@ void main() {
       calendarRowsUseCase: const CalendarRowsUseCase(),
       recurrenceGhostsUseCase: const RecurrenceGhostsUseCase(),
       visibleTasksUseCase: const VisibleTasksUseCase(),
+      periodScopeViewModel: PeriodScopeViewModel(
+        settingsRepository: InMemorySettingsRepository(),
+        today: DateTime(2026, 10, 31),
+      ),
       ownerId: ownerId,
-      today: DateTime(2026, 10, 31),
     );
     addTearDown(viewModel.dispose);
 
@@ -257,7 +281,7 @@ void main() {
     // 않는다.
     viewModel.openDay(DateTime(2026, 10, 14, 13, 30));
 
-    expect(viewModel.mode, CalendarViewMode.day);
+    expect(viewModel.mode, PeriodUnit.day);
     expect(viewModel.anchor, DateTime(2026, 10, 14), reason: '시각 성분은 버린다');
   });
 
@@ -277,7 +301,7 @@ void main() {
     // 반복이 아니고 히스토리도 비어 있으므로 entries는 카드뿐이다.
     final expected = const CalendarRowsUseCase()(
       entries: [for (final t in viewModel.visibleTasks) CalendarEntry.card(t)],
-      mode: CalendarViewMode.month,
+      mode: PeriodUnit.month,
       anchor: today,
     );
 
@@ -296,7 +320,7 @@ void main() {
       contains('t1'),
     );
 
-    viewModel.setViewMode(CalendarViewMode.day);
+    viewModel.setViewMode(PeriodUnit.day);
     expect(viewModel.rows.length, 1, reason: 'day는 한 줄');
   });
 
@@ -687,14 +711,14 @@ void main() {
 
       const useCase = CalendarRowsUseCase();
 
-      final monthWindows = useCase.windows(CalendarViewMode.month, today);
+      final monthWindows = useCase.windows(PeriodUnit.month, today);
       expect(recording.watchCalls.last.ownerId, ownerId);
       expect(recording.watchCalls.last.from, monthWindows.first.start);
       expect(recording.watchCalls.last.to, monthWindows.last.end);
 
       // 모드를 바꾸면 창도 바뀐다 — 읽는 범위도 같이 움직여야 한다.
-      viewModel.setViewMode(CalendarViewMode.week);
-      final weekWindows = useCase.windows(CalendarViewMode.week, today);
+      viewModel.setViewMode(PeriodUnit.week);
+      final weekWindows = useCase.windows(PeriodUnit.week, today);
       expect(recording.watchCalls.last.from, weekWindows.first.start);
       expect(recording.watchCalls.last.to, weekWindows.last.end);
 
@@ -702,14 +726,14 @@ void main() {
       viewModel.next();
       final movedAnchor = DateTime(today.year, today.month, today.day + 7);
       final movedWeekWindows =
-          useCase.windows(CalendarViewMode.week, movedAnchor);
+          useCase.windows(PeriodUnit.week, movedAnchor);
       expect(recording.watchCalls.last.from, movedWeekWindows.first.start);
       expect(recording.watchCalls.last.to, movedWeekWindows.last.end);
 
       // day 모드로 열어도 마찬가지다 — openDay는 모드와 기준일을 동시에
       // 바꾸지만 구독은 최종 창 하나만 반영해야 한다.
       viewModel.openDay(DateTime(2026, 10, 20));
-      final dayWindows = useCase.windows(CalendarViewMode.day, DateTime(2026, 10, 20));
+      final dayWindows = useCase.windows(PeriodUnit.day, DateTime(2026, 10, 20));
       expect(recording.watchCalls.last.from, dayWindows.first.start);
       expect(recording.watchCalls.last.to, dayWindows.last.end);
     });
@@ -723,7 +747,7 @@ void main() {
       expect(recording.listenCount, 1, reason: '생성자에서 한 번 구독한다');
       expect(recording.cancelCount, 0);
 
-      viewModel.setViewMode(CalendarViewMode.week);
+      viewModel.setViewMode(PeriodUnit.week);
       expect(recording.listenCount, 2);
       expect(
         recording.cancelCount,
@@ -756,6 +780,64 @@ void main() {
         6,
         reason: 'dispose는 마지막까지 살아있는 구독도 끊어야 한다 — 안 끊으면 떠난 '
             '화면이 지금 창의 히스토리 스트림을 계속 받는다',
+      );
+    });
+
+    test(
+        '전역 스코프를 "다른 화면"(칸반)이 바꿔도 히스토리 구독이 그 범위를 따라간다',
+        () {
+      // 지금까지의 테스트는 viewModel.setViewMode/.next() 등 **이 화면의
+      // 메서드**를 거쳤다 — 그 메서드들이 내부적으로 periodScope를
+      // 호출하므로 당연히 통과한다. 이 테스트는 그 경로를 건너뛰고
+      // periodScope 자체를 직접 조작한다 — 칸반이 단위를 바꾸거나
+      // 페이지를 넘길 때와 같은 경로다. ViewModel이 자기 메서드를 통해서만
+      // 반응하는 게 아니라 **전역 ChangeNotifier를 실제로 구독**하고
+      // 있다는 증거는 이 경로로만 나온다.
+      final recording = _RecordingHistoryRepository();
+      final viewModel = buildViewModel(taskHistoryRepository: recording);
+      addTearDown(viewModel.dispose);
+
+      const useCase = CalendarRowsUseCase();
+      final monthWindows = useCase.windows(PeriodUnit.month, today);
+      expect(recording.watchCalls.last.from, monthWindows.first.start);
+      expect(recording.watchCalls.last.to, monthWindows.last.end);
+
+      // 칸반이 단위를 연으로 바꿨다고 가정한다.
+      periodScope.setUnit(PeriodUnit.year);
+      expect(viewModel.mode, PeriodUnit.year, reason: 'ViewModel도 같은 스코프를 본다');
+      // year는 CalendarRowsUseCase.windows가 빈 목록을 돌려주므로
+      // PeriodScope.toRange()(1/1~12/31)로 대신 읽는다 — _window의 폴백.
+      expect(recording.watchCalls.last.from, DateTime(2026, 1, 1));
+      expect(recording.watchCalls.last.to, DateTime(2026, 12, 31));
+
+      // 칸반이 그 상태에서 기준일을 옮겼다고 가정한다.
+      periodScope.shift(1);
+      expect(viewModel.anchor, DateTime(2027, 10, 9));
+      expect(recording.watchCalls.last.from, DateTime(2027, 1, 1));
+      expect(recording.watchCalls.last.to, DateTime(2027, 12, 31));
+    });
+
+    test('dispose는 전역 스코프의 리스너도 뗀다 — 떠난 화면이 다음 변경에 반응하지 않는다',
+        () {
+      final recording = _RecordingHistoryRepository();
+      final viewModel = buildViewModel(taskHistoryRepository: recording);
+
+      final listenCountAtDispose = recording.listenCount;
+      viewModel.dispose();
+
+      // dispose 뒤에 "다른 화면"(칸반)이 전역 스코프를 계속 바꾼다. 리스너가
+      // 제대로 떼어지지 않았다면 이 호출이 떠난 ViewModel의 _onScopeChanged를
+      // 불러 새 히스토리 구독을 열거나(listenCount 증가), 이미 dispose된
+      // ChangeNotifier에 notifyListeners를 호출해 단정 위반으로 터진다.
+      expect(() => periodScope.setUnit(PeriodUnit.week), returnsNormally);
+      expect(() => periodScope.shift(1), returnsNormally);
+      expect(() => periodScope.goToToday(), returnsNormally);
+
+      expect(
+        recording.listenCount,
+        listenCountAtDispose,
+        reason: 'dispose 뒤에는 전역 스코프가 바뀌어도 새 히스토리 구독을 열면 안 된다 — '
+            '리스너가 떼어졌다는 뜻이다',
       );
     });
 

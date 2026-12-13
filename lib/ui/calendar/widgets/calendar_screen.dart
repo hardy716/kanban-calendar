@@ -5,12 +5,10 @@ import 'package:provider/provider.dart';
 import '../../../routing/routes.dart';
 import '../../settings/view_models/theme_viewmodel.dart';
 import '../../settings/view_models/locale_viewmodel.dart';
-import '../../core/ui/date_labels.dart';
 import '../../settings/widgets/app_settings_menu.dart';
 import '../view_models/calendar_viewmodel.dart';
 import 'calendar_add_button.dart';
 import 'calendar_bottom_bar.dart';
-import 'calendar_mode_menu.dart';
 import 'calendar_view.dart';
 import 'unscheduled_button.dart';
 import '../../core/localization/generated/app_localizations.dart';
@@ -83,17 +81,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
           tooltip: AppLocalizations.of(context).boards,
           onPressed: () => context.goNamed(Routes.boardListName),
         ),
-        // 제목만 다시 그린다 — 기준 날짜가 바뀔 때마다 AppBar 전체를 세울
-        // 필요는 없다.
-        title: ListenableBuilder(
-          listenable: viewModel,
-          builder: (context, _) => Text(monthYearLabel(
-            viewModel.anchor,
-            Localizations.localeOf(context).toLanguageTag(),
-          )),
-        ),
+        // 정적 제목이다. 한때 여기가 `monthYearLabel(viewModel.anchor, ...)`로
+        // "지금 어느 달인지"를 보여줬는데, [PeriodScopeBar]가 바로 그
+        // 정보(단위 칩 + 범위 라벨)를 바텀 바에서 이미 보여준다 — 같은
+        // 글자를 두 자리에서 중복해 그리면 `find.text(...)`가 둘을 집어
+        // 테스트가 "too many"로 터진다(실제로 그렇게 터졌다). 제목은
+        // 화면이 "달력"이라는 것만 말하면 충분하다.
+        title: Text(AppLocalizations.of(context).calendar),
         actions: [
-          CalendarModeMenu(viewModel: viewModel),
           AppSettingsMenu(
             themeViewModel: context.read<ThemeViewModel>(),
             localeViewModel: context.read<LocaleViewModel>(),

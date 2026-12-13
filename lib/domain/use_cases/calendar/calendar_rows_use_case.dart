@@ -1,7 +1,7 @@
 import '../../../utils/dates.dart';
 import '../../models/calendar/bar_layout.dart';
 import '../../models/calendar/calendar_entry.dart';
-import '../../models/calendar/calendar_view_mode.dart';
+import '../../models/filter/period_scope.dart';
 
 /// 달력 그리드 한 줄. [spans]는 이미 레인이 배치된 막대들이다.
 typedef CalendarRow = ({
@@ -36,7 +36,7 @@ class CalendarRowsUseCase {
   /// 호출부에 있다 — 지금은 카드([CardEntry])만 날짜가 없을 수 있다.
   List<CalendarRow> call({
     required List<CalendarEntry> entries,
-    required CalendarViewMode mode,
+    required PeriodUnit mode,
     required DateTime anchor,
   }) {
     final spans = <Span<CalendarEntry>>[
@@ -61,17 +61,25 @@ class CalendarRowsUseCase {
   /// **공개 메서드다.** [CalendarViewModel]이 히스토리를 읽을 범위를 정할 때
   /// 이 식을 그대로 불러 쓴다 — 복제하면 읽는 범위와 그리는 범위가 어긋나고,
   /// 그러면 달력에 막대가 비거나(읽은 범위가 좁음) 과도하게 읽는다(넓음).
+  ///
+  /// **년은 빈 목록을 돌려준다.** 년 뷰는 줄 기반이 아니다 — 일자별 점을
+  /// 찍는 `year_grid`가 따로 그린다(그 위젯 안에서는 `placeSpans`의 레인
+  /// 배치가 필요 없다). 빈 목록은 "이 단위는 줄 기반이 아니다"를 뜻하고,
+  /// 호출부(`calendar_view.dart`)가 그 신호를 보고 년 전용 위젯으로
+  /// 분기한다.
   List<({DateTime start, DateTime end})> windows(
-    CalendarViewMode mode,
+    PeriodUnit mode,
     DateTime anchor,
   ) {
     switch (mode) {
-      case CalendarViewMode.month:
+      case PeriodUnit.year:
+        return const [];
+      case PeriodUnit.month:
         return monthWeekRows(anchor);
-      case CalendarViewMode.week:
+      case PeriodUnit.week:
         final start = startOfWeek(anchor);
         return [(start: start, end: addDays(start, 6))];
-      case CalendarViewMode.day:
+      case PeriodUnit.day:
         return [(start: dateOnly(anchor), end: dateOnly(anchor))];
     }
   }

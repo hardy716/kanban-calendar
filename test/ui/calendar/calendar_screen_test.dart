@@ -12,7 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
-import 'package:kanban_board/domain/models/calendar/calendar_view_mode.dart';
+import 'package:kanban_board/domain/models/filter/period_scope.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
 import 'package:kanban_board/domain/models/task/task_status.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
@@ -22,11 +22,11 @@ import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/ui/calendar/view_models/calendar_viewmodel.dart';
 import 'package:kanban_board/ui/calendar/widgets/board_filter_bar.dart';
 import 'package:kanban_board/ui/calendar/widgets/calendar_add_button.dart';
-import 'package:kanban_board/ui/calendar/widgets/calendar_mode_menu.dart';
-import 'package:kanban_board/ui/calendar/widgets/calendar_nav_bar.dart';
 import 'package:kanban_board/ui/calendar/widgets/calendar_screen.dart';
 import 'package:kanban_board/ui/calendar/widgets/calendar_view.dart';
 import 'package:kanban_board/ui/calendar/widgets/unscheduled_button.dart';
+import 'package:kanban_board/ui/core/ui/period_scope_bar.dart';
+import 'package:kanban_board/ui/settings/view_models/period_scope_viewmodel.dart';
 import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
 import 'package:kanban_board/ui/settings/widgets/app_settings_menu.dart';
 
@@ -71,8 +71,11 @@ void main() {
       calendarRowsUseCase: const CalendarRowsUseCase(),
       recurrenceGhostsUseCase: const RecurrenceGhostsUseCase(),
       visibleTasksUseCase: const VisibleTasksUseCase(),
+      periodScopeViewModel: PeriodScopeViewModel(
+        settingsRepository: InMemorySettingsRepository(),
+        today: today,
+      ),
       ownerId: 'u1',
-      today: today,
     );
   });
 
@@ -111,49 +114,64 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byType(CalendarView), findsOneWidget);
 
-    // ViewModel의 anchor는 주입한 오늘(2026-10-9)에서 출발한다 —
-    // 'October 2026'으로 찍혀야 한다.
+    // AppBar 제목은 이제 정적인 "Calendar"다 — "지금 어느 달인지"는
+    // PeriodScopeBar의 범위 라벨이 보여준다(ViewModel의 anchor는 주입한
+    // 오늘(2026-10-9)에서 출발하므로 'October 2026'이어야 한다). 둘 다
+    // 'October 2026'을 그리면 `find.text`가 두 개를 집어 테스트가
+    // 깨진다 — 그래서 제목에서 그 글자를 뺐다.
+    expect(find.text('Calendar'), findsOneWidget);
     expect(find.text('October 2026'), findsOneWidget);
 
-    expect(find.byType(CalendarModeMenu), findsOneWidget);
+    // CalendarModeMenu(AppBar actions)와 CalendarNavBar(바텀 바)는
+    // PeriodScopeBar 하나로 합쳐졌다 — 단위 선택도 앞뒤 이동도 이제
+    // 이 위젯 하나가 맡는다(calendar_bottom_bar.dart dartdoc 참고).
+    expect(find.byType(PeriodScopeBar), findsOneWidget);
     expect(find.byType(CalendarAddButton), findsOneWidget);
     expect(find.byType(UnscheduledButton), findsOneWidget);
-    expect(find.byType(CalendarNavBar), findsOneWidget);
     expect(find.byType(AppSettingsMenu), findsOneWidget);
   });
 
-  testWidgets('화면에서 Next를 누르면 AppBar 제목이 다음 달로 바뀐다', (tester) async {
+  testWidgets('화면에서 Next를 누르면 스코프 바의 범위 라벨이 다음 달로 바뀐다', (tester) async {
     // ViewModel 테스트가 아니라 **조립**의 테스트다 — 버튼이 실제로
-    // 화면 트리 안에 있고 그 탭이 제목까지 닿는지를 본다.
+    // 화면 트리 안에 있고 그 탭이 라벨까지 닿는지를 본다. AppBar 제목은
+    // 더 이상 달을 말하지 않는다(정적인 "Calendar") — 그 정보는
+    // PeriodScopeBar의 범위 라벨로 옮겨갔다.
     await tester.pumpWidget(buildScreen());
     await tester.pumpAndSettle();
 
     expect(find.text('October 2026'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Next month'));
+    // PeriodScopeBar의 이동 버튼은 모드별 문구("Next month")가 아니라
+    // 범용 문구("Next")다 — 칸반과도 공유하는 바라 "month"를 말할 수 없다.
+    // 바의 내용이 Expanded 폭을 넘어 가로 스크롤 안에 있으므로, 탭하기
+    // 전에 그 자리로 스크롤해야 한다(month_grid.dart의 "+N more"와 같은
+    // 이유).
+    await tester.ensureVisible(find.byTooltip('Next'));
+    await tester.tap(find.byTooltip('Next'));
     await tester.pumpAndSettle();
 
     expect(find.text('November 2026'), findsOneWidget);
     expect(find.text('October 2026'), findsNothing);
 
+    await tester.ensureVisible(find.byTooltip('Today'));
     await tester.tap(find.byTooltip('Today'));
     await tester.pumpAndSettle();
 
     expect(find.text('October 2026'), findsOneWidget);
   });
 
-  testWidgets('모드 메뉴에서 Day를 고르면 ViewModel의 mode가 바뀐다', (tester) async {
+  testWidgets('스코프 바에서 Day 칩을 고르면 ViewModel의 mode가 바뀐다', (tester) async {
     await tester.pumpWidget(buildScreen());
     await tester.pumpAndSettle();
 
-    expect(viewModel.mode, CalendarViewMode.month);
+    expect(viewModel.mode, PeriodUnit.month);
 
-    await tester.tap(find.byTooltip('View mode'));
-    await tester.pumpAndSettle();
+    // 팝업 메뉴가 없다 — PeriodScopeBar는 네 단위를 칩으로 늘 보여준다.
+    await tester.ensureVisible(find.text('Day'));
     await tester.tap(find.text('Day'));
     await tester.pumpAndSettle();
 
-    expect(viewModel.mode, CalendarViewMode.day);
+    expect(viewModel.mode, PeriodUnit.day);
   });
 
   testWidgets('바텀 바의 "N tasks in view"는 지금 창에 걸치는 수다', (tester) async {
@@ -180,10 +198,13 @@ void main() {
     expect(find.text('1 task in view'), findsOneWidget);
 
     // 10월을 벗어나면 그 태스크는 창 밖이다 — 2026-12는 10월 그리드
-    // (09-27 ~ 11-07)에 걸치지 않는다.
-    await tester.tap(find.byTooltip('Next month'));
+    // (09-27 ~ 11-07)에 걸치지 않는다. Next 버튼은 PeriodScopeBar의 가로
+    // 스크롤 안에 있어 먼저 그 자리로 스크롤해야 한다.
+    await tester.ensureVisible(find.byTooltip('Next'));
+    await tester.tap(find.byTooltip('Next'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Next month'));
+    await tester.ensureVisible(find.byTooltip('Next'));
+    await tester.tap(find.byTooltip('Next'));
     await tester.pumpAndSettle();
 
     expect(find.text('0 tasks in view'), findsOneWidget);

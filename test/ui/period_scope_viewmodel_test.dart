@@ -138,6 +138,37 @@ void main() {
         reason: '저장 자체는 실패했으니 Repository에는 반영되지 않는다');
   });
 
+  test('focus는 단위와 기준일을 한 번에 정하고 저장한다', () async {
+    final settings = InMemorySettingsRepository();
+    final vm = PeriodScopeViewModel(
+      settingsRepository: settings,
+      today: DateTime(2026, 12, 16),
+    );
+
+    await vm.focus(unit: PeriodUnit.day, anchor: DateTime(2026, 12, 20, 13, 30));
+
+    expect(vm.scope.unit, PeriodUnit.day);
+    expect(vm.scope.anchor, DateTime(2026, 12, 20), reason: '시각 성분은 버린다');
+    expect(settings.periodUnit, PeriodUnit.day);
+  });
+
+  test('focus는 단위가 같아도 항상 알린다 — setUnit의 조기 반환과 다르다', () async {
+    // focus는 "날짜를 탭해 그 날로 간다"는 경로라 단위가 같아도(월 보던 중
+    // 같은 달의 다른 날을 탭해도) 기준일은 바뀌어야 한다. setUnit처럼
+    // "단위가 같으면 전부 무시"하면 기준일 이동이 조용히 사라진다.
+    final vm = PeriodScopeViewModel(
+      settingsRepository: InMemorySettingsRepository(),
+      today: DateTime(2026, 12, 16),
+    );
+    var notified = 0;
+    vm.addListener(() => notified++);
+
+    await vm.focus(unit: PeriodUnit.month, anchor: DateTime(2026, 12, 20));
+
+    expect(notified, 1);
+    expect(vm.scope.anchor, DateTime(2026, 12, 20));
+  });
+
   test('_today는 주입된 값이다 — 실제 시계를 읽지 않는다', () {
     final fixedToday = DateTime(2030, 1, 1);
     final vm = PeriodScopeViewModel(

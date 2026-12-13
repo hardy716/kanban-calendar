@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/models/calendar/calendar_entry.dart';
-import 'package:kanban_board/domain/models/calendar/calendar_view_mode.dart';
+import 'package:kanban_board/domain/models/filter/period_scope.dart';
 import 'package:kanban_board/domain/models/history/task_history.dart';
 import 'package:kanban_board/domain/models/task/recurrence.dart';
 import 'package:kanban_board/domain/models/task/task.dart';
@@ -23,6 +23,7 @@ import 'package:kanban_board/ui/calendar/widgets/day_agenda.dart';
 import 'package:kanban_board/ui/calendar/widgets/month_grid.dart';
 import 'package:kanban_board/ui/calendar/widgets/task_bar.dart';
 import 'package:kanban_board/ui/calendar/widgets/week_strip.dart';
+import 'package:kanban_board/ui/settings/view_models/period_scope_viewmodel.dart';
 import 'package:kanban_board/ui/task/widgets/task_dialog.dart';
 
 import '../../helpers/localized.dart';
@@ -31,6 +32,8 @@ import '../../data/repositories/board_repository_test.dart'
     show InMemoryBoardRepository;
 import '../../data/repositories/task_repository_test.dart'
     show InMemoryTaskRepository;
+import '../../data/repositories/settings_repository_test.dart'
+    show InMemorySettingsRepository;
 
 Task _task({
   required String id,
@@ -81,7 +84,7 @@ void main() {
   Future<CalendarViewModel> pump(
     WidgetTester tester, {
     required List<Task> seed,
-    required CalendarViewMode mode,
+    required PeriodUnit mode,
     required DateTime anchor,
     required DateTime today,
     TaskHistoryRepository? history,
@@ -95,8 +98,11 @@ void main() {
       calendarRowsUseCase: const CalendarRowsUseCase(),
       recurrenceGhostsUseCase: const RecurrenceGhostsUseCase(),
       visibleTasksUseCase: const VisibleTasksUseCase(),
+      periodScopeViewModel: PeriodScopeViewModel(
+        settingsRepository: InMemorySettingsRepository(),
+        today: today,
+      ),
       ownerId: ownerId,
-      today: today,
     );
     addTearDown(viewModel.dispose);
 
@@ -134,7 +140,7 @@ void main() {
             due: DateTime(2026, 10, 6),
           ),
         ],
-        mode: CalendarViewMode.month,
+        mode: PeriodUnit.month,
         anchor: DateTime(2026, 10, 1),
         today: DateTime(2026, 10, 9),
       );
@@ -157,7 +163,7 @@ void main() {
             due: DateTime(2026, 10, 13),
           ),
         ],
-        mode: CalendarViewMode.week,
+        mode: PeriodUnit.week,
         anchor: DateTime(2026, 10, 14),
         today: DateTime(2026, 10, 14),
       );
@@ -179,7 +185,7 @@ void main() {
             due: DateTime(2026, 10, 14),
           ),
         ],
-        mode: CalendarViewMode.day,
+        mode: PeriodUnit.day,
         anchor: DateTime(2026, 10, 14),
         today: DateTime(2026, 10, 14),
       );
@@ -194,12 +200,40 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('year 모드: 예외도 빈 흰 화면도 아니고 "준비 중" 문구를 보여준다',
+        (tester) async {
+      // Task 7이 일자별 점을 찍는 년 그리드를 만들기 전까지의 자리다.
+      // CalendarRowsUseCase.windows(year, ...)가 빈 목록을 돌려주므로
+      // rows도 비지만, 그것이 "크래시"나 "설명 없는 흰 화면"으로 보이면
+      // 안 된다 — 명시적 문구가 있어야 한다.
+      await pump(
+        tester,
+        seed: [
+          _task(
+            id: 't1',
+            title: '아무 때나',
+            start: DateTime(2026, 3, 5),
+            due: DateTime(2026, 3, 5),
+          ),
+        ],
+        mode: PeriodUnit.year,
+        anchor: DateTime(2026, 6, 15),
+        today: DateTime(2026, 6, 15),
+      );
+
+      expect(find.byType(MonthGrid), findsNothing);
+      expect(find.byType(WeekStrip), findsNothing);
+      expect(find.byType(DayAgenda), findsNothing);
+      expect(find.text('Year view is coming soon'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('startDate만 있고 dueDate가 없는(open-ended) 태스크는 열림 끝 표시가 뜬다',
         (tester) async {
       await pump(
         tester,
         seed: [_task(id: 't1', title: '끝없는 태스크', start: DateTime(2026, 10, 14))],
-        mode: CalendarViewMode.week,
+        mode: PeriodUnit.week,
         anchor: DateTime(2026, 10, 14),
         today: DateTime(2026, 10, 14),
       );
@@ -224,7 +258,7 @@ void main() {
           _task(id: 'c', title: 'C', start: day, due: day),
           _task(id: 'd', title: 'D', start: day, due: day),
         ],
-        mode: CalendarViewMode.month,
+        mode: PeriodUnit.month,
         anchor: DateTime(2026, 10, 1),
         today: DateTime(2026, 10, 9),
       );
@@ -240,7 +274,7 @@ void main() {
       await tester.tap(find.text('+1 more'));
       await tester.pumpAndSettle();
 
-      expect(viewModel.mode, CalendarViewMode.day);
+      expect(viewModel.mode, PeriodUnit.day);
       expect(viewModel.anchor, day);
       expect(tester.takeException(), isNull);
     });
@@ -255,7 +289,7 @@ void main() {
       await pump(
         tester,
         seed: const [],
-        mode: CalendarViewMode.month,
+        mode: PeriodUnit.month,
         anchor: DateTime(2026, 10, 1),
         today: DateTime(2026, 10, 9),
       );
@@ -278,7 +312,7 @@ void main() {
             due: DateTime(2026, 10, 5),
           ),
         ],
-        mode: CalendarViewMode.month,
+        mode: PeriodUnit.month,
         anchor: DateTime(2026, 10, 1),
         today: DateTime(2026, 10, 9),
       );
@@ -310,7 +344,7 @@ void main() {
             due: DateTime(2026, 10, 14),
           ),
         ],
-        mode: CalendarViewMode.month,
+        mode: PeriodUnit.month,
         anchor: DateTime(2026, 10, 1),
         today: DateTime(2026, 10, 9),
       );
@@ -361,7 +395,7 @@ void main() {
             due: DateTime(2026, 10, 7),
           ),
         ],
-        mode: CalendarViewMode.month,
+        mode: PeriodUnit.month,
         anchor: DateTime(2026, 10, 1),
         today: DateTime(2026, 10, 9),
       );
@@ -387,7 +421,7 @@ void main() {
             due: DateTime(2026, 10, 13),
           ),
         ],
-        mode: CalendarViewMode.week,
+        mode: PeriodUnit.week,
         anchor: DateTime(2026, 10, 14),
         today: DateTime(2026, 10, 14),
       );
@@ -412,7 +446,7 @@ void main() {
             due: DateTime(2026, 10, 14),
           ),
         ],
-        mode: CalendarViewMode.day,
+        mode: PeriodUnit.day,
         anchor: DateTime(2026, 10, 14),
         today: DateTime(2026, 10, 14),
       );
@@ -438,7 +472,7 @@ void main() {
             due: DateTime(2026, 10, 5),
           ),
         ],
-        mode: CalendarViewMode.month,
+        mode: PeriodUnit.month,
         anchor: DateTime(2026, 10, 1),
         today: DateTime(2026, 10, 9),
       );
@@ -482,7 +516,7 @@ void main() {
       await pump(
         tester,
         seed: [recurringTask],
-        mode: CalendarViewMode.week,
+        mode: PeriodUnit.week,
         anchor: DateTime(2026, 10, 14),
         today: DateTime(2026, 10, 14),
       );
@@ -525,7 +559,7 @@ void main() {
       await pump(
         tester,
         seed: const [],
-        mode: CalendarViewMode.week,
+        mode: PeriodUnit.week,
         anchor: DateTime(2026, 10, 14),
         today: DateTime(2026, 10, 14),
         history: history,

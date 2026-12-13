@@ -14,6 +14,7 @@ import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/ui/calendar/view_models/calendar_viewmodel.dart';
 import 'package:kanban_board/ui/calendar/widgets/board_filter_bar.dart';
 import 'package:kanban_board/ui/core/themes/board_color.dart';
+import 'package:kanban_board/ui/settings/view_models/period_scope_viewmodel.dart';
 
 import '../../helpers/localized.dart';
 
@@ -21,6 +22,8 @@ import '../../data/repositories/board_repository_test.dart'
     show InMemoryBoardRepository;
 import '../../data/repositories/task_repository_test.dart'
     show InMemoryTaskRepository;
+import '../../data/repositories/settings_repository_test.dart'
+    show InMemorySettingsRepository;
 
 void main() {
   late InMemoryTaskRepository tasks;
@@ -56,8 +59,11 @@ void main() {
       calendarRowsUseCase: const CalendarRowsUseCase(),
       recurrenceGhostsUseCase: const RecurrenceGhostsUseCase(),
       visibleTasksUseCase: const VisibleTasksUseCase(),
+      periodScopeViewModel: PeriodScopeViewModel(
+        settingsRepository: InMemorySettingsRepository(),
+        today: DateTime(2026, 10, 9),
+      ),
       ownerId: 'u1',
-      today: DateTime(2026, 10, 9),
     );
     addTearDown(viewModel.dispose);
     await viewModel.load.execute();

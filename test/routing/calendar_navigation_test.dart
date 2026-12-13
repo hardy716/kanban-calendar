@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:kanban_board/data/repositories/auth/auth_repository.dart';
-import 'package:kanban_board/domain/models/calendar/calendar_view_mode.dart';
+import 'package:kanban_board/domain/models/filter/period_scope.dart';
 import 'package:kanban_board/domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
 import 'package:kanban_board/domain/use_cases/calendar/calendar_rows_use_case.dart';
@@ -18,6 +18,7 @@ import 'package:kanban_board/ui/account/view_models/delete_account_viewmodel.dar
 import 'package:kanban_board/ui/account/view_models/logout_viewmodel.dart';
 import 'package:kanban_board/ui/calendar/view_models/calendar_viewmodel.dart';
 import 'package:kanban_board/ui/calendar/widgets/calendar_screen.dart';
+import 'package:kanban_board/ui/settings/view_models/period_scope_viewmodel.dart';
 import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
 
 import '../helpers/localized.dart';
@@ -104,8 +105,11 @@ class _CalendarRoute {
       calendarRowsUseCase: const CalendarRowsUseCase(),
       recurrenceGhostsUseCase: const RecurrenceGhostsUseCase(),
       visibleTasksUseCase: const VisibleTasksUseCase(),
+      periodScopeViewModel: PeriodScopeViewModel(
+        settingsRepository: InMemorySettingsRepository(),
+        today: _today,
+      ),
       ownerId: 'u1',
-      today: _today,
     );
     return CalendarScreen(viewModel: viewModel);
   }
@@ -249,46 +253,45 @@ void main() {
     expect(find.byType(BoardListScreen), findsOneWidget);
   });
 
-  testWidgets('모드 메뉴에서 Week를 고르면 ViewModel의 mode가 week로 바뀐다',
+  testWidgets('스코프 바에서 Week 칩을 고르면 ViewModel의 mode가 week로 바뀐다',
       (tester) async {
     final stubRouter = _stubRouter();
 
     await tester.pumpWidget(_buildApp(stubRouter));
     await tester.pumpAndSettle();
 
-    expect(_calendarRoute.viewModel.mode, CalendarViewMode.month);
+    expect(_calendarRoute.viewModel.mode, PeriodUnit.month);
 
-    await tester.tap(find.byTooltip('View mode'));
-    await tester.pumpAndSettle();
+    // 팝업 메뉴가 없다 — CalendarModeMenu·CalendarNavBar가 PeriodScopeBar
+    // 하나로 합쳐지며 단위 칩이 항상 보인다. 가로 스크롤 안에 있을 수
+    // 있으니 탭 전에 그 자리로 스크롤한다.
+    await tester.ensureVisible(find.text('Week'));
     await tester.tap(find.text('Week'));
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(_calendarRoute.viewModel.mode, CalendarViewMode.week);
+    expect(_calendarRoute.viewModel.mode, PeriodUnit.week);
   });
 
-  // T4: 뒤로가기(leading, 56px 기본 너비)가 들어오고 SegmentedButton(192px)이
-  // PopupMenuButton 하나(48px)로 바뀐 뒤에도 320~390px 폭에서 AppBar가
-  // 넘치지 않아야 한다. NavigationToolbar가 title에 내주는 가로 슬롯
-  // (leading/actions를 뺀 나머지)의 maxWidth가 W - 192로 예측 가능하다는
-  // 것까지 같이 고정한다 — 192 = leading(56) + CalendarModeMenu(48) +
-  // AppSettingsMenu(48) + trailing SizedBox(8) + NavigationToolbar
-  // 기본 middleSpacing(2 * 16). 이 상수가 깨지면 폭 계산이 어긋났다는
-  // 신호다.
+  // T4(원래 주석): 뒤로가기(leading, 56px 기본 너비)가 들어오고
+  // SegmentedButton(192px)이 PopupMenuButton 하나(48px)로 바뀐 뒤에도
+  // 320~390px 폭에서 AppBar가 넘치지 않아야 한다는 보증이었다.
   //
-  // **이 192를 지키는 것이 언어 전환을 메뉴에 넣은 이유다.** 테마와 언어를
-  // 아이콘 버튼 둘로 두면 예산이 232가 되고, 360px에서 제목 슬롯이
-  // 168 -> 128px로 줄어 월 라벨이 말줄임으로 잘린다
-  // (`month_label_width_test.dart`가 그 보증을 진다). 둘을 한 메뉴로
-  // 합치면 버튼 수가 그대로여서 예산도 그대로다 —
-  // `app_settings_menu.dart`의 머리말에 같은 내용이 적혀 있다.
-  final widthToSlot = {320.0: 128.0, 360.0: 168.0, 375.0: 183.0, 390.0: 198.0};
+  // **Task 5에서 예산이 다시 줄었다.** CalendarModeMenu 자체가
+  // PeriodScopeBar로 흡수되며 AppBar actions에서 사라졌다 — 이제 actions는
+  // AppSettingsMenu 하나뿐이다. 그래서 예산은 144 = leading(56) +
+  // AppSettingsMenu(48) + trailing SizedBox(8) + NavigationToolbar 기본
+  // middleSpacing(2 * 16)이다(192에서 CalendarModeMenu의 48을 뺀 값).
+  // 제목도 더 이상 동적 월 라벨이 아니라 정적 "Calendar"다 — PeriodScopeBar가
+  // "지금 어느 달인지"를 대신 보여주므로(calendar_screen.dart dartdoc) 그
+  // 폭 보증은 이 파일이 아니라 period_scope_bar_test.dart가 진다.
+  final widthToSlot = {320.0: 176.0, 360.0: 216.0, 375.0: 231.0, 390.0: 246.0};
 
   for (final entry in widthToSlot.entries) {
     final width = entry.key;
     final expectedSlot = entry.value;
 
-    testWidgets('${width.toInt()}px 폭에서 넘치지 않고 title 슬롯은 W-192다',
+    testWidgets('${width.toInt()}px 폭에서 넘치지 않고 title 슬롯은 W-144다',
         (tester) async {
       tester.view.physicalSize = Size(width, 800);
       tester.view.devicePixelRatio = 1.0;
@@ -300,18 +303,15 @@ void main() {
 
       expect(tester.takeException(), isNull);
 
-      // 옛 제목은 `Consumer`였다 — 이제 `ListenableBuilder`다. AppBar 안에
-      // ListenableBuilder가 여럿(모드 메뉴, 날짜 이동 바) 있으므로 타입이
-      // 아니라 제목 글자로 겨냥한다. 둘 다 같은 RenderParagraph를 가리킨다 —
-      // 제목 위젯과 그 Text 사이에 RenderObject가 끼지 않는다.
+      // 제목은 이제 정적인 "Calendar"다 — 그 글자로 타이틀 박스를 겨냥한다.
       final titleBox = tester.renderObject<RenderBox>(
         find.descendant(
           of: find.byType(AppBar),
-          matching: find.text('October 2026'),
+          matching: find.text('Calendar'),
         ),
       );
-      expect(titleBox.constraints.maxWidth, width - 192);
-      expect(width - 192, expectedSlot);
+      expect(titleBox.constraints.maxWidth, width - 144);
+      expect(width - 144, expectedSlot);
     });
   }
 }

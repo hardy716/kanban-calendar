@@ -85,4 +85,24 @@ class PeriodScopeViewModel extends ChangeNotifier {
     _scope = _scope.copyWith(anchor: _today);
     notifyListeners();
   }
+
+  /// 단위와 기준일을 **한 번에** 정한다.
+  ///
+  /// 달력에서 날짜를 탭해 일 모드로 들어가는 경로([CalendarViewModel.openDay])가
+  /// 쓴다 — [setUnit]은 기준일을 오늘로 되돌리므로 "탭한 그 날짜로 가고
+  /// 싶다"는 요구에 맞지 않는다. 같은 단위를 유지한 채 기준일만 옮기는
+  /// 경로([CalendarViewModel.focusDay])도 이것을 쓴다 — 단위·기준일이
+  /// 항상 **하나의 scope 값**으로 같이 바뀌어야, 둘을 따로 대입할 때
+  /// 생기는 "month 모드 + 옮겨진 날짜" 같은 중간 상태가 한 프레임도
+  /// 그려지지 않는다.
+  Future<void> focus({required PeriodUnit unit, required DateTime anchor}) async {
+    _scope = PeriodScope(unit: unit, anchor: dateOnly(anchor));
+    notifyListeners();
+
+    final result = await _settings.setPeriodUnit(unit);
+    // setUnit과 같은 처리다 — 저장 실패를 사용자에게 알리지 않는다.
+    if (result case Error(:final error)) {
+      _log.warning('기간 단위를 저장하지 못했다 — 다음 실행에서 되돌아간다', error);
+    }
+  }
 }

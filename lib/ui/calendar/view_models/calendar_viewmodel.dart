@@ -11,10 +11,10 @@ import '../../../data/repositories/history/task_history_repository.dart';
 import '../../../data/repositories/task/task_repository.dart';
 import '../../../domain/models/board/board.dart';
 import '../../../domain/models/calendar/calendar_entry.dart';
-import '../../../domain/models/calendar/calendar_view_mode.dart';
 import '../../../domain/models/filter/board_filter.dart';
 import '../../../domain/models/calendar/task_span.dart';
 import '../../../domain/models/filter/date_range_filter.dart';
+import '../../../domain/models/filter/period_scope.dart';
 import '../../../domain/models/history/task_history.dart';
 import '../../../domain/models/task/task.dart';
 import '../../../domain/use_cases/calendar/calendar_rows_use_case.dart';
@@ -24,6 +24,7 @@ import '../../../utils/command.dart';
 import '../../../utils/dates.dart';
 import '../../../utils/result.dart';
 import '../../core/themes/board_color.dart' as board_color;
+import '../../settings/view_models/period_scope_viewmodel.dart';
 
 /// 카드·히스토리·고스트가 같은 (seriesId, 날짜)를 가리키는지 판정할 때 쓰는 키.
 ///
@@ -48,6 +49,14 @@ String _occurrenceKey(String seriesId, DateTime date) =>
 /// 날짜 범위 필터는 다루지 않는다 — 달력이 거르는 축은 보드뿐이고, 날짜는
 /// 창(뷰 모드 + 기준 날짜)이 정한다. [VisibleTasksUseCase]에 빈
 /// [DateRangeFilter]를 넘기는 이유가 그것이다.
+///
+/// **모드·기준일을 소유하지 않는다.** 칸반과 공유하는 전역
+/// [PeriodScopeViewModel] 하나가 그 둘의 단일 주인이다 — 한때 이 ViewModel이
+/// `_mode`/`_anchor`를 직접 들고 있었는데, 그러면 칸반이 같은 개념을 또
+/// 들고 있는 상태(두 주인)가 되어 화면을 옮기면 기간 감각이 끊겼다
+/// (`date_range_filter_bar.dart`의 주석이 기록한 바로 그 버그 모양). 그래서
+/// 이 ViewModel은 전역 스코프를 **구독**만 하고, [mode]·[anchor] 같은
+/// getter는 전부 그 스코프로 위임한다.
 class CalendarViewModel extends ChangeNotifier {
   CalendarViewModel({
     required TaskRepository taskRepository,
@@ -56,18 +65,16 @@ class CalendarViewModel extends ChangeNotifier {
     required CalendarRowsUseCase calendarRowsUseCase,
     required RecurrenceGhostsUseCase recurrenceGhostsUseCase,
     required VisibleTasksUseCase visibleTasksUseCase,
+    required PeriodScopeViewModel periodScopeViewModel,
     required String ownerId,
-    DateTime? today,
   })  : _taskRepository = taskRepository,
         _boardRepository = boardRepository,
         _taskHistoryRepository = taskHistoryRepository,
         _calendarRowsUseCase = calendarRowsUseCase,
         _recurrenceGhostsUseCase = recurrenceGhostsUseCase,
         _visibleTasksUseCase = visibleTasksUseCase,
-        _ownerId = ownerId,
-        _today = dateOnly(today ?? DateTime.now()) {
-    _anchor = _today;
-
+        _periodScope = periodScopeViewModel,
+        _ownerId = ownerId {
     load = Command0(_load);
     addTask = Command1(_addTask);
     updateTask = Command1(_updateTask);
@@ -80,6 +87,15 @@ class CalendarViewModel extends ChangeNotifier {
     _subscription = _taskRepository
         .watchAll(ownerId: _ownerId)
         .listen(_onTasks, onError: _onStreamError);
+
+    // 전역 스코프를 듣는다 — 단위·기준일이 바뀔 때마다(칸반에서 바꿨어도!)
+    // 히스토리 구독을 다시 걸고 화면에 알려야 한다. dispose에서 반드시
+    // 떼야 한다: 이 리스너는 화면보다 오래 사는 앱 전역 ChangeNotifier에
+    // 달려 있어서, 떼지 않으면 떠난 화면의 콜백이 다음 스코프 변경 때 또
+    // 불리고(그 안의 `_subscribeHistory`가 dispose된 뒤에도 새 구독을 연다),
+    // `_notify`의 `_disposed` 가드가 막아주는 것은 notifyListeners 단정
+    // 위반뿐이다.
+    _periodScope.addListener(_onScopeChanged);
 
     // 히스토리는 태스크와 달리 범위로만 흐른다 — 지금 창(모드+기준일)이
     // 덮는 구간이 바뀔 때마다(모드 전환·페이지 넘김·날짜 포커스) 구독을
@@ -107,12 +123,12 @@ class CalendarViewModel extends ChangeNotifier {
   /// ViewModel에 복사해 두면 한쪽만 고치는 길이 열린다.
   final VisibleTasksUseCase _visibleTasksUseCase;
 
-  final String _ownerId;
+  /// 모드·기준일의 단일 주인. 칸반과 공유하므로 이 ViewModel은 복제하지
+  /// 않고 구독만 한다 — [today]·[mode]·[anchor]·[scope]는 전부 이것으로
+  /// 위임한다.
+  final PeriodScopeViewModel _periodScope;
 
-  /// 오늘 날짜의 주입 지점. 옛 `calendarTodayProvider`의 자리다 —
-  /// `DateTime.now()`를 코드 안에서 직접 읽으면 고정된 날짜로 테스트할 수가
-  /// 없다.
-  final DateTime _today;
+  final String _ownerId;
 
   final Logger _log = Logger('CalendarViewModel');
 
@@ -142,19 +158,22 @@ class CalendarViewModel extends ChangeNotifier {
   /// [_subscribeHistory]가 다시 구독하므로, 이 목록은 항상 "지금 창"의
   /// 것이다 — 옛 창의 값이 섞여 남지 않는다.
   List<TaskHistory> _history = const [];
-  CalendarViewMode _mode = CalendarViewMode.month;
-  late DateTime _anchor;
   BoardFilter _boardFilter = const BoardFilter();
   bool _disposed = false;
 
-  /// 오늘 날짜. 날짜 칸의 "오늘" 강조와 [goToToday]가 쓴다.
-  DateTime get today => _today;
+  /// 오늘 날짜. 날짜 칸의 "오늘" 강조와 [goToToday]가 쓴다. 전역 스코프의
+  /// `today`를 그대로 넘긴다 — 이 ViewModel 자신은 더 이상 오늘을 주입받지
+  /// 않는다(한때 받던 `today` 생성자 인자가 바로 이 자리였다).
+  DateTime get today => _periodScope.today;
 
-  /// 지금 보고 있는 뷰 모드.
-  CalendarViewMode get mode => _mode;
+  /// 지금 보고 있는 뷰 단위. 전역 스코프로 위임한다.
+  PeriodUnit get mode => _periodScope.scope.unit;
 
   /// 지금 보고 있는 기준 날짜. 창(월/주/일)이 이 날짜를 품는다.
-  DateTime get anchor => _anchor;
+  DateTime get anchor => _periodScope.scope.anchor;
+
+  /// 지금 스코프 전체. [PeriodScopeBar]가 그리는 데 쓴다.
+  PeriodScope get scope => _periodScope.scope;
 
   /// 지금 걸린 보드 필터.
   BoardFilter get boardFilter => _boardFilter;
@@ -185,8 +204,20 @@ class CalendarViewModel extends ChangeNotifier {
   /// 계산하면 히스토리를 읽는 범위([_subscribeHistory])와 고스트를 펼치는
   /// 범위([_entries])가 그리는 범위와 어긋날 수 있다. 세 자리가 전부 같은
   /// 식 하나를 거쳐야 "읽은 범위 == 그린 범위"가 보장된다.
+  ///
+  /// **년은 [CalendarRowsUseCase.windows]가 빈 목록을 돌려준다** — 줄
+  /// 기반이 아니기 때문이다(년은 `year_grid`가 그린다, Task 7). 그래도
+  /// 히스토리 구독·고스트 펼치기에는 "이 스코프가 덮는 날짜 범위"가
+  /// 필요하므로 그때는 [PeriodScope.toRange]로 대신한다. month/week/day에는
+  /// 쓰지 않는다 — 그 셋의 그리드 창은 인접 달의 삐져나온 날짜까지
+  /// 포함해서 `toRange()`(달력월 경계)보다 넓고, 그 차이가 바로 막대가
+  /// 비는 이유가 된다.
   ({DateTime start, DateTime end}) get _window {
-    final windows = _calendarRowsUseCase.windows(_mode, _anchor);
+    final windows = _calendarRowsUseCase.windows(mode, anchor);
+    if (windows.isEmpty) {
+      final range = scope.toRange();
+      return (start: range.from!, end: range.to!);
+    }
     return (start: windows.first.start, end: windows.last.end);
   }
 
@@ -247,11 +278,12 @@ class CalendarViewModel extends ChangeNotifier {
     return entries;
   }
 
-  /// 지금 창에 그릴 줄들. month는 6줄, week/day는 1줄이다.
+  /// 지금 창에 그릴 줄들. month는 6줄, week/day는 1줄, year는 빈 목록이다
+  /// (년은 줄 기반이 아니다 — `CalendarRowsUseCase.windows`의 dartdoc 참고).
   List<CalendarRow> get rows => _calendarRowsUseCase(
         entries: _entries(visibleTasks, _visibleHistory),
-        mode: _mode,
-        anchor: _anchor,
+        mode: mode,
+        anchor: anchor,
       );
 
   /// 지금 창에 실제로 걸치는 **서로 다른** 태스크 수. 바텀 바의
@@ -312,17 +344,16 @@ class CalendarViewModel extends ChangeNotifier {
     return board_color.boardColorOf(matches.first);
   }
 
-  /// 뷰 모드를 바꾼다.
+  /// 뷰 단위를 바꾼다. 전역 스코프의 [PeriodScopeViewModel.setUnit]으로
+  /// 위임한다 — 기준일을 오늘로 되돌리는 것까지 포함해 그 메서드의 계약을
+  /// 그대로 물려받는다.
   ///
-  /// [Command]가 아니다 — 비동기도 아니고 실패할 수도 없다. 그런 동작까지
-  /// Command로 감싸면 뷰가 쓸모없는 running/error를 들여다보게 된다.
+  /// [Command]가 아니다 — 비동기도 아니고(호출부 입장에서는 결과를 기다릴
+  /// 필요가 없다) 실패할 수도 없다. 그런 동작까지 Command로 감싸면 뷰가
+  /// 쓸모없는 running/error를 들여다보게 된다.
   /// [previous]·[next]·[goToToday]·[openDay]·[setBoardFilter]도 같은 이유다.
-  void setViewMode(CalendarViewMode mode) {
-    _mode = mode;
-    // 모드가 바뀌면 창도 바뀐다(월↔주↔일 경계가 다르다) — 히스토리 구독도
-    // 그 창을 따라가야 한다.
-    _subscribeHistory();
-    _notify();
+  void setViewMode(PeriodUnit mode) {
+    _periodScope.setUnit(mode);
   }
 
   /// 보드 필터를 바꾼다.
@@ -364,37 +395,36 @@ class CalendarViewModel extends ChangeNotifier {
     setBoardFilter(BoardFilter(boardIds: next));
   }
 
-  /// 기준 날짜를 [day]로 옮긴다. 시각 성분은 버린다.
+  /// 기준 날짜를 [day]로 옮긴다. 모드는 그대로 둔다. 시각 성분은 버린다.
+  ///
+  /// [PeriodScopeViewModel.focus]를 단위는 지금 값 그대로, 기준일만 바꿔
+  /// 부른다 — `setUnit`을 썼다면 기준일이 오늘로 되돌아가 버려 맞지 않는다.
   void focusDay(DateTime day) {
-    _anchor = dateOnly(day);
-    // 기준일이 바뀌면 창도 옮겨간다 — 히스토리 구독도 따라간다.
-    _subscribeHistory();
-    _notify();
+    _periodScope.focus(unit: mode, anchor: day);
   }
 
   /// 기준 날짜를 오늘로 되돌린다.
   void goToToday() {
-    _anchor = _today;
-    _subscribeHistory();
-    _notify();
+    _periodScope.goToToday();
   }
 
   /// [day]로 옮기면서 day 모드로 바꾼다. "+N more"를 탭했을 때의 동작이다.
   ///
-  /// 두 변경을 한 번에 알린다 — [focusDay]와 [setViewMode]를 잇달아 부르면
-  /// 화면이 "month 모드 + 옮겨진 날짜"라는 중간 상태를 한 프레임 그린다.
+  /// [PeriodScopeViewModel.focus] 한 번으로 단위·기준일을 **함께** 바꾼다 —
+  /// `focusDay`와 `setViewMode`를 잇달아 부르면(또는 `_anchor`·`_mode`를
+  /// 따로 대입하면) 화면이 "month 모드 + 옮겨진 날짜"라는 중간 상태를 한
+  /// 프레임 그린다.
   void openDay(DateTime day) {
-    _anchor = dateOnly(day);
-    _mode = CalendarViewMode.day;
-    _subscribeHistory();
-    _notify();
+    _periodScope.focus(unit: PeriodUnit.day, anchor: day);
   }
 
-  /// 뷰 모드에 따라 한 칸 앞으로: day는 1일, week는 7일, month는 1개월.
-  void next() => _step(1);
+  /// 뷰 단위에 따라 한 칸 앞으로: day는 1일, week는 7일, month는 1개월,
+  /// year는 1년. [PeriodScope.shift]로 위임한다 — 전진 로직의 단일
+  /// 진실이다.
+  void next() => _periodScope.shift(1);
 
-  /// 뷰 모드에 따라 한 칸 뒤로.
-  void previous() => _step(-1);
+  /// 뷰 단위에 따라 한 칸 뒤로.
+  void previous() => _periodScope.shift(-1);
 
   @override
   void dispose() {
@@ -405,6 +435,10 @@ class CalendarViewModel extends ChangeNotifier {
     // 히스토리 구독도 같은 이유로 끊는다 — 안 끊으면 떠난 화면이 지금 창의
     // 히스토리 스트림을 계속 흘려받는다.
     _historySubscription?.cancel();
+    // 전역 스코프 리스너도 뗀다 — 이 ViewModel보다 오래 사는
+    // ChangeNotifier에 매달아 둔 것이므로, 떼지 않으면 다음 스코프 변경이
+    // 떠난 화면의 콜백을 또 부른다.
+    _periodScope.removeListener(_onScopeChanged);
     _disposed = true;
 
     // 명령들은 dispose하지 않는다 — 칸반·보드 목록과 같은 이유다. 다이얼로그가
@@ -414,18 +448,19 @@ class CalendarViewModel extends ChangeNotifier {
     super.dispose();
   }
 
-  void _step(int direction) {
-    _anchor = switch (_mode) {
-      CalendarViewMode.day =>
-        DateTime(_anchor.year, _anchor.month, _anchor.day + direction),
-      CalendarViewMode.week =>
-        DateTime(_anchor.year, _anchor.month, _anchor.day + direction * 7),
-      // 월 이동은 일수가 아니라 month 필드를 옮기고 day를 대상 달의 마지막
-      // 날로 클램프한다 — 생성자는 month의 범위 초과만 정규화하고 day는
-      // 다음 달로 넘쳐 흐르게 두기 때문이다(10/31에서 +1달이 12/1이 된다).
-      CalendarViewMode.month => addMonths(_anchor, direction),
-    };
-    // 한 칸 옮길 때마다 창이 바뀐다 — 히스토리 구독도 그 창을 따라간다.
+  /// 전역 스코프가 바뀔 때마다(이 화면이 직접 바꿨든, 칸반이 바꿨든) 호출된다.
+  /// 창이 바뀌었으니 히스토리 구독을 다시 걸고, 본문을 다시 그리라고
+  /// 알린다.
+  ///
+  /// `_disposed` 가드를 넣지 않는다 — `_onHistory`/`_onTasks`의 가드와
+  /// 이유가 다르다. 그 둘은 **스트림** 콜백이라 `cancel()` 이후에도 이미
+  /// 비행 중이던 이벤트가 도착할 수 있다(비동기 경합). 여기는
+  /// `ChangeNotifier.removeListener`로, 한 번 떼면 그 뒤의
+  /// `notifyListeners()`는 동기적으로 이 콜백을 아예 건드리지 않는다 —
+  /// `dispose()`가 그것을 떼는 한 이 메서드가 dispose 뒤에 불릴 경로
+  /// 자체가 없다. 가드를 넣으면 오히려 `removeListener`를 빠뜨리는
+  /// 회귀를 조용히 숨긴다.
+  void _onScopeChanged() {
     _subscribeHistory();
     _notify();
   }

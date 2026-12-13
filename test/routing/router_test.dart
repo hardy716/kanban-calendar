@@ -29,6 +29,7 @@ import 'package:kanban_board/routing/router.dart';
 import 'package:kanban_board/routing/routes.dart';
 import 'package:kanban_board/ui/board_list/widgets/board_list_screen.dart';
 import 'package:kanban_board/ui/calendar/widgets/calendar_screen.dart';
+import 'package:kanban_board/ui/settings/view_models/period_scope_viewmodel.dart';
 import 'package:kanban_board/ui/settings/view_models/theme_viewmodel.dart';
 import 'package:kanban_board/ui/login/widgets/login_screen.dart';
 
@@ -95,6 +96,13 @@ Future<GoRouter> _mount(WidgetTester tester, AuthRepository auth) async {
         Provider.value(value: const RecurrenceGhostsUseCase()),
         ChangeNotifierProvider(create: (_) => _themeViewModel()),
         ChangeNotifierProvider(create: (_) => localeViewModelForTest()),
+        // 실제 router()가 칸반·달력 양쪽에 공유하는 전역 스코프를 읽는다 —
+        // 심지 않으면 ProviderNotFoundException으로 라우트 빌더가 터진다.
+        ChangeNotifierProvider(
+          create: (_) => PeriodScopeViewModel(
+            settingsRepository: InMemorySettingsRepository(),
+          ),
+        ),
       ],
       child: MaterialApp.router(
         localizationsDelegates: appLocalizationsDelegatesForTest,
