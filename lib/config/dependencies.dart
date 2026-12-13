@@ -21,6 +21,7 @@ import '../data/services/local/local_data_service.dart';
 import '../data/services/shared_preferences_service.dart';
 import '../domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import '../domain/use_cases/calendar/calendar_rows_use_case.dart';
+import '../domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
 import '../domain/use_cases/task/advance_recurring_tasks_use_case.dart';
 import '../domain/use_cases/task/visible_tasks_use_case.dart';
 import '../ui/settings/view_models/locale_viewmodel.dart';
@@ -147,6 +148,7 @@ List<SingleChildWidget> _sharedProviders(
       // 이유가 없다.
       Provider(create: (_) => const VisibleTasksUseCase(), lazy: true),
       Provider(create: (_) => const CalendarRowsUseCase(), lazy: true),
+      Provider(create: (_) => const RecurrenceGhostsUseCase(), lazy: true),
       Provider(
         create: (context) => DeleteBoardWithTasksUseCase(
           boardRepository: context.read(),
