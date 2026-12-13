@@ -32,6 +32,7 @@ void main() {
     });
 
     test('from 자신은 포함하지 않는다 — 같은 요일이어도 다음으로 간다', () {
+      // 2026-12-14(월)에서 시작하면 그날이 아니라 다음 월요일이다.
       const monOnly = Recurrence.weekly(weekdays: {1});
       expect(monOnly.nextAfter(DateTime(2026, 12, 14)).weekday, DateTime.monday);
       expect(monOnly.nextAfter(DateTime(2026, 12, 14)).day, 21);
@@ -50,6 +51,7 @@ void main() {
     });
 
     test('31일은 짧은 달에서 마지막 날로 당긴다', () {
+      // 스펙 §4.4 — iCalendar는 건너뛰지만 할 일 앱에서는 당긴다.
       const r = Recurrence.monthly(dayOfMonth: 31);
       expect(r.nextAfter(DateTime(2027, 1, 31)), DateTime(2027, 2, 28));
     });
@@ -89,6 +91,38 @@ void main() {
     test('2월 29일은 평년에 28일로 당긴다', () {
       const r = Recurrence.yearly(month: 2, day: 29);
       expect(r.nextAfter(DateTime(2028, 2, 29)), DateTime(2029, 2, 28));
+    });
+  });
+
+  group('범위를 벗어난 값도 전진은 한다', () {
+    // 역직렬화(recurrenceFromMap)가 이 값들을 전부 null로 떨어뜨리므로
+    // Firestore에서는 들어올 수 없다. 그래도 여기서 막는 이유는, 이 모델이
+    // 주석으로 "from 다음"을 선언해 놓고 지키지 않으면 전진 엔진의 루프
+    // 종료 조건이 그 선언에 기대기 때문이다.
+    //
+    // 고치기 전에는 monthly(dayOfMonth: 0)이 같은 날짜를 영원히 돌려주는
+    // 고정점이었다 — DateTime(2026, 12, 0)이 11월 30일로 정규화된 탓이다.
+    test('dayOfMonth가 0이어도 반드시 앞으로 간다', () {
+      const r = Recurrence.monthly(dayOfMonth: 0);
+      final from = DateTime(2026, 12, 31);
+      expect(r.nextAfter(from).isAfter(from), isTrue);
+    });
+
+    test('month와 day가 0이어도 반드시 앞으로 간다', () {
+      const r = Recurrence.yearly(month: 0, day: 0);
+      final from = DateTime(2026, 12, 14);
+      expect(r.nextAfter(from).isAfter(from), isTrue);
+    });
+
+    test('큰 쪽으로 벗어난 값은 마지막 날로 당겨진다', () {
+      const r = Recurrence.monthly(dayOfMonth: 99);
+      expect(r.nextAfter(DateTime(2027, 1, 15)), DateTime(2027, 1, 31));
+    });
+
+    test('빈 요일 집합은 일주일 뒤로 둔다 — 무한 루프를 막기 위해서다', () {
+      // 이 분기는 주석으로만 설명돼 있고 테스트가 없었다.
+      const r = Recurrence.weekly(weekdays: {});
+      expect(r.nextAfter(DateTime(2026, 12, 14)), DateTime(2026, 12, 21));
     });
   });
 

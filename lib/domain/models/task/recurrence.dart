@@ -76,8 +76,19 @@ sealed class Recurrence with _$Recurrence {
   }
 
   /// [day]가 그 달에 없으면 마지막 날로 당긴다. 스펙 §4.4.
+  ///
+  /// 양쪽 끝을 모두 클램프하는 이유는 `DateTime` 생성자가 범위를 벗어난 day를
+  /// **조용히 이웃 달로 정규화**하기 때문이다. `DateTime(2026, 12, 0)`은
+  /// 11월 30일이 되므로, day가 0 이하이면 결과가 `from`보다 앞서거나 같아져
+  /// `nextAfter`가 선언한 "다음 회차"라는 계약이 깨진다 — 실제로
+  /// `monthly(dayOfMonth: 0)`은 같은 날짜를 영원히 돌려주는 고정점이었다.
+  ///
+  /// 큰 쪽(99일, 13월)은 이미 안전하다. `last` 가지를 타고 그 가지는
+  /// 단조롭기 때문이다. 위험한 것은 0 이하뿐이다.
   DateTime _clampToMonth(int year, int month, int day) {
-    final last = daysInMonth(year, month);
-    return DateTime(year, month, day < last ? day : last);
+    final safeMonth = month < 1 ? 1 : (month > 12 ? 12 : month);
+    final last = daysInMonth(year, safeMonth);
+    final safeDay = day < 1 ? 1 : (day < last ? day : last);
+    return DateTime(year, safeMonth, safeDay);
   }
 }
