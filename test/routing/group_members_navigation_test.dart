@@ -203,4 +203,52 @@ void main() {
     // 아니라는 증거다.
     expect(find.widgetWithText(AppBar, '우리 팀'), findsOneWidget);
   });
+
+  // 들어가는 길만 있고 나오는 길이 없었다.
+  //
+  // `/groups/:id/members`는 `/calendar`처럼 **최상위** 라우트라
+  // `/boards`의 자식이 아니다(`Routes.groupMembersPath`의 주석 참고).
+  // 거기로 `goNamed`로 가면 스택이 교체되어 pop할 곳이 남지 않고, 그러면
+  // `AppBar`의 자동 `leading`은 아무것도 그리지 않는다 — 멤버 화면에는
+  // 다른 네비게이션 수단도 없어서 앱을 다시 띄우는 것 말고 빠져나올 길이
+  // 없었다. 실제로 데모 빌드에서 그 상태에 갇힌 것을 보고 찾았다.
+  //
+  // `calendar_screen.dart`가 같은 모양의 최상위 라우트에서 이미 같은 결론에
+  // 도달해 그 이유를 dartdoc에 적어 두었다 — 명시적 `leading` 뒤로가기.
+  // 그 패턴을 여기서 빠뜨린 것이 이 버그다.
+  testWidgets('멤버 관리 화면에서 보드 목록으로 돌아올 수 있다', (tester) async {
+    final group = _ok(
+      await groupRepository.create(ownerId: _uid, name: '우리 팀'),
+    );
+
+    final goRouter = stubRouter();
+    addTearDown(goRouter.dispose);
+    await tester.pumpWidget(wrap(goRouter));
+    await tester.pumpAndSettle();
+
+    await groupViewModel.selectGroup(group.id);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.group));
+    await tester.pumpAndSettle();
+
+    // 비공허성 — 정말로 멤버 화면에 들어와 있다.
+    expect(find.byType(GroupMembersScreen), findsOneWidget);
+
+    final back = find.descendant(
+      of: find.byType(AppBar),
+      matching: find.byIcon(Icons.arrow_back),
+    );
+    expect(back, findsOneWidget,
+        reason: '최상위 라우트라 pop할 곳이 없다 — 명시적 뒤로가기가 없으면 '
+            '이 화면에서 영영 빠져나올 수 없다');
+
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+
+    expect(
+      goRouter.routerDelegate.currentConfiguration.uri.toString(),
+      Routes.boardListPath,
+    );
+    expect(find.byType(GroupMembersScreen), findsNothing);
+  });
 }

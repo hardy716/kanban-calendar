@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:go_router/go_router.dart';
 
+import '../../../routing/routes.dart';
 import '../../../domain/models/group/group_member.dart';
 import '../../../domain/models/group/group_role.dart';
 import '../../../domain/models/group/invite_code.dart';
@@ -51,7 +53,23 @@ class _GroupMembersScreenState extends State<GroupMembersScreen> {
     final viewModel = widget.viewModel;
 
     return Scaffold(
-      appBar: AppBar(title: Text(viewModel.group.name)),
+      appBar: AppBar(
+        // **명시적 뒤로가기다.** `/groups/:id/members`는 `/calendar`처럼
+        // 최상위 라우트라 `/boards`의 자식이 아니고(`Routes.groupMembersPath`
+        // 참고), `goNamed`로 들어오면 스택이 교체되어 pop할 곳이 남지 않는다.
+        // 그러면 `AppBar`의 자동 `leading`은 아무것도 그리지 않는데, 이
+        // 화면에는 다른 네비게이션 수단이 없어서 앱을 다시 띄우는 것 말고
+        // 빠져나올 길이 없어진다 — 실제로 그 상태에 갇힌 것을 보고 고쳤다.
+        //
+        // `calendar_screen.dart`가 같은 모양의 라우트에서 같은 결론에 이미
+        // 도달해 있다. 그 머리말과 이 주석이 서로를 가리킨다.
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: l10n.boards,
+          onPressed: () => context.goNamed(Routes.boardListName),
+        ),
+        title: Text(viewModel.group.name),
+      ),
       body: ListenableBuilder(
         listenable: viewModel,
         builder: (context, _) {
