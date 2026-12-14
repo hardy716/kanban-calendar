@@ -7,6 +7,7 @@ import '../../../data/repositories/board/board_repository.dart';
 import '../../../data/repositories/task/task_repository.dart';
 import '../../../domain/models/board/board.dart';
 import '../../../domain/models/group/board_scope.dart';
+import '../../../domain/models/group/group.dart';
 import '../../../domain/models/group/group_role.dart';
 import '../../../domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import '../../../domain/use_cases/group/set_board_visibility_use_case.dart';
@@ -26,9 +27,17 @@ import '../../group/view_models/group_viewmodel.dart';
 /// [_addBoard]가 그 하나의 진실을 보고 고른다.
 @immutable
 class AddBoardArgs {
-  const AddBoardArgs({required this.name, this.minRole});
+  const AddBoardArgs({required this.name, this.minRole, this.target});
 
   final String name;
+
+  /// 어디에 만들 것인가. null이면 **지금 보고 있는 스코프**다.
+  ///
+  /// 전체(All)를 보는 동안에만 쓰인다 — 그때는 "지금 보고 있는 것"이
+  /// 개인과 그룹 여럿을 한꺼번에 가리켜서 대상이 자명하지 않다. My나
+  /// 그룹 하나를 보고 있으면 대상이 하나뿐이라 다이얼로그가 묻지 않고
+  /// null을 넘긴다.
+  final BoardScope? target;
 
   /// 그룹 보드 생성에만 쓴다. null이면(개인 보드, 또는 다이얼로그가
   /// 고르게 하지 않은 경우) [_addBoard]가 `GroupRole.viewer`로 떨어뜨린다
@@ -434,6 +443,16 @@ class BoardListViewModel extends ChangeNotifier {
   /// 아예 없다.
   bool get showsScopeBadge => _groupViewModel.scope is AllScope;
 
+  /// 새 보드를 만들 수 있는 그룹들 — **내가 admin인 것만.**
+  ///
+  /// 규칙이 그룹 보드 생성을 `hasRole(gid, 'admin')`으로 막는다
+  /// (`firestore.rules`). editor·viewer 그룹을 대상 목록에 넣으면 고른
+  /// 뒤에야 permission-denied로 실패한다 — 고를 수 없게 하는 쪽이 낫다.
+  List<Group> get boardCreatableGroups => [
+        for (final group in _groupViewModel.myGroups)
+          if (group.role == GroupRole.admin) group,
+      ];
+
   /// [groupId]의 그룹 이름. 모르면 null이다.
   ///
   /// 문구("내 보드")를 여기서 만들지 않는다 — 번역은 화면의 몫이다.
@@ -483,7 +502,15 @@ class BoardListViewModel extends ChangeNotifier {
   /// 이미 admin만 여기 닿게 막으므로, 그룹일 때 이 메서드가 할 일은
   /// "어떤 ownerId를 쓸지"뿐이고 그 답은 항상 `groupOwnerId(groupId)`다.
   Future<Result<void>> _addBoard(AddBoardArgs args) async {
-    final groupId = _groupViewModel.selectedGroupId;
+    // 대상을 명시적으로 받았으면 그것이 우선이다(전체 스코프에서
+    // 다이얼로그가 고르게 한다). 아니면 지금 보고 있는 스코프 — My와
+    // 전체는 둘 다 `groupId`가 null이라 개인 보드가 된다.
+    //
+    // `args.target?.groupId ?? ...`로 쓰지 않는 이유: 대상이 `MyScope`일
+    // 때도 `groupId`가 null이라, `??`를 쓰면 "개인에 만들어 달라"는
+    // 명시적 선택이 지금 보고 있는 그룹으로 덮인다.
+    final scope = args.target ?? _groupViewModel.scope;
+    final groupId = scope.groupId;
     final result = groupId == null
         ? await _boardRepository.add(ownerId: _ownerId, name: args.name)
         : await _boardRepository.addGroupBoard(

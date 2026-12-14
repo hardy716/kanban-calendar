@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../domain/models/group/board_scope.dart';
 import '../../../domain/models/group/group_role.dart';
 import '../../core/ui/error_feedback.dart';
 import '../../core/ui/role_label.dart';
@@ -23,21 +24,34 @@ class BoardAddButton extends StatelessWidget {
 
   void _showAddBoardDialog(BuildContext context) {
     final controller = TextEditingController();
-    // 그룹을 보는 동안만 쓰인다(`viewModel.isGroupContext`) — My에는
-    // 역할 개념이 없다. 계획서의 계약대로 기본은 viewer(전체 공개).
+    // 그룹 보드를 만들 때만 쓰인다 — My에는 역할 개념이 없다. 계획서의
+    // 계약대로 기본은 viewer(전체 공개).
     GroupRole selectedMinRole = GroupRole.viewer;
+
+    // **전체(All)를 보는 동안에만 고르게 한다.** 그때는 "지금 보고 있는
+    // 것"이 개인과 그룹 여럿을 한꺼번에 가리켜서 대상이 자명하지 않다.
+    // 기본은 내 보드다 — 가장 덜 놀라운 쪽이고, 그룹에 잘못 만들면
+    // 그룹 전원에게 보인다.
+    BoardScope selectedTarget = const MyScope();
 
     showDialog(
       context: context,
       builder: (context) {
         final l10n = AppLocalizations.of(context);
-        // 이 화면에 FAB이 보이는 동안 isGroupContext가 true면 반드시
-        // admin이다 — `canManageBoards`가 이미 그렇게 걸렀다
-        // (`BoardListViewModel.canManageBoards`의 dartdoc).
-        final isGroupBoard = viewModel.isGroupContext;
+        // 전체를 보는 중인가. 이때만 대상 선택이 뜬다
+        // (`BoardListViewModel.showsScopeBadge`와 같은 신호다 — 둘 다
+        // "지금 목록에 여러 소속이 섞여 있는가"를 묻는다).
+        final choosingTarget = viewModel.showsScopeBadge;
 
         return StatefulBuilder(
           builder: (context, setState) {
+            // 만들 대상이 그룹인가. 전체에서는 고른 값이, 그 외에는 지금
+            // 보고 있는 스코프가 답한다. 이 화면에 FAB이 보이는 동안
+            // isGroupContext가 true면 반드시 admin이다 —
+            // `canManageBoards`가 이미 그렇게 걸렀다.
+            final isGroupBoard = choosingTarget
+                ? selectedTarget is GroupScope
+                : viewModel.isGroupContext;
             // 엔터 키와 버튼이 한 경로를 쓴다. 따로 두면 갈라진다 — 실제로
             // 버튼만 실패를 알리고 엔터는 조용히 삼키고 있었다.
             Future<void> submit() async {
@@ -58,6 +72,9 @@ class BoardAddButton extends StatelessWidget {
                 AddBoardArgs(
                   name: name,
                   minRole: isGroupBoard ? selectedMinRole : null,
+                  // 전체가 아니면 null — ViewModel이 지금 보고 있는
+                  // 스코프를 그대로 쓴다(`AddBoardArgs.target`).
+                  target: choosingTarget ? selectedTarget : null,
                 ),
               );
 
@@ -84,6 +101,37 @@ class BoardAddButton extends StatelessWidget {
                     autofocus: true,
                     onSubmitted: (_) => submit(),
                   ),
+                  // 전체를 보는 동안에만 "어디에 만들까"를 묻는다.
+                  // 그룹 목록은 **내가 admin인 것만**이다 — 규칙이 그룹
+                  // 보드 생성을 admin으로 막으므로, editor·viewer 그룹을
+                  // 보여 주면 고른 뒤에야 실패한다
+                  // (`BoardListViewModel.boardCreatableGroups`).
+                  if (choosingTarget) ...[
+                    const SizedBox(height: 16),
+                    DropdownButtonFormField<BoardScope>(
+                      initialValue: selectedTarget,
+                      decoration:
+                          InputDecoration(labelText: l10n.boardTarget),
+                      items: [
+                        DropdownMenuItem(
+                          value: const MyScope(),
+                          child: Text(l10n.myBoards),
+                        ),
+                        for (final group in viewModel.boardCreatableGroups)
+                          DropdownMenuItem(
+                            value: GroupScope(group.id),
+                            child: Text(
+                              group.name,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: (target) {
+                        if (target == null) return;
+                        setState(() => selectedTarget = target);
+                      },
+                    ),
+                  ],
                   // 그룹 보드를 만들 때만 공개범위를 고르게 한다 — My는
                   // 역할 개념이 없다.
                   if (isGroupBoard) ...[

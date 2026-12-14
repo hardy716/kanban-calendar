@@ -589,6 +589,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get nothingInPeriod => 'Nothing to show in this period';
 
   @override
+  String get boardTarget => 'Create in';
+
+  @override
   String get allBoards => 'All';
 
   @override

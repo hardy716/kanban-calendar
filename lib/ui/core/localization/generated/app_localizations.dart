@@ -1118,6 +1118,12 @@ abstract class AppLocalizations {
   /// **'Nothing to show in this period'**
   String get nothingInPeriod;
 
+  /// 새 보드 창의 대상 선택 라벨 — 전체(All)를 보는 동안에만 보인다
+  ///
+  /// In en, this message translates to:
+  /// **'Create in'**
+  String get boardTarget;
+
   /// 그룹 드롭다운의 첫 항목 — 내 보드와 내가 속한 모든 그룹의 보드를 함께 본다
   ///
   /// In en, this message translates to:
