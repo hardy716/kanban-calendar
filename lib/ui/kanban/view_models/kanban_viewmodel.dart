@@ -80,6 +80,7 @@ class KanbanViewModel extends ChangeNotifier {
     required String ownerId,
     required this.boardId,
     GroupViewModel? groupViewModel,
+    String? groupId,
   })  : _taskRepository = taskRepository,
         _boardRepository = boardRepository,
         _visibleTasksUseCase = visibleTasksUseCase,
@@ -87,21 +88,26 @@ class KanbanViewModel extends ChangeNotifier {
         _periodScope = periodScopeViewModel,
         _ownerId = ownerId,
         _groupViewModel = groupViewModel,
-        // [isReadOnly]와 같은 신호(`groupViewModel?.selectedGroupId`)로
-        // "이 보드가 그룹 보드인가"를 한 번 고정한다 — 생성자에서 즉시
-        // 구독을 시작해야 하므로(바로 아래 주석) 보드 문서를 비동기로
-        // 읽어 `board.groupId`를 확인할 시간이 없다. `isReadOnly`가 이미
-        // 기대는 전제(이 화면은 그 그룹의 보드 목록을 거쳐 들어왔다 —
-        // `BoardListViewModel._resubscribeBoards`가 역할이 올 때까지
-        // 그룹 보드를 아예 보여주지 않으므로, 여기 닿았을 때는
-        // `selectedGroupId`가 이미 확정돼 있다)를 그대로 쓴다. 전제가
-        // 깨져도(딥링크 등) 규칙이 실제 쓰기·읽기를 거부하므로 조용한
-        // 데이터 유출로 이어지지 않는다.
+        // "이 보드가 어느 그룹의 것인가"를 한 번 고정한다. 생성자에서
+        // 즉시 구독을 시작해야 하므로(바로 아래 주석) 보드 문서를 비동기로
+        // 읽어 `board.groupId`를 확인할 시간이 없다.
+        //
+        // **[groupId]를 명시적으로 받는 것이 우선이다.** 보드 목록이 그
+        // 보드의 `groupId`를 알고 있으므로 라우트로 실어 보낸다
+        // (`Routes.kanbanOf`). 전역 선택을 믿던 예전 방식은 **전체(All)
+        // 스코프에서 깨진다** — 전체를 보는 동안에는 `selectedGroupId`가
+        // null이라, 그룹 보드를 열어도 개인 쿼리가 나가 태스크가 하나도
+        // 오지 않는다.
+        //
+        // 인자가 없을 때만 전역 선택으로 떨어진다 — 그룹을 하나만 보던
+        // 기존 경로(와 그 전제를 쓰는 수십 개의 테스트)를 그대로 둔다.
+        // 전제가 깨져도(딥링크 등) 규칙이 실제 쓰기·읽기를 거부하므로
+        // 조용한 데이터 유출로 이어지지 않는다.
         //
         // **이 화면이 살아 있는 동안은 바뀌지 않는다고 본다** — 그룹을
         // 바꾸려면 보드 목록으로 돌아가야 하고, 그러면 `KanbanScreen.
         // didUpdateWidget`이 이 ViewModel을 통째로 버리고 새로 만든다.
-        _groupId = groupViewModel?.selectedGroupId {
+        _groupId = groupId ?? groupViewModel?.selectedGroupId {
     load = Command0(_load);
     addTask = Command1(_addTask);
     updateTask = Command1(_updateTask);
@@ -193,7 +199,30 @@ class KanbanViewModel extends ChangeNotifier {
   /// `selectedGroupId`가 있으면 `GroupViewModel.myRole`은 항상 그 그룹의
   /// 역할을 찾아낸다, 그 getter의 dartdoc 참고) viewer로 떨어뜨린다 —
   /// 더 낮은 권한 쪽으로 떨어지므로 과다 노출이 아니라 과소 노출이다.
-  GroupRole get _groupRole => _groupViewModel?.myRole ?? GroupRole.viewer;
+  GroupRole get _groupRole => _roleInThisGroup ?? GroupRole.viewer;
+
+  /// **이 보드가 속한 그룹에서의** 내 역할.
+  ///
+  /// `_groupViewModel.myRole`을 그대로 쓰지 않는 이유는 전체(All)
+  /// 스코프다 — 전체에서는 전역 선택이 그룹이 아니라 `myRole`이 null이고,
+  /// 그렇다고 그 null을 viewer로 떨어뜨리면 실제로는 admin인 사람이
+  /// 읽기 전용 화면을 보게 된다. 그래서 [_groupId]로 `myGroups`에서 직접
+  /// 찾는다 — `watchMyGroups`가 멤버 문서에서 이미 실어 보낸 값이라
+  /// 추가 조회가 없다(`Group.role`의 dartdoc).
+  ///
+  /// 못 찾으면 null이다. 호출부가 각자 안전한 쪽으로 떨어뜨린다 —
+  /// [_groupRole]은 viewer(과소 권한), [isReadOnly]는 true(읽기 전용).
+  GroupRole? get _roleInThisGroup {
+    final groupId = _groupId;
+    final gv = _groupViewModel;
+    if (groupId == null || gv == null) return null;
+    for (final group in gv.myGroups) {
+      if (group.id == groupId) return group.role;
+    }
+    // 목록에서 못 찾았을 때의 마지막 수단. 그룹 하나를 보고 있던 기존
+    // 경로에서는 이 값이 곧 그 그룹의 역할이다.
+    return gv.selectedGroupId == groupId ? gv.myRole : null;
+  }
 
   /// 보드 전체를 다시 읽는다. 재시도 버튼도 이 명령을 그대로 쓴다 —
   /// 옛 `TaskActions.refresh()`가 하던 일(provider invalidate)이 ViewModel
@@ -264,8 +293,14 @@ class KanbanViewModel extends ChangeNotifier {
   bool get isReadOnly {
     final gv = _groupViewModel;
     if (gv == null) return false;
-    if (gv.selectedGroupId == null) return false;
-    return gv.myRole == GroupRole.viewer;
+    // 개인 보드다 — 역할 개념이 없다. 전체(All) 스코프를 보는 중이어도
+    // 이 보드 자신이 그룹 것이 아니면 여기서 끝난다.
+    if (_groupId == null) return false;
+    // 그룹 보드인데 역할을 모르면 **읽기 전용으로 닫는다.** 편집 UI를
+    // 열어 두고 규칙이 거부하는 것보다, 잠깐 읽기 전용으로 보이다가
+    // 역할이 도착해 풀리는 쪽이 낫다(`_roleInThisGroup`의 dartdoc).
+    final role = _roleInThisGroup;
+    return role == null || role == GroupRole.viewer;
   }
 
   /// 뷰 단위를 바꾼다. 전역 스코프의 [PeriodScopeViewModel.setUnit]으로

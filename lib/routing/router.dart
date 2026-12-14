@@ -153,6 +153,13 @@ GoRouter router(AuthRepository authRepository) => GoRouter(
                     // 등록돼 있어 여기서는 읽기만 한다. viewer 읽기 전용
                     // UI(Task 13)가 이것으로 `isReadOnly`를 계산한다.
                     groupViewModel: context.read(),
+                    // **이 보드가 속한 그룹.** 보드 목록이 실어 보낸다
+                    // (`board_list_section.dart`). 전역 선택으로 짐작하던
+                    // 예전 방식은 전체(All) 스코프에서 깨진다 — 그때는
+                    // `selectedGroupId`가 null이라 그룹 보드에 개인 쿼리가
+                    // 나간다. 없으면(딥링크 등) 칸반이 전역 선택으로
+                    // 떨어진다.
+                    groupId: state.uri.queryParameters['groupId'],
                   ),
                 );
               },

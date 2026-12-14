@@ -121,6 +121,15 @@ class BoardListSection extends StatelessWidget {
                 context.goNamed(
                   Routes.kanbanName,
                   pathParameters: {'boardId': board.id},
+                  // **이 보드가 어느 그룹 것인지 함께 싣는다.** 칸반은
+                  // 예전에 전역 선택(`selectedGroupId`)으로 그것을 짐작
+                  // 했는데, 전체(All) 스코프에서는 그 값이 null이라 그룹
+                  // 보드를 열어도 개인 쿼리가 나가 태스크가 하나도 오지
+                  // 않는다. 목록은 보드마다 `groupId`를 이미 들고 있으므로
+                  // 짐작할 필요가 없다(`KanbanViewModel`의 생성자 주석).
+                  queryParameters: {
+                    if (board.groupId != null) 'groupId': board.groupId!,
+                  },
                 );
               },
               // 그룹을 보는 동안은 둘 다 null이다 — `BoardCard`의

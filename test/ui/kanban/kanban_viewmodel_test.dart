@@ -7,6 +7,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kanban_board/domain/models/group/board_scope.dart';
+import 'package:kanban_board/domain/models/group/group.dart';
 import 'package:kanban_board/data/repositories/task/task_repository.dart';
 import 'package:kanban_board/data/services/model/board_api_model.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
@@ -126,6 +128,7 @@ void main() {
     TaskRepository? taskRepository,
     PeriodScopeViewModel? periodScopeViewModel,
     GroupViewModel? groupViewModel,
+    String? groupId,
   }) =>
       KanbanViewModel(
         taskRepository: taskRepository ?? tasks,
@@ -136,6 +139,7 @@ void main() {
         ownerId: ownerId,
         boardId: boardId,
         groupViewModel: groupViewModel,
+        groupId: groupId,
       );
 
   setUp(() {
@@ -697,5 +701,89 @@ void main() {
       tasks.tasksByOwner[groupOwnerId('g1')]!.map((t) => t.id),
       contains(created.id),
     );
+  });
+
+  // 전체(All) 스코프에서 그룹 보드를 여는 경로.
+  //
+  // 예전에는 칸반이 전역 선택(`selectedGroupId`)으로 "이 보드가 그룹
+  // 것인가"를 짐작했다. 전체를 보는 동안에는 그 값이 null이라 그룹
+  // 보드를 열어도 **개인 쿼리가 나가 태스크가 하나도 오지 않는다.**
+  // 이제 보드 목록이 보드의 groupId를 라우트로 실어 보낸다.
+  group('전체 스코프에서 연 그룹 보드', () {
+    test('전역 선택이 전체여도 groupId를 받으면 그룹 쿼리를 연다', () async {
+      final repo = _ControlledTaskRepository();
+      addTearDown(repo.dispose);
+      final group = FakeGroupViewModel()
+        ..pushScope(const AllScope())
+        ..pushGroups([
+          Group(
+            id: 'g1',
+            name: '우리 팀',
+            ownerId: ownerId,
+            createdAt: DateTime(2026, 1, 1),
+            role: GroupRole.editor,
+          ),
+        ]);
+      addTearDown(group.dispose);
+
+      // 비공허성 — 전역 선택은 정말로 그룹이 아니다.
+      expect(group.selectedGroupId, isNull);
+
+      final viewModel = KanbanViewModel(
+        taskRepository: repo,
+        boardRepository: boards,
+        visibleTasksUseCase: const VisibleTasksUseCase(),
+        milestoneTasksUseCase: MilestoneTasksUseCase(taskRepository: repo),
+        periodScopeViewModel: periodScope,
+        ownerId: ownerId,
+        boardId: boardId,
+        groupViewModel: group,
+        groupId: 'g1',
+      );
+      addTearDown(viewModel.dispose);
+      await pumpEventQueue();
+
+      expect(repo.groupTasks.hasListener, isTrue,
+          reason: '보드가 그룹 것이면 전역 선택과 무관하게 그룹 쿼리여야 한다');
+      expect(repo.boardTasks.hasListener, isFalse);
+    });
+
+    test('역할은 그 그룹에서 찾는다 — 전역 myRole이 null이어도 편집할 수 있다',
+        () async {
+      final group = FakeGroupViewModel()
+        ..pushScope(const AllScope())
+        ..pushGroups([
+          Group(
+            id: 'g1',
+            name: '우리 팀',
+            ownerId: ownerId,
+            createdAt: DateTime(2026, 1, 1),
+            role: GroupRole.admin,
+          ),
+        ]);
+      addTearDown(group.dispose);
+
+      final viewModel = buildViewModel(groupViewModel: group, groupId: 'g1');
+      addTearDown(viewModel.dispose);
+
+      expect(group.myRole, isNull,
+          reason: '비공허성 — 전역 역할은 비어 있다(전체를 보는 중이므로)');
+      expect(viewModel.isReadOnly, isFalse,
+          reason: 'myGroups에서 이 그룹의 역할(admin)을 찾아야 한다 — '
+              '전역 myRole의 null을 viewer로 떨어뜨리면 관리자가 읽기 전용 '
+              '화면을 보게 된다');
+    });
+
+    test('역할을 못 찾으면 읽기 전용으로 닫는다', () async {
+      final group = FakeGroupViewModel()..pushScope(const AllScope());
+      addTearDown(group.dispose);
+
+      final viewModel = buildViewModel(groupViewModel: group, groupId: 'g1');
+      addTearDown(viewModel.dispose);
+
+      expect(viewModel.isReadOnly, isTrue,
+          reason: '편집 UI를 열어 두고 규칙이 거부하는 것보다, 역할이 '
+              '도착할 때까지 읽기 전용으로 보이는 쪽이 낫다');
+    });
   });
 }
