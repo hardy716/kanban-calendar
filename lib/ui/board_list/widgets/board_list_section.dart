@@ -117,6 +117,15 @@ class BoardListSection extends StatelessWidget {
               // 보드를 손에 들고 있으므로 id로 되찾을 필요가 없다 —
               // 순수 함수 한 번이면 끝이고, provider보다 오히려 정확하다.
               iconColor: boardColorOf(board),
+              // 전체(All)에서만 소속을 단다 — 그 외에는 목록 전체가 같은
+              // 소속이라 배지가 소음이다(`BoardListViewModel.showsScopeBadge`).
+              // 이름을 못 찾으면(목록이 아직 안 왔거나 방금 빠진 그룹)
+              // 배지를 생략한다 — 빈 줄을 그리는 것보다 낫다.
+              scopeLabel: !viewModel.showsScopeBadge
+                  ? null
+                  : board.groupId == null
+                      ? AppLocalizations.of(context).myBoards
+                      : viewModel.groupNameOf(board.groupId!),
               onTap: () {
                 context.goNamed(
                   Routes.kanbanName,

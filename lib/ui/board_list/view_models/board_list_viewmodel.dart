@@ -426,6 +426,25 @@ class BoardListViewModel extends ChangeNotifier {
     if (changed) _recombine();
   }
 
+  /// 카드마다 소속(내 보드 / 그룹 이름)을 보여줘야 하는가.
+  ///
+  /// **전체(All)일 때만 참이다.** My나 그룹 하나를 보고 있을 때는 목록의
+  /// 모든 보드가 같은 소속이라 배지가 같은 말을 반복하는 소음이 된다.
+  /// 전체에서는 반대로 배지가 없으면 이름이 같은 보드 둘을 구별할 방법이
+  /// 아예 없다.
+  bool get showsScopeBadge => _groupViewModel.scope is AllScope;
+
+  /// [groupId]의 그룹 이름. 모르면 null이다.
+  ///
+  /// 문구("내 보드")를 여기서 만들지 않는다 — 번역은 화면의 몫이다.
+  /// 이 ViewModel은 "그 id의 이름이 무엇인가"만 답한다.
+  String? groupNameOf(String groupId) {
+    for (final group in _groupViewModel.myGroups) {
+      if (group.id == groupId) return group.name;
+    }
+    return null;
+  }
+
   /// 출처 키 하나에 해당하는 스트림.
   Stream<List<Board>> _streamFor(String key, GroupRole? role) {
     if (key == _mySourceKey) return _boardRepository.watchAll(ownerId: _ownerId);

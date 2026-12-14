@@ -19,6 +19,13 @@ class BoardCard extends StatelessWidget {
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
 
+  /// 이 보드의 소속 — "내 보드" 또는 그룹 이름.
+  ///
+  /// **전체(All) 스코프에서만 채워진다.** 그 외에는 null이고 아무것도
+  /// 그리지 않는다 — 목록의 보드가 전부 같은 소속일 때 배지는 같은 말을
+  /// 반복하는 소음이다(`BoardListViewModel.showsScopeBadge`).
+  final String? scopeLabel;
+
   const BoardCard({
     super.key,
     required this.board,
@@ -26,6 +33,7 @@ class BoardCard extends StatelessWidget {
     required this.onTap,
     required this.onEdit,
     required this.onDelete,
+    this.scopeLabel,
   });
 
   @override
@@ -74,6 +82,21 @@ class BoardCard extends StatelessWidget {
                     ),
                 ],
               ),
+              if (scopeLabel != null) ...[
+                const SizedBox(height: 4),
+                // 아이콘 없이 글자만 둔다. 카드가 이미 색 아이콘·제목·
+                // 버튼 둘을 이고 있어서, 여기에 뱃지 모양(테두리·배경)을
+                // 더하면 목록이 시끄러워진다 — 필요한 것은 "어디 것인가"
+                // 한 줄이지 강조가 아니다.
+                Text(
+                  scopeLabel!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
               const Spacer(),
               Text(
                 // timeago도 로케일을 받는다. 넘기지 않거나 등록되지 않은
