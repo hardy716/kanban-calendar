@@ -32,5 +32,15 @@ StreamSubscription<LogRecord> configureLogging({
   final write = sink ?? debugPrint;
   return Logger.root.onRecord.listen((record) {
     write('${record.level.name}: ${record.time}: ${record.message}');
+    // 원인과 스택도 찍는다. 이걸 빠뜨리고 있었다 — 저장소 전체가
+    // `_log.warning('...', error, stackTrace)` 꼴로 실패를 기록하는데
+    // 메시지만 출력하면 "뭔가 실패했다"만 남는다. 실제로 그룹 목록 구독이
+    // 실패했을 때 원인을 알 수 없어 한참을 헤맸다.
+    //
+    // `test/architecture/dependency_rule_test.dart`가 "열여섯 군데가 버리던
+    // 스택트레이스도 살아났다"고 적어 둔 것과 같은 선이다 — 분류가 원인을
+    // 보존해도 출력이 버리면 소용이 없다.
+    if (record.error != null) write('  원인: ${record.error}');
+    if (record.stackTrace != null) write('  ${record.stackTrace}');
   });
 }
