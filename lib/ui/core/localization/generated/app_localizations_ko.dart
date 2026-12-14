@@ -581,6 +581,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get joinGroupByCode => '코드로 참여';
 
   @override
+  String get groupActions => '그룹 만들기·참여';
+
+  @override
+  String get groupListLoadFailed => '그룹 목록을 불러오지 못했습니다. 다시 시도';
+
+  @override
   String get groupName => '그룹 이름';
 
   @override

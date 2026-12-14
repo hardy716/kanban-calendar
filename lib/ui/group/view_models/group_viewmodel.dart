@@ -74,10 +74,26 @@ class GroupViewModel extends ChangeNotifier {
   /// 확인되기 전까지는 후보일 뿐이다 — 실제로 쓰는 값은 [selectedGroupId].
   String? _candidateGroupId;
 
+  /// 지금 uid의 그룹 목록 구독이 **오류로 끝났다.**
+  ///
+  /// 이것이 없던 동안 실패는 완전히 조용했다 — [_onStreamError]가 경고만
+  /// 찍었고, `_loaded`가 false로 굳어 [isLoading]이 영원히 참이었다. 그러면
+  /// [selectedGroupId]는 계약상 늘 null이라, 방금 만든 그룹을 [selectGroup]으로
+  /// 골라도 아무 일도 일어나지 않는다. 2026-12-14에 그 상태를 실제로 겪었다:
+  /// 규칙 배포 직후 `members` 컬렉션그룹 인덱스가 아직 빌드 중이라 쿼리가
+  /// 거부됐는데, 화면에는 "그룹이 없음"과 구별되지 않는 빈 목록만 남았다.
+  bool _loadFailed = false;
+
   bool _disposed = false;
 
   /// 그룹 목록의 첫 스냅샷이 아직 안 왔다.
+  ///
+  /// **실패도 로딩의 끝이다** — [_loadFailed]가 서면 이 값은 거짓이 된다.
+  /// 영원히 참으로 남으면 [selectedGroupId]가 영원히 null이 된다.
   bool get isLoading => !_loaded;
+
+  /// 그룹 목록을 불러오지 못했다. [retry]로 다시 시도할 수 있다.
+  bool get loadFailed => _loadFailed;
 
   List<Group> get myGroups => List.unmodifiable(_myGroups);
 
@@ -163,6 +179,10 @@ class GroupViewModel extends ChangeNotifier {
     _subscribedUid = uid;
     _myGroups = const [];
     _loaded = false;
+    // 다시 여는 동안은 실패 표시를 내린다. 같은 이유로 또 실패하면
+    // [_onStreamError]가 곧바로 다시 세운다 — 내려 두는 쪽이 "재시도 중"을
+    // 솔직하게 보여 준다.
+    _loadFailed = false;
     // 기기에 남은 "마지막으로 골랐던" 그룹을 후보로 다시 집는다. 아직
     // **확정이 아니다** — 바로 위에서 `_loaded = false`로 둔 채라
     // [selectedGroupId] getter가 로딩 중에는 이 값을 쓰지 않고 null만
@@ -193,7 +213,24 @@ class GroupViewModel extends ChangeNotifier {
 
   void _onStreamError(Object error, StackTrace stackTrace) {
     _log.warning('그룹 목록 구독이 실패했다', error, stackTrace);
+    // **목록은 비우지 않는다.** 한 번 받아 둔 목록이 있었다면 그대로 둔다 —
+    // 실패했다고 화면에서 그룹을 걷어내면 사용자가 보던 자리가 통째로
+    // 사라진다. 권한이 정말 사라진 경우의 방어선은 이 목록이 아니라
+    // firestore.rules다(그쪽 머리말 참고).
+    _loadFailed = true;
+    // 실패도 로딩의 끝이다. 이 한 줄이 없으면 [selectedGroupId]가 영원히
+    // null로 굳는다([_loadFailed]의 dartdoc 참고).
+    _loaded = true;
+    _notify();
   }
+
+  /// 실패한 그룹 목록 구독을 다시 연다. [loadFailed]일 때만 의미가 있다.
+  ///
+  /// **상태를 비우는 것으로는 부족하다** — Firestore 스냅샷 스트림은 오류로
+  /// 끝나므로, 구독 자체를 다시 열지 않으면 앱을 재시작하는 것 말고 복구할
+  /// 길이 없다. 그래서 [_subscribeGroups]를 그대로 다시 탄다(로그인·계정
+  /// 전환이 쓰는 경로와 같다).
+  void retry() => _subscribeGroups(_auth.userId);
 
   /// dispose 뒤에는 알리지 않는다 — `BoardListViewModel._notify`와 같은
   /// 이유다. 진행 중인 `selectGroup`의 await(기기 저장) 뒤가 dispose보다

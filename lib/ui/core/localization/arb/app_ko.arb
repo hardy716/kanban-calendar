@@ -187,6 +187,8 @@
   "switchGroup": "그룹 전환",
   "createGroup": "그룹 만들기",
   "joinGroupByCode": "코드로 참여",
+  "groupActions": "그룹 만들기·참여",
+  "groupListLoadFailed": "그룹 목록을 불러오지 못했습니다. 다시 시도",
   "groupName": "그룹 이름",
   "enterGroupName": "그룹 이름을 입력하세요",
   "join": "참여",

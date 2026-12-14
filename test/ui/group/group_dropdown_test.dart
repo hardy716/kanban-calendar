@@ -5,19 +5,15 @@
 // board_list_viewmodel_test.dart가 본다 — 이 파일은 "드롭다운 자신이
 // GroupViewModel에 상태를 갖지 않고 그리기만 하는가"에 집중한다).
 //
-// Task 10부터 "그룹 만들기"·"코드로 참여" 항목이 **활성**이다(옛 "비활성
-// 항목" 테스트는 그 전 단계의 계약이라 지웠다) — 각각 `showCreateGroupDialog`
-// `showJoinGroupDialog`를 연다. 두 다이얼로그 자체의 계약(이름 길이 제한,
-// 코드 오류 문구 등)은 `create_group_dialog_test.dart`·
-// `join_group_dialog_test.dart`가 본다 — 여기서는 "메뉴가 그 다이얼로그를
-// 여는가"만 본다.
+// **이 드롭다운은 이제 고르는 일만 한다.** "그룹 만들기"·"코드로 참여"는
+// `GroupActionsMenu`로 옮겼고, 그 계약은 `group_actions_menu_test.dart`가
+// 본다. 그래서 Task 9 필수 검증 1("그룹이 없어도 고장처럼 보이지 않는다")의
+// 담당자도 그쪽으로 함께 옮겨갔다 — 여기서는 반대로 **실행 항목이 섞여
+// 있지 않다**는 것을 못 박는다.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/auth/auth_repository_memory.dart';
-import 'package:kanban_board/data/repositories/group/group_repository.dart';
 import 'package:kanban_board/data/repositories/group/group_repository_memory.dart';
-import 'package:kanban_board/data/repositories/group/invite_repository_memory.dart';
-import 'package:kanban_board/domain/use_cases/group/join_group_use_case.dart';
 import 'package:kanban_board/ui/group/view_models/group_viewmodel.dart';
 import 'package:kanban_board/ui/group/widgets/group_dropdown.dart';
 import 'package:kanban_board/utils/result.dart';
@@ -38,8 +34,6 @@ T _ok<T>(Result<T> result) => switch (result) {
 /// 무관하다.
 Widget _wrap(
   GroupViewModel viewModel, {
-  required GroupRepository groupRepository,
-  required JoinGroupUseCase joinGroupUseCase,
   double width = 800,
   Locale locale = testLocale,
 }) =>
@@ -50,14 +44,7 @@ Widget _wrap(
         supportedLocales: supportedLocalesForTest,
         locale: locale,
         home: Scaffold(
-          appBar: AppBar(
-            title: GroupDropdown(
-              viewModel: viewModel,
-              groupRepository: groupRepository,
-              joinGroupUseCase: joinGroupUseCase,
-              uid: _uid,
-            ),
-          ),
+          appBar: AppBar(title: GroupDropdown(viewModel: viewModel)),
         ),
       ),
     );
@@ -65,7 +52,6 @@ Widget _wrap(
 void main() {
   late GroupRepositoryMemory groupRepository;
   late GroupViewModel groupViewModel;
-  late JoinGroupUseCase joinGroupUseCase;
 
   setUp(() {
     groupRepository = GroupRepositoryMemory();
@@ -76,8 +62,6 @@ void main() {
       // 시점과 무관하다(그건 group_viewmodel_test.dart의 관심사다).
       authRepository: AuthRepositoryMemory(demoUserId: _uid),
     );
-    joinGroupUseCase =
-        JoinGroupUseCase(inviteRepository: InviteRepositoryMemory());
   });
 
   tearDown(() {
@@ -85,16 +69,10 @@ void main() {
     groupRepository.dispose();
   });
 
-  Widget wrap({double width = 800, Locale locale = testLocale}) => _wrap(
-        groupViewModel,
-        groupRepository: groupRepository,
-        joinGroupUseCase: joinGroupUseCase,
-        width: width,
-        locale: locale,
-      );
+  Widget wrap({double width = 800, Locale locale = testLocale}) =>
+      _wrap(groupViewModel, width: width, locale: locale);
 
-  testWidgets('필수 검증 1 — 그룹이 하나도 없으면 My 하나뿐인 메뉴가 아니다',
-      (tester) async {
+  testWidgets('목록만 담는다 — 실행 항목은 섞이지 않는다', (tester) async {
     await tester.pumpWidget(wrap());
     await tester.pumpAndSettle();
 
@@ -105,10 +83,10 @@ void main() {
     // 자리의 글자가 그대로 있고(아직 My를 보고 있으므로), 메뉴 안의
     // 체크 항목에도 같은 글자가 있다.
     expect(find.text('My Boards'), findsNWidgets(2));
-    // 그리고 "더 할 수 있는 일"이 적어도 둘 보인다 — 고장처럼 보이지
-    // 않는다는 요구의 최소선이다.
-    expect(find.text('Create group'), findsOneWidget);
-    expect(find.text('Join with code'), findsOneWidget);
+    // 고르는 메뉴에 실행이 섞여 있지 않다. "그룹이 없어도 할 수 있는 일이
+    // 보인다"는 Task 9 필수 검증 1은 `GroupActionsMenu`가 받는다.
+    expect(find.text('Create group'), findsNothing);
+    expect(find.text('Join with code'), findsNothing);
   });
 
   testWidgets('그룹 목록이 뜨고, 고르면 GroupViewModel.selectGroup이 불린다',
@@ -130,40 +108,6 @@ void main() {
     // 반영한다는 증거다(상태를 갖지 않는다는 Task 9 계약).
     expect(find.text('우리 팀'), findsOneWidget);
     expect(find.text('My Boards'), findsNothing);
-  });
-
-  testWidgets('그룹 만들기를 고르면 CreateGroupDialog가 뜬다', (tester) async {
-    await tester.pumpWidget(wrap());
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byWidgetPredicate((w) => w is PopupMenuButton));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Create group'));
-    await tester.pumpAndSettle();
-
-    // 이름 입력 창이 떴다 — `showCreateGroupDialog`가 실제로 열렸다는
-    // 증거다. 선택은 아직 바뀌지 않는다(그냥 열었을 뿐, 아무것도 안
-    // 만들었다).
-    expect(find.widgetWithText(AlertDialog, 'Create group'), findsOneWidget);
-    expect(groupViewModel.selectedGroupId, isNull);
-  });
-
-  testWidgets('코드로 참여를 고르면 JoinGroupDialog가 뜬다', (tester) async {
-    await tester.pumpWidget(wrap());
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byWidgetPredicate((w) => w is PopupMenuButton));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Join with code'));
-    await tester.pumpAndSettle();
-
-    expect(
-      find.widgetWithText(AlertDialog, 'Join with code'),
-      findsOneWidget,
-    );
-    expect(groupViewModel.selectedGroupId, isNull);
   });
 
   testWidgets('360px에서 긴 그룹 이름이 오버플로를 내지 않는다', (tester) async {
@@ -204,10 +148,8 @@ void main() {
     await tester.tap(find.byWidgetPredicate((w) => w is PopupMenuButton));
     await tester.pumpAndSettle();
 
-    // 둘이다 — AppBar 타이틀과 메뉴의 체크 항목(위 '필수 검증 1' 참고).
+    // 둘이다 — AppBar 타이틀과 메뉴의 체크 항목(위 '목록만 담는다' 참고).
     expect(find.text('내 보드'), findsNWidgets(2));
-    expect(find.text('그룹 만들기'), findsOneWidget);
-    expect(find.text('코드로 참여'), findsOneWidget);
   });
 
   testWidgets('두 로케일 모두 렌더된다 — en', (tester) async {
@@ -219,7 +161,5 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('My Boards'), findsNWidgets(2));
-    expect(find.text('Create group'), findsOneWidget);
-    expect(find.text('Join with code'), findsOneWidget);
   });
 }

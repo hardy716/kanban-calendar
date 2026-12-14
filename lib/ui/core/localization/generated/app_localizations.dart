@@ -1136,6 +1136,18 @@ abstract class AppLocalizations {
   /// **'Join with code'**
   String get joinGroupByCode;
 
+  /// AppBar 버튼의 툴팁 — 누르면 그룹 만들기·코드로 참여 메뉴가 열린다
+  ///
+  /// In en, this message translates to:
+  /// **'Create or join group'**
+  String get groupActions;
+
+  /// 그룹 목록 구독이 실패했을 때만 나타나는 AppBar 버튼의 툴팁. 누르면 다시 구독한다
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load groups. Retry'**
+  String get groupListLoadFailed;
+
   /// No description provided for @groupName.
   ///
   /// In en, this message translates to:

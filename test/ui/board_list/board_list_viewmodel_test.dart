@@ -54,6 +54,21 @@ class FakeGroupViewModel extends ChangeNotifier implements GroupViewModel {
   @override
   GroupRole? myRole;
 
+  /// 목록 구독이 실패했는가. 이 대역은 스트림을 돌리지 않으므로 기본값은
+  /// 늘 거짓이다 — 실패를 흉내 내야 하는 테스트는 이 필드를 직접 세운다.
+  @override
+  bool loadFailed = false;
+
+  /// 실제 구현은 구독을 다시 연다. 여기에는 구독 자체가 없으므로 표시만
+  /// 내린다 — 이 대역을 쓰는 테스트의 관심사는 "BoardListViewModel이
+  /// GroupViewModel의 상태에 반응하는가"이지 재구독이 아니다
+  /// (`GroupViewModel.retry`의 계약은 group_viewmodel_test.dart가 본다).
+  @override
+  void retry() {
+    loadFailed = false;
+    notifyListeners();
+  }
+
   /// 드롭다운이 부르는 바로 그 메서드 — 실제 구현처럼 알린다.
   @override
   Future<void> selectGroup(String? groupId) async {

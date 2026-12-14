@@ -598,6 +598,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get joinGroupByCode => 'Join with code';
 
   @override
+  String get groupActions => 'Create or join group';
+
+  @override
+  String get groupListLoadFailed => 'Couldn\'t load groups. Retry';
+
+  @override
   String get groupName => 'Group Name';
 
   @override

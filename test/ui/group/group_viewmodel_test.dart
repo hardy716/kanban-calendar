@@ -396,4 +396,85 @@ void main() {
         reason: 'dispose가 구독을 끊지 않으면 떠난 화면의 리스너가 계속 '
             '살아남는다 — 이 Task가 두 번 잡았던 누수와 같은 모양이다');
   });
+
+  // 목록 스트림의 실패가 조용했던 버그.
+  //
+  // 2026-12-14에 실제로 물렸다. 규칙을 막 배포한 직후라 `members`
+  // 컬렉션그룹 인덱스가 아직 빌드 중이었고, `watchMyGroups`가 그것 때문에
+  // 실패했다. 그런데 `_onStreamError`가 경고 로그만 찍어서 — `_loaded`가
+  // false로 굳고, 그 결과 `selectedGroupId`는 계약상 영원히 null이었다.
+  // 방금 만든 그룹을 `selectGroup`으로 골라도 아무 일도 일어나지 않았고,
+  // 화면에는 오류 표시가 하나도 없었다. 사용자는 그룹이 만들어졌는지조차
+  // 알 수 없었다.
+  test('목록 스트림이 실패하면 로딩이 끝나고 실패가 드러난다', () async {
+    await signIn('a@test.com');
+    final repo = _ControlledGroupRepository();
+    addTearDown(repo.controller.close);
+
+    final viewModel = GroupViewModel(
+      groupRepository: repo,
+      settingsRepository: settings,
+      authRepository: authRepository,
+    );
+    addTearDown(viewModel.dispose);
+    await pumpEventQueue();
+
+    expect(viewModel.isLoading, isTrue, reason: '첫 스냅샷 전에는 로딩이다');
+    expect(viewModel.loadFailed, isFalse);
+
+    repo.controller.addError(Exception('index not ready'));
+    await pumpEventQueue();
+
+    expect(viewModel.loadFailed, isTrue,
+        reason: '실패를 상태로 올리지 않으면 화면이 그것을 알 길이 없다');
+    expect(viewModel.isLoading, isFalse,
+        reason: '"로딩 중"으로 굳으면 selectedGroupId가 영원히 null이 되어 '
+            '방금 만든 그룹을 고를 수조차 없다 — 이것이 원래 버그였다');
+    expect(viewModel.selectedGroupId, isNull,
+        reason: '목록을 모르는 채로 기기에 남은 후보를 믿어서는 안 된다');
+  });
+
+  test('retry()는 구독을 다시 열고, 성공하면 실패 표시가 사라진다', () async {
+    await signIn('a@test.com');
+    final repo = _ControlledGroupRepository();
+    addTearDown(repo.controller.close);
+
+    final viewModel = GroupViewModel(
+      groupRepository: repo,
+      settingsRepository: settings,
+      authRepository: authRepository,
+    );
+    addTearDown(viewModel.dispose);
+    await pumpEventQueue();
+
+    final callsBefore = repo.watchMyGroupsCallCount;
+    repo.controller.addError(Exception('index not ready'));
+    await pumpEventQueue();
+    expect(viewModel.loadFailed, isTrue);
+
+    viewModel.retry();
+    await pumpEventQueue();
+
+    // Firestore 스냅샷 스트림은 오류로 **종료**된다 — 다시 구독하지 않으면
+    // 앱을 재시작하는 것 말고 복구할 길이 없다. 그래서 retry가 상태만
+    // 비우는 것이 아니라 정말로 `watchMyGroups`를 다시 부르는지 본다.
+    expect(repo.watchMyGroupsCallCount, callsBefore + 1,
+        reason: 'retry가 구독을 다시 열지 않으면 영원히 복구되지 않는다');
+    expect(viewModel.loadFailed, isFalse, reason: '다시 시도하는 동안은 '
+        '실패 표시를 내린다 — 실패가 반복되면 다시 선다');
+
+    repo.controller.add([
+      Group(
+        id: 'g1',
+        name: '우리 팀',
+        ownerId: 'a@test.com',
+        createdAt: DateTime(2026, 12, 1),
+        role: GroupRole.admin,
+      ),
+    ]);
+    await pumpEventQueue();
+
+    expect(viewModel.loadFailed, isFalse);
+    expect(viewModel.myGroups.map((g) => g.id), ['g1']);
+  });
 }

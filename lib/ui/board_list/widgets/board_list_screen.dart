@@ -14,6 +14,7 @@ import '../../account/widgets/logout_button.dart';
 import '../../settings/view_models/locale_viewmodel.dart';
 import '../../settings/widgets/app_settings_menu.dart';
 import '../../group/view_models/group_viewmodel.dart';
+import '../../group/widgets/group_actions_menu.dart';
 import '../../group/widgets/group_dropdown.dart';
 import '../view_models/board_list_viewmodel.dart';
 import 'board_add_button.dart';
@@ -107,18 +108,40 @@ class _BoardListScreenState extends State<BoardListScreen> {
           // 사이를 고르는 드롭다운이다(Task 9). `GroupViewModel`은 앱
           // 전역이라 여기서 만들지 않고 읽기만 한다 — `AppSettingsMenu`가
           // `ThemeViewModel`·`LocaleViewModel`을 받는 것과 같은 자리다.
-          title: GroupDropdown(
-            viewModel: groupViewModel,
-            // Task 10의 그룹 만들기·코드로 참여 다이얼로그가 쓴다 —
-            // `GroupDropdown`의 머리말 참고(조립 지점이 읽어 내려보낸다).
-            groupRepository: context.read(),
-            joinGroupUseCase: context.read(),
-            // 세션이 없으면 이 라우트에 닿기 전에 이미 /login으로
-            // 리다이렉트됐다(router.dart) — 다른 AppBar 조립부의 ownerId와
-            // 같은 자리 채움이다.
-            uid: context.read<AuthRepository>().userId ?? '',
-          ),
+          // 고르는 일만 한다 — 그룹 만들기·코드로 참여는 아래
+          // `GroupActionsMenu`로 옮겼다(그 위젯의 머리말 참고).
+          title: GroupDropdown(viewModel: groupViewModel),
           actions: [
+            // 그룹 목록을 불러오지 못했을 때만 나타난다. 누르면 다시
+            // 구독한다 — Firestore 스냅샷 스트림은 오류로 끝나므로
+            // 재구독 없이는 앱 재시작 말고 복구할 길이 없다
+            // (`GroupViewModel.retry`의 dartdoc 참고).
+            //
+            // 스낵바로 알리지 않는 이유: 스트림 오류는 재구독할 때마다 다시
+            // 날아와 같은 문구가 반복 노출되기 쉽다. 여기 버튼 하나가
+            // 조용히 떠 있다가 고쳐지면 사라지는 쪽이 낫다.
+            ListenableBuilder(
+              listenable: groupViewModel,
+              builder: (context, _) {
+                if (!groupViewModel.loadFailed) return const SizedBox.shrink();
+                return IconButton(
+                  icon: const Icon(Icons.cloud_off_outlined),
+                  tooltip: AppLocalizations.of(context).groupListLoadFailed,
+                  onPressed: groupViewModel.retry,
+                );
+              },
+            ),
+            // 그룹 만들기·코드로 참여. 그룹이 하나도 없어도 보인다 —
+            // 그룹을 처음 얻는 길이 바로 여기다.
+            GroupActionsMenu(
+              groupViewModel: groupViewModel,
+              groupRepository: context.read(),
+              joinGroupUseCase: context.read(),
+              // 세션이 없으면 이 라우트에 닿기 전에 이미 /login으로
+              // 리다이렉트됐다(router.dart) — 다른 AppBar 조립부의 ownerId와
+              // 같은 자리 채움이다.
+              uid: context.read<AuthRepository>().userId ?? '',
+            ),
             // 그룹 멤버 관리 진입점(Task 11). **그룹을 보고 있을 때만**
             // 보인다 — My(개인)에는 역할 개념이 없어 관리할 멤버가 없다.
             // `groupViewModel`을 직접 듣는다 — 그룹을 바꾸면 이 버튼이

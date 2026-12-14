@@ -285,6 +285,14 @@
   "switchGroup": "Switch group",
   "createGroup": "Create group",
   "joinGroupByCode": "Join with code",
+  "groupActions": "Create or join group",
+  "@groupActions": {
+    "description": "AppBar 버튼의 툴팁 — 누르면 그룹 만들기·코드로 참여 메뉴가 열린다"
+  },
+  "groupListLoadFailed": "Couldn't load groups. Retry",
+  "@groupListLoadFailed": {
+    "description": "그룹 목록 구독이 실패했을 때만 나타나는 AppBar 버튼의 툴팁. 누르면 다시 구독한다"
+  },
   "groupName": "Group Name",
   "enterGroupName": "Enter group name",
   "join": "Join",
