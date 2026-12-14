@@ -6,6 +6,7 @@ import 'package:logging/logging.dart';
 import '../../../data/repositories/auth/auth_repository.dart';
 import '../../../data/repositories/group/group_repository.dart';
 import '../../../data/repositories/settings/settings_repository.dart';
+import '../../../domain/models/group/board_scope.dart';
 import '../../../domain/models/group/group.dart';
 import '../../../domain/models/group/group_role.dart';
 import '../../../utils/result.dart';
@@ -70,9 +71,10 @@ class GroupViewModel extends ChangeNotifier {
   /// 사람 자신의 데이터이지 **남의** 그룹 데이터가 아니다.
   bool _loaded = false;
 
-  /// 기기에서 읽은 "마지막으로 골랐던" 그룹 id. 목록이 그것을 포함하는지
-  /// 확인되기 전까지는 후보일 뿐이다 — 실제로 쓰는 값은 [selectedGroupId].
-  String? _candidateGroupId;
+  /// 기기에서 읽은 "마지막으로 골랐던" 스코프. 그룹을 가리키는 경우에는
+  /// 목록이 그 그룹을 포함하는지 확인되기 전까지 후보일 뿐이다 — 실제로
+  /// 쓰는 값은 [scope].
+  BoardScope _candidateScope = const MyScope();
 
   /// 지금 uid의 그룹 목록 구독이 **오류로 끝났다.**
   ///
@@ -97,20 +99,36 @@ class GroupViewModel extends ChangeNotifier {
 
   List<Group> get myGroups => List.unmodifiable(_myGroups);
 
-  /// 실제로 보여줄 선택된 그룹. null이면 My(개인)다.
+  /// 실제로 보여줄 스코프 — 전체·My·그룹 하나.
   ///
-  /// 로딩 중(`_loaded == false`)이면 기기에 남은 후보가 무엇이든 항상
-  /// null이다. 로딩이 끝난 뒤에는 그 후보가 **지금** 목록에 있을 때만
-  /// 쓰고, 없으면(추방·탈퇴로 사라졌으면, 또는 처음부터 다른 계정의
-  /// 그룹이었으면) 오류 없이 조용히 null로 떨어진다 — Task 8 필수 검증
-  /// 1·3의 계약이다.
-  String? get selectedGroupId {
-    if (!_loaded) return null;
-    final candidate = _candidateGroupId;
-    if (candidate == null) return null;
-    final stillMember = _myGroups.any((g) => g.id == candidate);
-    return stillMember ? candidate : null;
+  /// 그룹 후보는 **목록이 확인된 뒤에만** 쓴다. 로딩 중이면(`_loaded ==
+  /// false`) 기기에 남은 그룹 후보가 무엇이든 [MyScope]로 떨어지고, 로딩이
+  /// 끝난 뒤에도 그 후보가 **지금** 목록에 없으면(추방·탈퇴로 사라졌거나
+  /// 처음부터 다른 계정의 그룹이었으면) 오류 없이 조용히 [MyScope]가 된다
+  /// — Task 8 필수 검증 1·3의 계약이다.
+  ///
+  /// **전체는 그 대기에서 면제된다.** 전체가 보여줄 것은 "내 보드 + 내가
+  /// 속한 그룹들의 보드"인데, 그룹 목록이 아직 비어 있으면 그냥 내 보드만
+  /// 보이고 목록이 도착하면 그룹 보드가 **추가**될 뿐이다. 남의 데이터가
+  /// 비칠 위험이 없으므로 기다릴 이유가 없다 — 기다리면 앱을 열 때마다
+  /// 전체가 한 번씩 My로 깜빡인다.
+  BoardScope get scope {
+    final candidate = _candidateScope;
+    if (candidate is AllScope) return candidate;
+    if (!_loaded) return const MyScope();
+    if (candidate is GroupScope) {
+      final stillMember = _myGroups.any((g) => g.id == candidate.id);
+      return stillMember ? candidate : const MyScope();
+    }
+    return const MyScope();
   }
+
+  /// 그룹 하나를 보고 있을 때만 그 id. 전체·My는 null이다.
+  ///
+  /// [scope]에서 유도된다 — "그룹 하나일 때만 의미가 있는" 호출부(멤버
+  /// 관리 버튼, 공개범위 변경 등)가 세 갈래 switch를 쓰지 않도록 남겨 둔
+  /// 편의 getter다.
+  String? get selectedGroupId => scope.groupId;
 
   /// [selectedGroupId]에서 내 역할. My일 때는 null이다(역할 개념이 없다).
   ///
@@ -141,23 +159,26 @@ class GroupViewModel extends ChangeNotifier {
     return null;
   }
 
-  /// 드롭다운이 그룹을 고르거나 My로 되돌릴 때 부른다. 상태를 갖지 않는
+  /// 드롭다운이 전체·My·그룹 중 하나를 고를 때 부른다. 상태를 갖지 않는
   /// 드롭다운을 모델링하므로(Task 9 계약) 유효성 확인은 하지 않는다 — 이
-  /// 메서드의 유일한 호출부는 [myGroups]에서 고른 값만 넘긴다.
+  /// 메서드의 호출부는 [myGroups]에서 고른 값만 넘긴다.
   ///
   /// [myRole]이 [_myGroups]에서 직접 유도되므로(머리말 참고) 여기서 따로
-  /// 역할을 비우거나 다시 조회할 필요가 없다 — `_candidateGroupId`를
-  /// 바꾸고 알리면 [selectedGroupId]와 [myRole] 둘 다 같은 스냅샷에서
-  /// 일관되게 새 값을 돌려준다. 예전처럼 "역할을 먼저 null로 비웠다가
-  /// 비동기로 채우는" 중간 상태 자체가 없다.
-  Future<void> selectGroup(String? groupId) async {
-    if (_candidateGroupId == groupId) return;
-    _candidateGroupId = groupId;
+  /// 역할을 비우거나 다시 조회할 필요가 없다 — `_candidateScope`를
+  /// 바꾸고 알리면 [scope]와 [myRole] 둘 다 같은 스냅샷에서 일관되게 새
+  /// 값을 돌려준다. 예전처럼 "역할을 먼저 null로 비웠다가 비동기로
+  /// 채우는" 중간 상태 자체가 없다.
+  ///
+  /// 같은 스코프를 다시 고르면 **아무것도 하지 않는다** — [BoardScope]가
+  /// 값 동등성을 갖는 이유다(그 타입의 머리말 참고).
+  Future<void> selectScope(BoardScope next) async {
+    if (_candidateScope == next) return;
+    _candidateScope = next;
     _notify();
 
-    final result = await _settings.setSelectedGroupId(groupId);
+    final result = await _settings.setSelectedBoardScope(next);
     if (result case Error(:final error)) {
-      _log.warning('선택한 그룹을 저장하지 못했다 — 다음 실행에서 되돌아간다', error);
+      _log.warning('선택한 스코프를 저장하지 못했다 — 다음 실행에서 되돌아간다', error);
     }
   }
 
@@ -183,12 +204,15 @@ class GroupViewModel extends ChangeNotifier {
     // [_onStreamError]가 곧바로 다시 세운다 — 내려 두는 쪽이 "재시도 중"을
     // 솔직하게 보여 준다.
     _loadFailed = false;
-    // 기기에 남은 "마지막으로 골랐던" 그룹을 후보로 다시 집는다. 아직
-    // **확정이 아니다** — 바로 위에서 `_loaded = false`로 둔 채라
-    // [selectedGroupId] getter가 로딩 중에는 이 값을 쓰지 않고 null만
-    // 돌려준다(Task 8 필수 검증 2). 목록의 첫 스냅샷이 와서 이 후보가
-    // 실제로 내 그룹인지 확인된 뒤에야 반영된다.
-    _candidateGroupId = _settings.selectedGroupId;
+    // 기기에 남은 "마지막으로 골랐던" 스코프를 후보로 다시 집는다. 그것이
+    // 그룹이면 아직 **확정이 아니다** — 바로 위에서 `_loaded = false`로 둔
+    // 채라 [scope] getter가 로딩 중에는 그 후보를 쓰지 않고 My만 돌려준다
+    // (Task 8 필수 검증 2). 목록의 첫 스냅샷이 와서 실제로 내 그룹인지
+    // 확인된 뒤에야 반영된다. 전체는 목록에 기대지 않아 즉시 쓰인다.
+    //
+    // 고른 적이 없으면 My다 — 기본값은 저장소가 아니라 여기서 정한다
+    // (`SettingsRepository.selectedBoardScope`의 dartdoc).
+    _candidateScope = _settings.selectedBoardScope ?? const MyScope();
     _notify();
 
     if (uid == null) {

@@ -13,6 +13,7 @@
 // 않는 테스트라도 화면을 세우는 순간 두 `context.read`가 돈다.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kanban_board/domain/models/group/board_scope.dart';
 import 'package:provider/provider.dart';
 import 'package:kanban_board/data/repositories/auth/auth_repository.dart';
 import 'package:kanban_board/data/repositories/auth/auth_repository_memory.dart';
@@ -183,7 +184,7 @@ Future<void> _mount(
     // 묶여 있어, 바인딩을 모르는 `pumpEventQueue()`는 그 시계를 아무도
     // 돌리지 않는 채로 awaiting만 하다가 끝없이 멈춘다(실제로 겪은 행).
     // `tester.pump`류는 그 가짜 시계를 직접 돌려준다.
-    await groupViewModel.selectGroup(group.id);
+    await groupViewModel.selectScope(GroupScope(group.id));
     await tester.pumpAndSettle();
   }
 }

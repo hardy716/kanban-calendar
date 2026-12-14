@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../data/repositories/group/group_repository.dart';
+import '../../../domain/models/group/board_scope.dart';
 import '../../../utils/result.dart';
 import '../../core/localization/generated/app_localizations.dart';
 import '../../core/ui/error_feedback.dart';
@@ -49,7 +50,7 @@ void showCreateGroupDialog(
             await groupRepository.create(ownerId: ownerId, name: name);
         switch (result) {
           case Ok(:final value):
-            await groupViewModel.selectGroup(value.id);
+            await groupViewModel.selectScope(GroupScope(value.id));
           case Error(:final error):
             showAppErrorOn(messenger, error, l10n);
         }

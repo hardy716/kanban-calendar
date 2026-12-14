@@ -1,6 +1,7 @@
 import 'package:logging/logging.dart';
 
 import '../../../domain/models/filter/period_scope.dart';
+import '../../../domain/models/group/board_scope.dart';
 import '../../../utils/app_error.dart';
 import '../../../utils/result.dart';
 import '../../services/shared_preferences_service.dart';
@@ -18,7 +19,7 @@ class SettingsRepositoryLocal implements SettingsRepository {
   static const String _darkModeKey = 'settings.darkMode';
   static const String _localeKey = 'settings.localeCode';
   static const String _periodUnitKey = 'settings.periodUnit';
-  static const String _selectedGroupIdKey = 'settings.selectedGroupId';
+  static const String _selectedBoardScopeKey = 'settings.selectedBoardScope';
 
   final SharedPreferencesService _preferences;
   final Logger _log = Logger('SettingsRepositoryLocal');
@@ -104,28 +105,36 @@ class SettingsRepositoryLocal implements SettingsRepository {
   }
 
   @override
-  String? get selectedGroupId => _preferences.getString(_selectedGroupIdKey);
+  BoardScope? get selectedBoardScope {
+    final raw = _preferences.getString(_selectedBoardScopeKey);
+    // "고른 적 없음"과 "고른 값이 깨졌음"을 가른다. 전자는 null로
+    // 돌려줘야 UI가 자기 기본값을 쓸 수 있고(`localeCode`와 같은 규율),
+    // 후자는 boardScopeFromStorage가 My로 떨어뜨린다.
+    if (raw == null) return null;
+    return boardScopeFromStorage(raw);
+  }
 
   @override
-  Future<Result<void>> setSelectedGroupId(String? groupId) async {
+  Future<Result<void>> setSelectedBoardScope(BoardScope scope) async {
     try {
-      // null은 "지운다"다 — 빈 문자열을 쓰면 getString이 ''와 "저장된 적
-      // 없음"을 구별 못 하게 되므로, 실제로 키를 없앤다.
-      final written = groupId == null
-          ? await _preferences.remove(_selectedGroupIdKey)
-          : await _preferences.setString(_selectedGroupIdKey, groupId);
+      // 지우는 경로가 없다 — My도 이제 명시적인 값(`MyScope`)이라
+      // "저장값 없음"으로 표현하지 않는다.
+      final written = await _preferences.setString(
+        _selectedBoardScopeKey,
+        scope.toStorage(),
+      );
       if (!written) {
-        _log.warning('setSelectedGroupId($groupId) returned false');
+        _log.warning('setSelectedBoardScope($scope) returned false');
         return Result.error(
           Unexpected(
-            Exception('failed to persist settings.selectedGroupId'),
+            Exception('failed to persist settings.selectedBoardScope'),
             StackTrace.current,
           ),
         );
       }
       return const Result.ok(null);
     } on Exception catch (e, s) {
-      _log.warning('setSelectedGroupId($groupId) failed', e, s);
+      _log.warning('setSelectedBoardScope($scope) failed', e, s);
       return Result.error(e);
     }
   }

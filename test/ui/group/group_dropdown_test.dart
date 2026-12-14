@@ -12,6 +12,7 @@
 // 있지 않다**는 것을 못 박는다.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kanban_board/domain/models/group/board_scope.dart';
 import 'package:kanban_board/data/repositories/auth/auth_repository_memory.dart';
 import 'package:kanban_board/data/repositories/group/group_repository_memory.dart';
 import 'package:kanban_board/ui/group/view_models/group_viewmodel.dart';
@@ -125,7 +126,7 @@ void main() {
         _ok(await groupRepository.create(ownerId: _uid, name: longName));
     await tester.pumpAndSettle();
 
-    await groupViewModel.selectGroup(group.id);
+    await groupViewModel.selectScope(GroupScope(group.id));
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../data/repositories/group/invite_repository.dart';
+import '../../../domain/models/group/board_scope.dart';
 import '../../../domain/use_cases/group/join_group_use_case.dart';
 import '../../../utils/result.dart';
 import '../../core/localization/generated/app_localizations.dart';
@@ -80,7 +81,7 @@ class _JoinGroupDialogState extends State<_JoinGroupDialog> {
         // 이미 멤버인 그룹의 코드를 다시 써도 이 분기를 탄다(필수 검증
         // 2) — `InviteRepository.join`의 멱등 계약이 Ok를 그대로 주므로
         // 여기서 "이미 가입했다"와 "방금 가입했다"를 가를 필요가 없다.
-        await widget.groupViewModel.selectGroup(value);
+        await widget.groupViewModel.selectScope(GroupScope(value));
         if (!mounted) return;
         Navigator.of(context).pop();
       case Error(:final error):

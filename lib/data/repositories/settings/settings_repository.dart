@@ -1,4 +1,5 @@
 import '../../../domain/models/filter/period_scope.dart';
+import '../../../domain/models/group/board_scope.dart';
 import '../../../utils/result.dart';
 
 /// 기기에 남는 사용자 설정의 단일 진실.
@@ -41,15 +42,16 @@ abstract class SettingsRepository {
 
   Future<Result<void>> setPeriodUnit(PeriodUnit value);
 
-  /// 마지막으로 고른 그룹의 id. 고른 적이 없거나 **명시적으로 My를
-  /// 골랐으면** null이다.
+  /// 마지막으로 고른 보드 스코프. 고른 적이 없으면 null이다.
   ///
-  /// [localeCode]·[periodUnit]과 달리 이 null에는 두 뜻을 가를 필요가
-  /// 없다 — 어느 쪽이든 `GroupViewModel`은 My를 보여준다(그룹 선택에는
-  /// "기기 기본값을 따른다" 같은 제3의 상태가 없다). 그래서 세 상태가
-  /// 아니라 두 상태(그룹 하나 또는 My)로 충분하다.
-  String? get selectedGroupId;
+  /// **예전에는 `String? selectedGroupId`였고 null이 곧 My였다.** 전체가
+  /// 생기면서 값 하나로 세 가지(전체·My·그룹)를 표현할 수 없게 되어
+  /// [BoardScope]로 올렸다 — 그 타입의 머리말에 이유가 있다.
+  ///
+  /// 여기서의 null은 이제 "고른 적 없음" **하나만** 뜻한다. My는 더 이상
+  /// 저장값의 부재가 아니라 [MyScope]라는 명시적인 값이다. 기본값은
+  /// `localeCode`·[periodUnit]과 같은 규율로 UI가 정한다.
+  BoardScope? get selectedBoardScope;
 
-  /// null을 넘기면 저장된 값을 지운다 — My로 돌아간다는 뜻이다.
-  Future<Result<void>> setSelectedGroupId(String? groupId);
+  Future<Result<void>> setSelectedBoardScope(BoardScope scope);
 }

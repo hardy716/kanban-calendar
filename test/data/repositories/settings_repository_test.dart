@@ -8,6 +8,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/settings/settings_repository.dart';
 import 'package:kanban_board/domain/models/filter/period_scope.dart';
+import 'package:kanban_board/domain/models/group/board_scope.dart';
 import 'package:kanban_board/utils/result.dart';
 
 /// 메모리에 들고 있는 [SettingsRepository]. ViewModel 테스트가 쓴다.
@@ -16,16 +17,16 @@ class InMemorySettingsRepository implements SettingsRepository {
     bool? darkMode,
     String? localeCode,
     PeriodUnit? periodUnit,
-    String? selectedGroupId,
+    BoardScope? selectedBoardScope,
   })  : _darkMode = darkMode,
         _localeCode = localeCode,
         _periodUnit = periodUnit,
-        _selectedGroupId = selectedGroupId;
+        _selectedBoardScope = selectedBoardScope;
 
   bool? _darkMode;
   String? _localeCode;
   PeriodUnit? _periodUnit;
-  String? _selectedGroupId;
+  BoardScope? _selectedBoardScope;
 
   /// 쓰기 실패 경로를 타는 테스트가 쓴다.
   Exception? failWith;
@@ -70,14 +71,14 @@ class InMemorySettingsRepository implements SettingsRepository {
   }
 
   @override
-  String? get selectedGroupId => _selectedGroupId;
+  BoardScope? get selectedBoardScope => _selectedBoardScope;
 
   @override
-  Future<Result<void>> setSelectedGroupId(String? groupId) async {
+  Future<Result<void>> setSelectedBoardScope(BoardScope scope) async {
     writes++;
     final failure = failWith;
     if (failure != null) return Result.error(failure);
-    _selectedGroupId = groupId;
+    _selectedBoardScope = scope;
     return const Result.ok(null);
   }
 }
@@ -122,18 +123,24 @@ void main() {
     expect(repository.darkMode, isTrue, reason: '실패했는데 값이 바뀌었다');
   });
 
-  test('저장된 적이 없으면 selectedGroupId가 null이다', () {
+  test('저장된 적이 없으면 selectedBoardScope가 null이다', () {
     // localeCode와 같은 계약이다 — 기본값을 여기서 정하지 않는다.
-    expect(InMemorySettingsRepository().selectedGroupId, isNull);
+    expect(InMemorySettingsRepository().selectedBoardScope, isNull);
   });
 
-  test('쓴 그룹 id를 그대로 돌려주고, null을 쓰면 다시 null이다', () async {
+  test('쓴 스코프를 그대로 돌려준다 — 세 가지 모두', () async {
     final repository = InMemorySettingsRepository();
 
-    await repository.setSelectedGroupId('g1');
-    expect(repository.selectedGroupId, 'g1');
-
-    await repository.setSelectedGroupId(null);
-    expect(repository.selectedGroupId, isNull);
+    // My도 이제 명시적인 값이다. 예전에는 "저장값 없음"이 My였는데,
+    // 전체가 생기면서 그 자리가 "고른 적 없음" 하나만 뜻하게 됐다
+    // (`SettingsRepository.selectedBoardScope`의 dartdoc).
+    for (final scope in <BoardScope>[
+      AllScope(),
+      MyScope(),
+      GroupScope('g1'),
+    ]) {
+      await repository.setSelectedBoardScope(scope);
+      expect(repository.selectedBoardScope, scope);
+    }
   });
 }

@@ -9,6 +9,7 @@
 // 같은 이유).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kanban_board/domain/models/group/board_scope.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:kanban_board/data/repositories/auth/auth_repository.dart';
@@ -184,7 +185,7 @@ void main() {
     // 아직 My를 보는 동안은 아이콘이 없다.
     expect(find.byIcon(Icons.group), findsNothing);
 
-    await groupViewModel.selectGroup(group.id);
+    await groupViewModel.selectScope(GroupScope(group.id));
     await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.group), findsOneWidget,
@@ -226,7 +227,7 @@ void main() {
     await tester.pumpWidget(wrap(goRouter));
     await tester.pumpAndSettle();
 
-    await groupViewModel.selectGroup(group.id);
+    await groupViewModel.selectScope(GroupScope(group.id));
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.group));
     await tester.pumpAndSettle();

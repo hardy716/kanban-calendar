@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../domain/models/group/board_scope.dart';
 import '../../core/localization/generated/app_localizations.dart';
 import '../view_models/group_viewmodel.dart';
 
@@ -79,9 +80,9 @@ class GroupDropdown extends StatelessWidget {
   void _handle(_MenuChoice choice) {
     switch (choice) {
       case _SelectMy():
-        viewModel.selectGroup(null);
+        viewModel.selectScope(const MyScope());
       case _SelectGroup(:final groupId):
-        viewModel.selectGroup(groupId);
+        viewModel.selectScope(GroupScope(groupId));
     }
   }
 }

@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kanban_board/domain/models/group/board_scope.dart';
 import 'package:kanban_board/data/repositories/board/board_repository.dart';
 import 'package:kanban_board/data/services/model/board_api_model.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
@@ -47,9 +48,17 @@ class FakeGroupViewModel extends ChangeNotifier implements GroupViewModel {
   @override
   List<Group> myGroups = const [];
 
-  String? _selectedGroupId;
+  BoardScope _scope = const MyScope();
+
+  /// 실제 구현과 같은 관계를 지킨다 — [selectedGroupId]는 [scope]에서
+  /// 유도되고, 전체·My일 때 null이다. 둘을 따로 들고 있으면 대역이
+  /// 실제로는 불가능한 조합("전체인데 selectedGroupId가 있다")을 만들 수
+  /// 있어, 그 위에서 초록인 테스트가 진짜 코드에서는 깨진다.
   @override
-  String? get selectedGroupId => _selectedGroupId;
+  BoardScope get scope => _scope;
+
+  @override
+  String? get selectedGroupId => _scope.groupId;
 
   @override
   GroupRole? myRole;
@@ -71,16 +80,31 @@ class FakeGroupViewModel extends ChangeNotifier implements GroupViewModel {
 
   /// 드롭다운이 부르는 바로 그 메서드 — 실제 구현처럼 알린다.
   @override
-  Future<void> selectGroup(String? groupId) async {
-    _selectedGroupId = groupId;
+  Future<void> selectScope(BoardScope next) async {
+    _scope = next;
     notifyListeners();
   }
 
-  /// 테스트가 "추방당했다"처럼 [selectGroup]을 거치지 않은 변화(스트림이
+  /// 테스트가 "추방당했다"처럼 [selectScope]를 거치지 않은 변화(스트림이
   /// 스스로 떨어뜨리는 경우)를 흉내 낼 때 쓴다.
   void pushState({required String? groupId, GroupRole? role}) {
-    _selectedGroupId = groupId;
+    _scope = groupId == null ? const MyScope() : GroupScope(groupId);
     myRole = role;
+    notifyListeners();
+  }
+
+  /// 전체 스코프를 흉내 낼 때 쓴다. [pushState]가 `String? groupId`를
+  /// 받아 전체를 표현할 수 없으므로 따로 둔다 — 그 메서드의 시그니처를
+  /// 바꾸면 기존 호출부가 전부 흔들린다.
+  void pushScope(BoardScope next) {
+    _scope = next;
+    notifyListeners();
+  }
+
+  /// 전체 스코프가 "내가 속한 모든 그룹"을 돌 때 쓴다. `myGroups`는 위에
+  /// 이미 쓰기 가능한 필드로 있으므로 그것을 세우고 알리기만 한다.
+  void pushGroups(List<Group> groups) {
+    myGroups = groups;
     notifyListeners();
   }
 }

@@ -11,6 +11,7 @@
 // 구분할 수 없어 게이트4가 공허해진다.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kanban_board/domain/models/group/board_scope.dart';
 import 'package:kanban_board/data/repositories/auth/auth_repository_memory.dart';
 import 'package:kanban_board/data/repositories/group/group_repository_memory.dart';
 import 'package:kanban_board/data/services/model/board_api_model.dart';
@@ -112,7 +113,7 @@ void main() {
         Ok(:final value) => value,
         Error(:final error) => throw StateError('그룹을 못 만들었다: $error'),
       };
-      await groupViewModel.selectGroup(group.id);
+      await groupViewModel.selectScope(GroupScope(group.id));
       // 그룹 목록·역할 조회가 둘 다 비동기라, `BoardListViewModel`을
       // 만들기 전에 마이크로태스크 큐를 비운다 — 안 그러면 생성자가
       // "역할 로딩 중" 상태로 구독을 건너뛸 수 있다. `testWidgets` 안이라

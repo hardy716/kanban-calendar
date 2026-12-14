@@ -9,6 +9,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/group/group_repository_memory.dart';
+import 'package:kanban_board/domain/models/group/board_scope.dart';
 import 'package:kanban_board/domain/models/group/group.dart';
 import 'package:kanban_board/domain/models/group/group_role.dart';
 import 'package:kanban_board/ui/group/view_models/group_viewmodel.dart';
@@ -113,7 +114,7 @@ void main() {
 
   test('필수 검증 1 — 저장된 그룹이 내 목록에 없으면 My로 조용히 폴백한다', () async {
     await signIn('a@test.com');
-    settings = InMemorySettingsRepository(selectedGroupId: 'ghost-group');
+    settings = InMemorySettingsRepository(selectedBoardScope: const GroupScope('ghost-group'));
 
     final viewModel = build();
     addTearDown(viewModel.dispose);
@@ -131,7 +132,7 @@ void main() {
     await signIn('a@test.com');
     final uid = authRepository.userId!;
     final group = _ok(await groupRepository.create(ownerId: uid, name: '우리 팀'));
-    settings = InMemorySettingsRepository(selectedGroupId: group.id);
+    settings = InMemorySettingsRepository(selectedBoardScope: GroupScope(group.id));
 
     final viewModel = build();
     addTearDown(viewModel.dispose);
@@ -158,7 +159,7 @@ void main() {
     addTearDown(viewModel.dispose);
     await pumpEventQueue();
 
-    await viewModel.selectGroup(group.id);
+    await viewModel.selectScope(GroupScope(group.id));
     expect(viewModel.selectedGroupId, group.id);
 
     // 멤버 문서가 사라지는 경로는 추방(removeMember)이든 탈퇴(leave)든
@@ -172,7 +173,7 @@ void main() {
     expect(viewModel.myRole, isNull);
   });
 
-  test('선택한 그룹은 기기에 저장되고, My를 고르면 그 저장값이 지워진다', () async {
+  test('고른 스코프는 기기에 저장된다 — My도 명시적인 값이다', () async {
     await signIn('a@test.com');
     final uid = authRepository.userId!;
     final group = _ok(await groupRepository.create(ownerId: uid, name: '우리 팀'));
@@ -180,11 +181,14 @@ void main() {
     addTearDown(viewModel.dispose);
     await pumpEventQueue();
 
-    await viewModel.selectGroup(group.id);
-    expect(settings.selectedGroupId, group.id);
+    await viewModel.selectScope(GroupScope(group.id));
+    expect(settings.selectedBoardScope, GroupScope(group.id));
 
-    await viewModel.selectGroup(null);
-    expect(settings.selectedGroupId, isNull);
+    // My도 이제 **명시적으로 저장된다.** 예전에는 "저장값을 지운다"가
+    // My였는데, 전체가 생기면서 그 자리가 "고른 적 없음" 하나만 뜻하게
+    // 됐다(`SettingsRepository.selectedBoardScope`의 dartdoc).
+    await viewModel.selectScope(const MyScope());
+    expect(settings.selectedBoardScope, const MyScope());
   });
 
   test('선택된 그룹에서 내 역할을 읽고, My로 돌아가면 역할도 비운다', () async {
@@ -195,12 +199,12 @@ void main() {
     addTearDown(viewModel.dispose);
     await pumpEventQueue();
 
-    await viewModel.selectGroup(group.id);
+    await viewModel.selectScope(GroupScope(group.id));
     await pumpEventQueue();
     expect(viewModel.myRole, GroupRole.admin,
         reason: '그룹을 만든 사람은 즉시 admin 멤버가 된다');
 
-    await viewModel.selectGroup(null);
+    await viewModel.selectScope(const MyScope());
     await pumpEventQueue();
     expect(viewModel.myRole, isNull, reason: 'My에는 역할 개념이 없다');
   });
@@ -215,7 +219,7 @@ void main() {
     addTearDown(viewModel.dispose);
     await pumpEventQueue();
 
-    await viewModel.selectGroup(groupA.id);
+    await viewModel.selectScope(GroupScope(groupA.id));
     expect(viewModel.selectedGroupId, groupA.id);
 
     await authRepository.signOut();
@@ -279,7 +283,7 @@ void main() {
     ]);
     await pumpEventQueue();
 
-    await viewModel.selectGroup('g1');
+    await viewModel.selectScope(GroupScope('g1'));
     expect(viewModel.myRole, GroupRole.admin);
 
     // **그룹을 바꾸지 않은 채로** 같은 멤버 문서가 강등된 상황을
@@ -325,7 +329,7 @@ void main() {
 
     repo.controller.add([group(GroupRole.editor)]);
     await pumpEventQueue();
-    await viewModel.selectGroup('g1');
+    await viewModel.selectScope(GroupScope('g1'));
     expect(viewModel.myRole, GroupRole.editor);
 
     repo.controller.add([group(GroupRole.admin)]);
@@ -359,10 +363,10 @@ void main() {
     // 한다는 것이 이 테스트의 핵심이라, 전환 전의 값을 먼저 확인해 둔다.
     expect(repo.watchMyGroupsCallCount, 1);
 
-    await viewModel.selectGroup('g1');
-    await viewModel.selectGroup('g2');
-    await viewModel.selectGroup(null);
-    await viewModel.selectGroup('g1');
+    await viewModel.selectScope(GroupScope('g1'));
+    await viewModel.selectScope(GroupScope('g2'));
+    await viewModel.selectScope(const MyScope());
+    await viewModel.selectScope(GroupScope('g1'));
     await pumpEventQueue();
 
     expect(repo.watchMyGroupsCallCount, 1,
@@ -432,6 +436,75 @@ void main() {
             '방금 만든 그룹을 고를 수조차 없다 — 이것이 원래 버그였다');
     expect(viewModel.selectedGroupId, isNull,
         reason: '목록을 모르는 채로 기기에 남은 후보를 믿어서는 안 된다');
+  });
+
+  // 전체(All) 스코프.
+  //
+  // 전역 선택이 `String?` 하나이던 동안에는 null이 곧 My였다. 전체가
+  // 생기면서 값 하나로 세 가지를 표현할 수 없게 되어 `BoardScope`로
+  // 올렸다 — 자세한 이유는 그 타입의 머리말.
+  test('전체를 고르면 scope가 전체가 되고 selectedGroupId는 null로 남는다',
+      () async {
+    await signIn('a@test.com');
+    final viewModel = build();
+    addTearDown(viewModel.dispose);
+    await pumpEventQueue();
+
+    await viewModel.selectScope(const AllScope());
+
+    expect(viewModel.scope, const AllScope());
+    expect(viewModel.selectedGroupId, isNull,
+        reason: '전체는 "그룹 하나를 보고 있다"가 아니다 — 멤버 관리 버튼처럼 '
+            '그룹 전용 UI가 전체에서 켜지면 안 된다');
+  });
+
+  test('고른 scope는 기기에 저장되고 다음 실행에서 되살아난다', () async {
+    await signIn('a@test.com');
+    final first = build();
+    await pumpEventQueue();
+    await first.selectScope(const AllScope());
+    first.dispose();
+
+    final second = build();
+    addTearDown(second.dispose);
+    await pumpEventQueue();
+
+    expect(second.scope, const AllScope());
+  });
+
+  // 전체는 "내 그룹 목록"과 무관하다 — 목록이 비어 있어도 내 보드를
+  // 보여주면 되므로, 로딩이 끝나기를 기다릴 이유가 없다. 그룹 후보만
+  // 로딩을 기다린다(필수 검증 2).
+  test('전체는 로딩 중에도 그대로 쓴다 — 그룹 후보와 달리 목록에 기대지 않는다',
+      () async {
+    await signIn('a@test.com');
+    await settings.setSelectedBoardScope(const AllScope());
+
+    final repo = _ControlledGroupRepository();
+    addTearDown(repo.controller.close);
+    final viewModel = GroupViewModel(
+      groupRepository: repo,
+      settingsRepository: settings,
+      authRepository: authRepository,
+    );
+    addTearDown(viewModel.dispose);
+    await pumpEventQueue();
+
+    // 비공허성 — 정말로 아직 로딩 중이다.
+    expect(viewModel.isLoading, isTrue);
+    expect(viewModel.scope, const AllScope());
+  });
+
+  test('목록에 없는 그룹이 저장돼 있으면 My로 떨어진다', () async {
+    await signIn('a@test.com');
+    await settings.setSelectedBoardScope(const GroupScope('없는그룹'));
+
+    final viewModel = build();
+    addTearDown(viewModel.dispose);
+    await pumpEventQueue();
+
+    expect(viewModel.scope, const MyScope(),
+        reason: '추방·탈퇴로 사라진 그룹은 조용히 My로 떨어진다(필수 검증 1)');
   });
 
   test('retry()는 구독을 다시 열고, 성공하면 실패 표시가 사라진다', () async {
