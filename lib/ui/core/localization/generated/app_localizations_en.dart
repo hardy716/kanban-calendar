@@ -589,6 +589,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get nothingInPeriod => 'Nothing to show in this period';
 
   @override
+  String get allBoards => 'All';
+
+  @override
   String get switchGroup => 'Switch group';
 
   @override

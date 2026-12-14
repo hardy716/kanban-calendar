@@ -4,16 +4,22 @@ import '../../../domain/models/group/board_scope.dart';
 import '../../core/localization/generated/app_localizations.dart';
 import '../view_models/group_viewmodel.dart';
 
-/// 보드 목록 AppBar의 그룹 선택 — 옛 `Text(l10n.myBoards)` 타이틀의 자리를
-/// 그대로 대신한다.
+/// 보드 목록 AppBar의 스코프 선택 — 옛 `Text(l10n.myBoards)` 타이틀의
+/// 자리를 그대로 대신한다.
 ///
-/// **고르는 일만 한다.** My와 내 그룹들 사이를 오가는 것이 전부다. "그룹
-/// 만들기"·"코드로 참여"는 [GroupActionsMenu](`group_actions_menu.dart`)로
+/// **고르는 일만 한다.** 전체·My·내 그룹들 사이를 오가는 것이 전부다.
+/// "그룹 만들기"·"코드로 참여"는 [GroupActionsMenu](`group_actions_menu.dart`)로
 /// 옮겼다 — 한 메뉴가 "무엇을 보는가"(선택)와 "무엇을 하는가"(실행)를 함께
 /// 담고 있으면 고르려고 연 목록에 실행 항목이 섞여 보인다. 그 분리 덕분에
-/// 이 위젯의 의존이 [GroupViewModel] 하나로 줄었다 — 예전에는 두 다이얼로그를
-/// 열기 위해서만 `groupRepository`·`joinGroupUseCase`·`uid` 셋을 받아
-/// 들고 있었다.
+/// 이 위젯의 의존이 [GroupViewModel] 하나로 줄었다.
+///
+/// **항목은 넓은 것부터 좁은 것 순이다** — 전체, My, 그 다음 그룹들.
+/// 전체가 맨 위에 있어야 "모두 보기에서 하나로 좁혀 간다"는 읽는 순서가
+/// 선다.
+///
+/// **메뉴 값이 곧 [BoardScope]다.** 예전에는 선택지를 표현하는 별도 sealed
+/// 타입이 있었는데, 그 타입이 하는 일이 "스코프로 번역되는 것"뿐이라
+/// 지웠다 — 중간 타입이 하나 줄면 번역하다 틀릴 자리도 하나 준다.
 ///
 /// **상태를 갖지 않는다**(Task 9 계약). 지금 무엇이 선택돼 있는지도,
 /// 어떤 그룹들이 있는지도 [GroupViewModel] 하나가 안다 — 이 위젯은 그것을
@@ -33,29 +39,26 @@ class GroupDropdown extends StatelessWidget {
     return ListenableBuilder(
       listenable: viewModel,
       builder: (context, _) {
-        final selectedId = viewModel.selectedGroupId;
-        // selectedId가 null이 아니면 GroupViewModel의 계약상 반드시
-        // myGroups 안에 있다(`selectedGroupId`의 dartdoc) — 그 후보가
-        // 목록에 없으면 getter 자신이 이미 null로 떨어뜨린다.
-        final selectedName = selectedId == null
-            ? l10n.myBoards
-            : viewModel.myGroups
-                .firstWhere((group) => group.id == selectedId)
-                .name;
+        final scope = viewModel.scope;
 
-        return PopupMenuButton<_MenuChoice>(
+        return PopupMenuButton<BoardScope>(
           tooltip: l10n.switchGroup,
-          onSelected: (choice) => _handle(choice),
+          onSelected: viewModel.selectScope,
           itemBuilder: (context) => [
-            CheckedPopupMenuItem<_MenuChoice>(
-              value: const _SelectMy(),
-              checked: selectedId == null,
+            CheckedPopupMenuItem<BoardScope>(
+              value: const AllScope(),
+              checked: scope is AllScope,
+              child: Text(l10n.allBoards),
+            ),
+            CheckedPopupMenuItem<BoardScope>(
+              value: const MyScope(),
+              checked: scope is MyScope,
               child: Text(l10n.myBoards),
             ),
             for (final group in viewModel.myGroups)
-              CheckedPopupMenuItem<_MenuChoice>(
-                value: _SelectGroup(group.id),
-                checked: group.id == selectedId,
+              CheckedPopupMenuItem<BoardScope>(
+                value: GroupScope(group.id),
+                checked: scope == GroupScope(group.id),
                 child: Text(group.name, overflow: TextOverflow.ellipsis),
               ),
           ],
@@ -64,7 +67,7 @@ class GroupDropdown extends StatelessWidget {
             children: [
               Flexible(
                 child: Text(
-                  selectedName,
+                  _title(l10n, scope),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -77,31 +80,23 @@ class GroupDropdown extends StatelessWidget {
     );
   }
 
-  void _handle(_MenuChoice choice) {
-    switch (choice) {
-      case _SelectMy():
-        viewModel.selectScope(const MyScope());
-      case _SelectGroup(:final groupId):
-        viewModel.selectScope(GroupScope(groupId));
+  /// 지금 스코프의 이름.
+  ///
+  /// 그룹 이름을 찾지 못하면 [l10n.myBoards]로 떨어뜨린다 — [GroupViewModel]의
+  /// 계약상 `scope`가 [GroupScope]면 그 그룹은 반드시 `myGroups`에 있지만
+  /// (`GroupViewModel.scope`의 dartdoc), 그 계약이 깨지는 날 타이틀이
+  /// 비거나 예외를 던지는 것보다 My로 보이는 쪽이 낫다.
+  String _title(AppLocalizations l10n, BoardScope scope) {
+    switch (scope) {
+      case AllScope():
+        return l10n.allBoards;
+      case MyScope():
+        return l10n.myBoards;
+      case GroupScope(:final id):
+        for (final group in viewModel.myGroups) {
+          if (group.id == id) return group.name;
+        }
+        return l10n.myBoards;
     }
   }
-}
-
-/// 드롭다운 메뉴 선택지.
-///
-/// 항목이 "My"와 "그룹 하나" 둘뿐이라 `String?`(null이면 My)로도 표현할 수
-/// 있지만 sealed를 유지한다 — null이 "My"를 뜻하는지 "아직 안 고름"을
-/// 뜻하는지가 호출부에서 구별되지 않고, `switch`에 `default`가 없어도
-/// 컴파일이 모든 경우를 다뤘음을 보장해 주는 쪽이 낫다.
-sealed class _MenuChoice {
-  const _MenuChoice();
-}
-
-class _SelectMy extends _MenuChoice {
-  const _SelectMy();
-}
-
-class _SelectGroup extends _MenuChoice {
-  const _SelectGroup(this.groupId);
-  final String groupId;
 }

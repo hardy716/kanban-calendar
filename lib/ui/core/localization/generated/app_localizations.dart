@@ -1118,6 +1118,12 @@ abstract class AppLocalizations {
   /// **'Nothing to show in this period'**
   String get nothingInPeriod;
 
+  /// 그룹 드롭다운의 첫 항목 — 내 보드와 내가 속한 모든 그룹의 보드를 함께 본다
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get allBoards;
+
   /// No description provided for @switchGroup.
   ///
   /// In en, this message translates to:

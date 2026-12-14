@@ -90,6 +90,35 @@ void main() {
     expect(find.text('Join with code'), findsNothing);
   });
 
+  testWidgets('전체·My·그룹이 이 순서로 보이고, 전체를 고르면 scope가 바뀐다',
+      (tester) async {
+    _ok(await groupRepository.create(ownerId: _uid, name: '우리 팀'));
+    await tester.pumpWidget(wrap());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byWidgetPredicate((w) => w is PopupMenuButton));
+    await tester.pumpAndSettle();
+
+    // 전체 + 내 보드 + 그룹 하나. 순서까지 본다 — 전체가 맨 위가 아니면
+    // "가장 넓은 것부터 좁혀 간다"는 메뉴의 읽는 순서가 깨진다.
+    final labels = tester
+        .widgetList<Text>(find.descendant(
+          of: find.byType(CheckedPopupMenuItem<BoardScope>),
+          matching: find.byType(Text),
+        ))
+        .map((t) => t.data)
+        .toList();
+    expect(labels, ['All', 'My Boards', '우리 팀']);
+
+    await tester.tap(find.text('All').last);
+    await tester.pumpAndSettle();
+
+    expect(groupViewModel.scope, const AllScope());
+    // AppBar 타이틀도 전체가 된다 — 드롭다운이 상태를 갖지 않고
+    // GroupViewModel을 그대로 반영한다는 증거다(Task 9 계약).
+    expect(find.text('All'), findsOneWidget);
+  });
+
   testWidgets('그룹 목록이 뜨고, 고르면 GroupViewModel.selectGroup이 불린다',
       (tester) async {
     final group =

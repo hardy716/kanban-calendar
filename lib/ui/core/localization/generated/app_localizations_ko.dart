@@ -572,6 +572,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get nothingInPeriod => '이 기간에는 표시할 태스크가 없습니다';
 
   @override
+  String get allBoards => '전체';
+
+  @override
   String get switchGroup => '그룹 전환';
 
   @override

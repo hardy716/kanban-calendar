@@ -23,7 +23,12 @@ void main() {
 
   test('해시도 값으로 같다 — Map/Set 키로 쓸 수 있어야 한다', () {
     expect(const GroupScope('g1').hashCode, const GroupScope('g1').hashCode);
-    expect({const AllScope(), const AllScope()}.length, 1);
+    // 집합 리터럴에 같은 값을 직접 적으면 `equal_elements_in_set` 린트가
+    // 먼저 잡는다 — 여기서 보려는 것은 **런타임**의 중복 제거이므로
+    // 리스트를 거쳐 만든다.
+    expect(<BoardScope>[AllScope(), AllScope()].toSet().length, 1);
+    expect(<BoardScope>[GroupScope('g1'), GroupScope('g1')].toSet().length, 1);
+    expect(<BoardScope>[MyScope(), AllScope()].toSet().length, 2);
   });
 
   test('기기에 저장할 문자열로 오가며 값을 잃지 않는다', () {
