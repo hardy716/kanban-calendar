@@ -173,6 +173,50 @@ class _RecordingBoardRepository extends InMemoryBoardRepository {
   }
 }
 
+/// 전체(All) 스코프용 대역 — **그룹마다 다른 스트림**을 준다.
+///
+/// [_ControlledScopedBoardRepository]는 그룹 스트림이 하나뿐이라 "그룹
+/// 둘의 보드가 섞여 들어오는가"를 볼 수 없다. 전체는 개인 1 + 그룹 N개를
+/// 동시에 구독하므로, 각 그룹이 독립된 스트림이어야 합치기가 실제로
+/// 검증된다.
+class _MultiGroupBoardRepository extends InMemoryBoardRepository {
+  final StreamController<List<Board>> personal =
+      StreamController<List<Board>>.broadcast();
+  final Map<String, StreamController<List<Board>>> groups = {};
+
+  /// 그룹 스트림을 몇 번 열었는지. "그룹이 하나 늘어도 기존 구독은 그대로
+  /// 두고 새것만 연다"를 보는 데 쓴다 — 전부 다시 열면 화면이 깜빡이고
+  /// 읽기 비용이 두 배가 된다.
+  int watchGroupBoardsCallCount = 0;
+
+  StreamController<List<Board>> controllerFor(String groupId) =>
+      groups.putIfAbsent(
+        groupId,
+        () => StreamController<List<Board>>.broadcast(),
+      );
+
+  @override
+  Stream<List<Board>> watchAll({required String ownerId}) => personal.stream;
+
+  @override
+  Stream<List<Board>> watchGroupBoards({
+    required String groupId,
+    required GroupRole myRole,
+  }) {
+    watchGroupBoardsCallCount++;
+    return controllerFor(groupId).stream;
+  }
+
+  @override
+  void dispose() {
+    personal.close();
+    for (final c in groups.values) {
+      c.close();
+    }
+    super.dispose();
+  }
+}
+
 void main() {
   const ownerId = 'u1';
 
@@ -714,6 +758,139 @@ void main() {
 
       expect(result, isA<Ok<int>>());
       expect((result as Ok<int>).value, 2);
+    });
+  });
+
+  // 전체(All) 스코프 — 개인 1 + 그룹 N개의 스트림을 합친다.
+  //
+  // Firestore는 "개인 OR 그룹"을 한 쿼리로 못 한다. 규칙이 그룹 쿼리에
+  // groupId·minRole 필터를 **요구**하기 때문이다(firestore.rules의
+  // isGroupDoc 주석 — 규칙이 읽는 필드는 쿼리가 반드시 제약해야 한다).
+  // 그래서 합치는 일이 클라이언트 몫이다.
+  group('전체 스코프', () {
+    late _MultiGroupBoardRepository repo;
+
+    Group g(String id) => Group(
+          id: id,
+          name: '그룹 $id',
+          ownerId: ownerId,
+          createdAt: DateTime(2026, 1, 1),
+          role: GroupRole.editor,
+        );
+
+    Board groupBoard(String id, String groupId, DateTime createdAt) => Board(
+          id: id,
+          name: id,
+          ownerId: 'group:$groupId',
+          groupId: groupId,
+          minRole: GroupRole.viewer,
+          createdAt: createdAt,
+        );
+
+    setUp(() {
+      repo = _MultiGroupBoardRepository();
+    });
+
+    tearDown(() => repo.dispose());
+
+    test('개인 보드와 모든 그룹 보드를 합쳐 createdAt 내림차순으로 준다', () async {
+      groupViewModel.pushGroups([g('g1'), g('g2')]);
+      groupViewModel.pushScope(const AllScope());
+      final viewModel = buildViewModel(boardRepository: repo);
+      addTearDown(viewModel.dispose);
+      await pumpEventQueue();
+
+      repo.personal.add([board(id: '개인', createdAt: DateTime(2026, 1, 2))]);
+      repo.controllerFor('g1')
+          .add([groupBoard('A보드', 'g1', DateTime(2026, 1, 3))]);
+      repo.controllerFor('g2')
+          .add([groupBoard('B보드', 'g2', DateTime(2026, 1, 1))]);
+      await pumpEventQueue();
+
+      expect(viewModel.boards.map((b) => b.id), ['A보드', '개인', 'B보드'],
+          reason: '세 출처가 하나의 목록으로 섞이고 최신순으로 정렬된다');
+    });
+
+    test('한 출처만 갱신돼도 나머지는 그대로 남는다', () async {
+      groupViewModel.pushGroups([g('g1')]);
+      groupViewModel.pushScope(const AllScope());
+      final viewModel = buildViewModel(boardRepository: repo);
+      addTearDown(viewModel.dispose);
+      await pumpEventQueue();
+
+      repo.personal.add([board(id: '개인', createdAt: DateTime(2026, 1, 2))]);
+      repo.controllerFor('g1')
+          .add([groupBoard('팀보드', 'g1', DateTime(2026, 1, 1))]);
+      await pumpEventQueue();
+      expect(viewModel.boards.length, 2);
+
+      // 그룹 스트림만 다시 흐른다 — 개인 보드가 사라지면 안 된다.
+      repo.controllerFor('g1').add([
+        groupBoard('팀보드', 'g1', DateTime(2026, 1, 1)),
+        groupBoard('팀보드2', 'g1', DateTime(2026, 1, 4)),
+      ]);
+      await pumpEventQueue();
+
+      expect(viewModel.boards.map((b) => b.id), ['팀보드2', '개인', '팀보드'],
+          reason: '출처별 최신 스냅샷을 각각 들고 있어야 한다 — 마지막에 '
+              '흐른 스트림으로 목록을 통째로 덮으면 다른 출처가 사라진다');
+    });
+
+    test('그룹이 하나 늘면 그 그룹만 추가로 구독한다', () async {
+      groupViewModel.pushGroups([g('g1')]);
+      groupViewModel.pushScope(const AllScope());
+      final viewModel = buildViewModel(boardRepository: repo);
+      addTearDown(viewModel.dispose);
+      await pumpEventQueue();
+      expect(repo.watchGroupBoardsCallCount, 1);
+
+      groupViewModel.pushGroups([g('g1'), g('g2')]);
+      await pumpEventQueue();
+
+      expect(repo.watchGroupBoardsCallCount, 2,
+          reason: 'g1 구독은 그대로 두고 g2만 연다 — 전부 다시 열면 화면이 '
+              '깜빡이고 읽기 비용이 두 배가 된다');
+    });
+
+    test('전체에서 My로 바꾸면 그룹 구독이 끊기고 그룹 보드가 사라진다', () async {
+      groupViewModel.pushGroups([g('g1')]);
+      groupViewModel.pushScope(const AllScope());
+      final viewModel = buildViewModel(boardRepository: repo);
+      addTearDown(viewModel.dispose);
+      await pumpEventQueue();
+
+      repo.personal.add([board(id: '개인', createdAt: DateTime(2026, 1, 2))]);
+      repo.controllerFor('g1')
+          .add([groupBoard('팀보드', 'g1', DateTime(2026, 1, 1))]);
+      await pumpEventQueue();
+      expect(viewModel.boards.length, 2, reason: '비공허성 — 정말로 섞여 있었다');
+
+      groupViewModel.pushScope(const MyScope());
+      await pumpEventQueue();
+      repo.personal.add([board(id: '개인', createdAt: DateTime(2026, 1, 2))]);
+      await pumpEventQueue();
+
+      expect(viewModel.boards.map((b) => b.id), ['개인']);
+      expect(repo.controllerFor('g1').hasListener, isFalse,
+          reason: '스코프를 좁혔는데 그룹 리스너가 남아 있으면 읽기 비용이 '
+              '계속 나간다');
+    });
+
+    test('dispose는 모든 출처의 구독을 끊는다', () async {
+      groupViewModel.pushGroups([g('g1'), g('g2')]);
+      groupViewModel.pushScope(const AllScope());
+      final viewModel = buildViewModel(boardRepository: repo);
+      await pumpEventQueue();
+
+      expect(repo.personal.hasListener, isTrue);
+      expect(repo.controllerFor('g1').hasListener, isTrue);
+      expect(repo.controllerFor('g2').hasListener, isTrue);
+
+      viewModel.dispose();
+
+      expect(repo.personal.hasListener, isFalse);
+      expect(repo.controllerFor('g1').hasListener, isFalse);
+      expect(repo.controllerFor('g2').hasListener, isFalse);
     });
   });
 }

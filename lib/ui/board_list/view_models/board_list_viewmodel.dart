@@ -6,6 +6,7 @@ import 'package:logging/logging.dart';
 import '../../../data/repositories/board/board_repository.dart';
 import '../../../data/repositories/task/task_repository.dart';
 import '../../../domain/models/board/board.dart';
+import '../../../domain/models/group/board_scope.dart';
 import '../../../domain/models/group/group_role.dart';
 import '../../../domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import '../../../domain/use_cases/group/set_board_visibility_use_case.dart';
@@ -153,33 +154,39 @@ class BoardListViewModel extends ChangeNotifier {
   final String _ownerId;
   final Logger _log = Logger('BoardListViewModel');
 
-  StreamSubscription<List<Board>>? _boardsSubscription;
-
-  /// [_boardsSubscription]이 지금 반영하고 있는 scope의 지문.
-  /// [_resubscribeBoards]가 이 값과 [_groupViewModel]의 지금 값을 비교해
-  /// **scope가 실제로 바뀌었을 때만** 구독을 다시 연다 — 매번 다시 열면
-  /// 그룹 목록이 갱신될 때마다(역할이 그대로인데도) 보드 목록이 깜빡인다.
+  /// 지금 열려 있는 보드 구독들, **출처별로**.
   ///
-  /// 네 상태를 문자열 하나로 가른다: **아직 한 번도 구독한 적 없음**은
-  /// null, 개인은 `''`, 역할을 기다리는 그룹은 `'pending:<gid>'`, 역할까지
-  /// 확정된 그룹은 `'group:<gid>:<role>'`. 그룹 id는 Firestore 문서 id라
-  /// 빈 문자열일 수 없으므로 넷이 서로 충돌하지 않는다.
-  ///
-  /// 초기값이 `''`(개인)이 아니라 null인 이유: 생성자가 처음 호출할 때
-  /// `_groupViewModel.selectedGroupId`가 이미 null(개인)인 경우가 흔한데
-  /// (그룹 목록이 아직 로딩 중일 때가 그렇다), 초기값을 `''`로 두면
-  /// "처음부터 개인"과 "이미 개인을 구독 중"을 구별 못 해 **생성자의
-  /// 첫 구독 자체가 스킵된다.**
-  String? _subscribedScopeKey;
+  /// 키는 개인이 `'my'`, 그룹이 `'group:<gid>'`다. 하나였던 것이 맵이 된
+  /// 이유는 전체(All) 스코프다 — Firestore는 "개인 OR 그룹"을 한 쿼리로
+  /// 할 수 없고(규칙이 그룹 쿼리에 `groupId`·`minRole` 필터를 요구한다,
+  /// `firestore.rules`의 `isGroupDoc` 주석), 그래서 개인 1개 + 그룹당 1개를
+  /// 열어 클라이언트에서 합친다.
+  final Map<String, StreamSubscription<List<Board>>> _subscriptions = {};
 
-  /// [groupId]·[role]의 scope 지문. `_subscribedScopeKey`와 비교하는
-  /// 유일한 통로로 둬서, 지문을 만드는 규칙이 두 곳에서 어긋나지 않게
-  /// 한다.
-  static String _scopeKeyFor(String? groupId, GroupRole? role) {
-    if (groupId == null) return '';
-    if (role == null) return 'pending:$groupId';
-    return 'group:$groupId:${role.name}';
-  }
+  /// 출처별 **최신 스냅샷**. [_boards]는 이것들을 합쳐 만든다.
+  ///
+  /// 출처마다 따로 들고 있어야 하는 이유: 한 출처의 스트림이 흐를 때
+  /// 그 목록으로 전체를 덮으면 다른 출처의 보드가 사라진다. 그룹 보드가
+  /// 하나 추가됐을 뿐인데 개인 보드가 화면에서 없어지는 식이다.
+  final Map<String, List<Board>> _boardsBySource = {};
+
+  /// 각 그룹 출처가 **어떤 역할로** 열렸는가. 역할이 바뀌면 그 쿼리의
+  /// `minRole` whereIn 인자가 달라지므로 구독을 다시 열어야 한다 —
+  /// 키만 보면 "이미 열려 있다"고 판단해 강등·승격이 반영되지 않는다.
+  /// 개인 출처는 null을 담는다.
+  final Map<String, GroupRole?> _roleByKey = {};
+
+  /// 개인 보드 출처의 키. 그룹 키는 [_groupSourcePrefix] + 그룹 id라
+  /// 이것과 충돌하지 않는다.
+  static const String _mySourceKey = 'my';
+  static const String _groupSourcePrefix = 'group:';
+
+  // 예전에는 "지금 반영 중인 scope의 지문"(`_subscribedScopeKey`) 문자열
+  // 하나로 구독 재개 여부를 판단했다. 전체 스코프가 생기면서 구독이
+  // 여럿이 되자 지문 하나로는 "무엇이 열려 있고 무엇이 더 필요한가"를
+  // 표현할 수 없게 됐다 — 그 역할은 이제 [_subscriptions]의 키 집합과
+  // [_roleByKey]가 함께 맡는다(둘을 비교하는 곳은 [_resubscribeBoards]
+  // 하나뿐이다).
 
   /// 목록 전체를 다시 읽는다. 재시도 버튼도 이 명령을 그대로 쓴다 —
   /// 옛 `ref.invalidate(boardListProvider)`가 하던 일이 ViewModel에서는
@@ -280,7 +287,12 @@ class BoardListViewModel extends ChangeNotifier {
     // 손으로 끊는다 — 옛 `ref.onDispose(subscription.cancel)`의 자리다.
     // 흘려두면 떠난 화면의 snapshots() 리스너가 계속 돌고, 로그아웃 직후
     // 그 리스너가 permission-denied로 터진다.
-    _boardsSubscription?.cancel();
+    // 전체 스코프에서는 구독이 여럿이다 — 하나라도 남으면 떠난 화면의
+    // 리스너가 계속 돈다.
+    for (final subscription in _subscriptions.values) {
+      subscription.cancel();
+    }
+    _subscriptions.clear();
     // 앱 전역 `GroupViewModel`의 리스너도 뗀다 — 생성자의 주석 참고.
     _groupViewModel.removeListener(_onGroupChanged);
     _disposed = true;
@@ -303,9 +315,23 @@ class BoardListViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _onBoards(List<Board> boards) {
+  /// 출처 [key]의 새 스냅샷이 왔다. 그 출처만 갈아 끼우고 전부 합친다.
+  void _onBoards(String key, List<Board> boards) {
     if (_disposed) return;
-    _boards = boards;
+    _boardsBySource[key] = boards;
+    _recombine();
+  }
+
+  /// 출처별 최신 스냅샷을 하나의 목록으로 합친다.
+  ///
+  /// **정렬은 여기서 한 번만 한다.** 각 스트림은 이미 `createdAt` 내림차순
+  /// 이지만, 서로 다른 출처를 이어 붙이면 그 순서가 깨진다 — 합친 뒤 다시
+  /// 정렬해야 "최신 보드가 위"라는 규칙이 전체 스코프에서도 성립한다.
+  void _recombine() {
+    final merged = <Board>[
+      for (final boards in _boardsBySource.values) ...boards,
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    _boards = merged;
     _notify();
   }
 
@@ -314,9 +340,9 @@ class BoardListViewModel extends ChangeNotifier {
   /// 명령의 실패와 섞지 않는다 — 뷰의 오류 표시는 [load]의 결과를 보고,
   /// 재시도도 [load]가 받는다. 스트림이 회복하면 다음 이벤트로 알아서
   /// 되돌아온다.
-  void _onStreamError(Object error, StackTrace stackTrace) {
+  void _onStreamError(String key, Object error, StackTrace stackTrace) {
     _log.warning(
-      'board stream failed (scope=$_subscribedScopeKey, owner=$_ownerId)',
+      'board stream failed (source=$key, owner=$_ownerId)',
       error,
       stackTrace,
     );
@@ -331,38 +357,80 @@ class BoardListViewModel extends ChangeNotifier {
   /// 이벤트가 오기 전까지 옛 그룹(또는 My)의 보드가 화면에 남아 있으면
   /// 안 된다 — Task 9 필수 검증 4. 다음 [_onBoards] 호출이 그 빈 목록을
   /// 채운다.
+  /// 지금 스코프가 필요로 하는 구독들 — 키와 그 키의 역할.
+  ///
+  /// 개인은 `'my'`에 null 역할, 그룹은 `'group:<gid>'`에 그 그룹에서의 내
+  /// 역할이다.
+  ///
+  /// **역할을 모르는 그룹은 뺀다.** `minRole` 필터 없는 그룹 쿼리는 문서
+  /// 수와 무관하게 permission-denied다(규칙 스파이크 참고) — 역할이 오면
+  /// `GroupViewModel`이 `notifyListeners`로 다시 불러주므로
+  /// ([_onGroupChanged]) 그때 열린다.
+  ///
+  /// 전체에서 그룹별 역할은 `Group.role`에서 읽는다 — `watchMyGroups`가
+  /// 멤버 문서에서 이미 실어 보낸 값이라 추가 조회가 없다(`Group.role`의
+  /// dartdoc).
+  Map<String, GroupRole?> _wantedSources() {
+    final scope = _groupViewModel.scope;
+    switch (scope) {
+      case MyScope():
+        return {_mySourceKey: null};
+      case GroupScope(:final id):
+        final role = _groupViewModel.myRole;
+        return role == null ? {} : {'group:$id': role};
+      case AllScope():
+        return {
+          _mySourceKey: null,
+          for (final group in _groupViewModel.myGroups)
+            if (group.role != null) 'group:${group.id}': group.role,
+        };
+    }
+  }
+
+  /// 지금 스코프에 맞게 구독 집합을 맞춘다 — **없는 것만 열고 남는 것만
+  /// 닫는다.**
+  ///
+  /// 전부 끊었다 다시 여는 쪽이 코드는 짧지만, 전체 스코프에서 그룹이
+  /// 하나 늘 때마다 모든 스트림이 다시 열려 화면이 깜빡이고 읽기 비용이
+  /// 두 배가 된다. 그룹 목록은 `watchMyGroups` 스냅샷마다 흐르므로 이
+  /// 경로는 자주 탄다.
+  ///
+  /// **사라진 출처의 보드는 즉시 걷어낸다.** 그룹에서 빠졌는데 그 그룹의
+  /// 보드가 화면에 남아 있으면 안 된다 — Task 9 필수 검증 4를 출처 단위로
+  /// 적용한 것이다.
   void _resubscribeBoards() {
-    final groupId = _groupViewModel.selectedGroupId;
-    final role = _groupViewModel.myRole;
-    final key = _scopeKeyFor(groupId, role);
-    if (key == _subscribedScopeKey) return;
-    _subscribedScopeKey = key;
+    final wanted = _wantedSources();
 
-    _boardsSubscription?.cancel();
-    _boardsSubscription = null;
-    _boards = const [];
-    _notify();
+    var changed = false;
 
-    if (groupId == null) {
-      _boardsSubscription = _boardRepository
-          .watchAll(ownerId: _ownerId)
-          .listen(_onBoards, onError: _onStreamError);
-      return;
+    // 남는 것부터 닫는다. 닫고 열어야 같은 키를 다시 여는 경우(역할 변경)에
+    // 리스너가 겹치지 않는다.
+    for (final key in _subscriptions.keys.toList()) {
+      if (wanted.containsKey(key) && _roleByKey[key] == wanted[key]) continue;
+      _subscriptions.remove(key)?.cancel();
+      _boardsBySource.remove(key);
+      _roleByKey.remove(key);
+      changed = true;
     }
 
-    if (role == null) {
-      // 역할이 아직 로딩 중이다(GroupViewModel이 myRole을 비동기로
-      // 조회한다) — 역할 없이는 그룹 쿼리의 minRole 필터를 만들 수
-      // 없고, 그 필터가 없는 그룹 쿼리는 문서 수와 무관하게
-      // permission-denied다(스파이크 참고). 역할이 오면 GroupViewModel이
-      // notifyListeners로 다시 불러주므로(`_onGroupChanged`) 그때
-      // 구독한다.
-      return;
+    for (final entry in wanted.entries) {
+      if (_subscriptions.containsKey(entry.key)) continue;
+      _roleByKey[entry.key] = entry.value;
+      _subscriptions[entry.key] = _streamFor(entry.key, entry.value).listen(
+        (boards) => _onBoards(entry.key, boards),
+        onError: (Object e, StackTrace s) => _onStreamError(entry.key, e, s),
+      );
+      changed = true;
     }
 
-    _boardsSubscription = _boardRepository
-        .watchGroupBoards(groupId: groupId, myRole: role)
-        .listen(_onBoards, onError: _onStreamError);
+    if (changed) _recombine();
+  }
+
+  /// 출처 키 하나에 해당하는 스트림.
+  Stream<List<Board>> _streamFor(String key, GroupRole? role) {
+    if (key == _mySourceKey) return _boardRepository.watchAll(ownerId: _ownerId);
+    final groupId = key.substring(_groupSourcePrefix.length);
+    return _boardRepository.watchGroupBoards(groupId: groupId, myRole: role!);
   }
 
   Future<Result<void>> _load() async {
