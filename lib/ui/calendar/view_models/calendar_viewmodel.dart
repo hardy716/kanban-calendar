@@ -16,6 +16,7 @@ import '../../../domain/models/calendar/task_span.dart';
 import '../../../domain/models/filter/date_range_filter.dart';
 import '../../../domain/models/filter/period_scope.dart';
 import '../../../domain/models/group/board_scope.dart';
+import '../../../domain/models/group/group.dart';
 import '../../../domain/models/history/task_history.dart';
 import '../../../domain/models/task/task.dart';
 import '../../../domain/use_cases/calendar/calendar_rows_use_case.dart';
@@ -106,7 +107,23 @@ class CalendarViewModel extends ChangeNotifier {
       onChanged: _onTaskSourcesChanged,
       onError: _onStreamError,
     );
-    _syncTaskSources();
+
+    // 보드도 스코프를 따른다. 보드 목록이 쓰이는 곳은 셋인데(보드 필터
+    // 선택지, 막대에 쓰는 이름·색, "전체 보드" 판정) 전체에서 그룹 보드가
+    // 빠지면 셋 다 어긋난다 — 그룹 태스크는 그려지는데 그 보드 이름을
+    // 모르는 식이다.
+    //
+    // 1회성 `loadAll`이 아니라 watch인 이유: 그룹 보드에는 1회성 로드
+    // API가 없다(`BoardRepository`의 머리말).
+    _boardSources = ScopedStreamMerger<Board>(
+      personal: () => _boardRepository.watchAll(ownerId: _ownerId),
+      group: (groupId, role) =>
+          _boardRepository.watchGroupBoards(groupId: groupId, myRole: role),
+      onChanged: _onBoardSourcesChanged,
+      onError: _onStreamError,
+    );
+
+    _syncScopedSources();
 
     // 그룹 선택을 듣는다 — 스코프가 바뀌면 다른 컬렉션을 구독해야 한다.
     // `_periodScope` 리스너와 같은 이유로 dispose에서 반드시 뗀다.
@@ -188,6 +205,10 @@ class CalendarViewModel extends ChangeNotifier {
   /// 스코프가 요구하는 태스크 출처들. My는 하나, 전체는 개인 + 그룹마다
   /// 하나다 — 왜 하나로 합칠 수 없는지는 [ScopedStreamMerger]의 머리말.
   late final ScopedStreamMerger<Task> _taskSources;
+
+  /// 스코프가 요구하는 보드 출처들. 보드 필터 선택지와 막대의 이름·색이
+  /// 여기서 온다.
+  late final ScopedStreamMerger<Board> _boardSources;
 
   /// 스코프가 요구하는 히스토리 출처들.
   ///
@@ -514,6 +535,7 @@ class CalendarViewModel extends ChangeNotifier {
     // 전체 스코프에서는 태스크 구독이 여럿이다 — 일괄 정리는 merger가
     // 맡는다.
     _taskSources.dispose();
+    _boardSources.dispose();
     // 히스토리 구독도 같은 이유로 끊는다 — 안 끊으면 떠난 화면이 지금 창의
     // 히스토리 스트림을 계속 흘려받는다.
     _historySources.dispose();
@@ -610,20 +632,33 @@ class CalendarViewModel extends ChangeNotifier {
     _notify();
   }
 
-  /// 그룹 선택이 바뀌었다 — 태스크 출처를 다시 맞춘다.
-  void _onGroupChanged() => _syncTaskSources();
+  /// 보드 출처들의 합친 결과가 바뀌었다.
+  void _onBoardSourcesChanged() {
+    if (_disposed) return;
+    _boards = _boardSources.items;
+    _notify();
+  }
 
-  /// 지금 스코프에 맞게 태스크 구독 집합을 맞춘다.
+  /// 그룹 선택이 바뀌었다 — 스코프를 타는 구독들을 다시 맞춘다.
+  ///
+  /// 히스토리까지 함께 다시 연다. 그것만 빼면 스코프를 바꿨을 때 태스크와
+  /// 보드는 새 스코프인데 과거 기록만 옛 스코프로 남는다.
+  void _onGroupChanged() {
+    _syncScopedSources();
+    _subscribeHistory();
+  }
+
+  /// 지금 스코프에 맞게 태스크·보드 구독 집합을 맞춘다.
   ///
   /// `_groupViewModel`이 null이면 개인 전용이다 — 1.0.0과 같은 동작이고,
   /// 그룹 쿼리는 한 번도 열리지 않는다.
-  void _syncTaskSources() {
+  void _syncScopedSources() {
     final group = _groupViewModel;
-    _taskSources.sync(
-      group?.scope ?? const MyScope(),
-      group?.myGroups ?? const [],
-      group?.myRole,
-    );
+    final scope = group?.scope ?? const MyScope();
+    final myGroups = group?.myGroups ?? const <Group>[];
+    final myRole = group?.myRole;
+    _taskSources.sync(scope, myGroups, myRole);
+    _boardSources.sync(scope, myGroups, myRole);
   }
 
   /// 스트림 실패는 로그만 남기고 마지막 목록을 유지한다.
@@ -640,6 +675,18 @@ class CalendarViewModel extends ChangeNotifier {
   }
 
   Future<Result<void>> _load() async {
+    // **개인 전용 1회성 로드는 My를 보고 있을 때만 탄다.**
+    //
+    // 그룹·전체에서는 `loadAll(ownerId:)`가 개인 문서만 읽으므로, 그 결과로
+    // `_tasks`를 덮으면 이미 합쳐져 있던 그룹 태스크가 다음 스냅샷이 올
+    // 때까지 사라진다. 그룹 범위에는 1회성 로드 API 자체가 없기도 하다
+    // (`BoardRepository`의 머리말 — 그룹에는 watch만 있다). 그래서 그때는
+    // 구독에 맡기고 "로딩이 끝났다"는 Command 상태만 맞춘다 —
+    // `BoardListViewModel._load`가 그룹 범위에서 하는 일과 같은 모양이다.
+    if ((_groupViewModel?.scope ?? const MyScope()) is! MyScope) {
+      return const Result.ok(null);
+    }
+
     final boards = await _boardRepository.loadAll(ownerId: _ownerId);
     switch (boards) {
       case Ok(:final value):

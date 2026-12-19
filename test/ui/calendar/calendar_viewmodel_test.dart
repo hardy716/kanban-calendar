@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository.dart';
 import 'package:kanban_board/data/repositories/history/task_history_repository_memory.dart';
+import 'package:kanban_board/data/repositories/board/board_repository.dart';
 import 'package:kanban_board/data/repositories/task/task_repository.dart';
 import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/models/calendar/calendar_entry.dart';
@@ -86,6 +87,41 @@ class _ControlledTaskRepository extends InMemoryTaskRepository {
   void dispose() {
     allTasks.close();
     for (final c in groupTasks.values) {
+      c.close();
+    }
+    super.dispose();
+  }
+}
+
+/// 개인·그룹 보드 스트림을 따로 쥐는 대역.
+///
+/// 달력의 보드 목록이 전체(All)에서 그룹 보드까지 모으는지 보려면 둘이
+/// 독립된 스트림이어야 한다.
+class _ControlledBoardRepository extends InMemoryBoardRepository {
+  final StreamController<List<Board>> personal =
+      StreamController<List<Board>>.broadcast();
+  final Map<String, StreamController<List<Board>>> groups = {};
+
+  StreamController<List<Board>> groupFor(String groupId) =>
+      groups.putIfAbsent(
+        groupId,
+        () => StreamController<List<Board>>.broadcast(),
+      );
+
+  @override
+  Stream<List<Board>> watchAll({required String ownerId}) => personal.stream;
+
+  @override
+  Stream<List<Board>> watchGroupBoards({
+    required String groupId,
+    required GroupRole myRole,
+  }) =>
+      groupFor(groupId).stream;
+
+  @override
+  void dispose() {
+    personal.close();
+    for (final c in groups.values) {
       c.close();
     }
     super.dispose();
@@ -294,10 +330,11 @@ void main() {
     TaskHistoryRepository? taskHistoryRepository,
     PeriodScopeViewModel? periodScopeViewModel,
     GroupViewModel? groupViewModel,
+    BoardRepository? boardRepository,
   }) =>
       CalendarViewModel(
         taskRepository: taskRepository ?? tasks,
-        boardRepository: boards,
+        boardRepository: boardRepository ?? boards,
         taskHistoryRepository: taskHistoryRepository ?? history,
         calendarRowsUseCase: const CalendarRowsUseCase(),
         recurrenceGhostsUseCase: const RecurrenceGhostsUseCase(),
@@ -1337,6 +1374,53 @@ void main() {
       expect(historyRepo.groupRanges.last.from,
           isNot(equals(firstRange.from)),
           reason: '새 구독이 정말로 새 범위를 들고 가야 한다');
+    });
+
+    test('보드 필터 선택지에 그룹 보드도 들어온다', () async {
+      final boardRepo = _ControlledBoardRepository();
+      final group = FakeGroupViewModel()
+        ..pushGroups([g('g1', GroupRole.editor)])
+        ..pushScope(const AllScope());
+      addTearDown(group.dispose);
+
+      final viewModel = buildViewModel(
+        taskRepository: repo,
+        boardRepository: boardRepo,
+        groupViewModel: group,
+      );
+      addTearDown(viewModel.dispose);
+      await pumpEventQueue();
+
+      boardRepo.personal.add([board(id: '개인보드')]);
+      boardRepo.groupFor('g1').add([board(id: '팀보드')]);
+      await pumpEventQueue();
+
+      expect(viewModel.boardOptions.map((o) => o.id),
+          containsAll(['개인보드', '팀보드']),
+          reason: '그룹 태스크는 그려지는데 그 보드를 모르면 이름·색·필터가 '
+              '전부 어긋난다');
+    });
+
+    test('load는 그룹·전체에서 개인 목록으로 덮어쓰지 않는다', () async {
+      final group = FakeGroupViewModel()
+        ..pushGroups([g('g1', GroupRole.editor)])
+        ..pushScope(const AllScope());
+      addTearDown(group.dispose);
+
+      final viewModel =
+          buildViewModel(taskRepository: repo, groupViewModel: group);
+      addTearDown(viewModel.dispose);
+      await pumpEventQueue();
+      repo.allTasks.add([task(id: '개인')]);
+      repo.groupTasksFor('g1').add([task(id: '팀')]);
+      await pumpEventQueue();
+
+      await viewModel.load.execute();
+      await pumpEventQueue();
+
+      expect(viewModel.tasks.map((t) => t.id), containsAll(['개인', '팀']),
+          reason: 'loadAll(ownerId:)은 개인 문서만 읽는다 — 그것으로 덮으면 '
+              '다음 스냅샷이 올 때까지 그룹 태스크가 사라진다');
     });
 
     test('dispose는 그룹 태스크 구독까지 끊는다', () async {
