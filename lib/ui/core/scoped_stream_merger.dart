@@ -124,8 +124,17 @@ class ScopedStreamMerger<T> {
     }
   }
 
+  /// **데이터가 실제로 달라졌을 때만 알린다.**
+  ///
+  /// 구독을 *여는* 것만으로는 합친 목록이 바뀌지 않는다 — 첫 스냅샷이
+  /// 와야 바뀌고, 그때는 [_onItems]가 알린다. 여기서도 알리면 스코프가
+  /// 바뀔 때마다 알림이 두 번 나가고, "변경 한 번에 알림 한 번"을 세는
+  /// 테스트가 깨진다(달력의 모드 전환이 바로 그 자리였다).
+  ///
+  /// 반대로 출처가 **사라질** 때는 그 자리에서 알려야 한다 — 그룹에서
+  /// 빠졌는데 그 그룹의 항목이 화면에 한 프레임이라도 남으면 안 된다.
   void _apply(Map<String, GroupRole?> wanted, {required bool reopen}) {
-    var changed = false;
+    var dataChanged = false;
 
     // 남는 것부터 닫는다. 닫고 열어야 같은 키를 다시 여는 경우(역할 변경,
     // [reopenAll])에 리스너가 겹치지 않는다.
@@ -138,8 +147,10 @@ class ScopedStreamMerger<T> {
       _roleByKey.remove(key);
       // 다시 열 출처의 스냅샷은 남겨 둔다 — 새 스냅샷이 올 때까지 화면이
       // 비는 것을 막는다. 정말로 사라지는 출처만 버린다.
-      if (!wanted.containsKey(key)) _itemsBySource.remove(key);
-      changed = true;
+      if (!wanted.containsKey(key)) {
+        _itemsBySource.remove(key);
+        dataChanged = true;
+      }
     }
 
     for (final entry in wanted.entries) {
@@ -150,10 +161,9 @@ class ScopedStreamMerger<T> {
         onError: (Object error, StackTrace stackTrace) =>
             _onError?.call(entry.key, error, stackTrace),
       );
-      changed = true;
     }
 
-    if (changed) _recombine();
+    if (dataChanged) _recombine();
   }
 
   Stream<List<T>> _streamFor(String key, GroupRole? role) {

@@ -92,6 +92,78 @@ class _ControlledTaskRepository extends InMemoryTaskRepository {
   }
 }
 
+/// 개인·그룹 히스토리 구독을 **따로** 세는 대역.
+///
+/// [_RecordingHistoryRepository]는 그룹 쿼리를 빈 스트림으로 흘려보내므로
+/// "그룹 기록을 읽는가"를 볼 수 없다. 전체(All) 스코프는 개인 1 + 그룹
+/// N개를 동시에 읽으므로 그 구분이 필요하다.
+class _ControlledHistoryRepository implements TaskHistoryRepository {
+  int groupWatchCount = 0;
+
+  /// 그룹 쿼리가 들고 간 범위들. "기간이 바뀌면 새 범위로 다시 연다"를
+  /// 보려면 횟수만으로는 부족하다 — 범위 자체가 달라졌는지 봐야 한다.
+  final List<({DateTime from, DateTime to})> groupRanges = [];
+
+  @override
+  Stream<List<TaskHistory>> watchRange({
+    required String ownerId,
+    required DateTime from,
+    required DateTime to,
+  }) async* {
+    yield const <TaskHistory>[];
+  }
+
+  @override
+  Stream<List<TaskHistory>> watchGroupHistory({
+    required String groupId,
+    required GroupRole myRole,
+    required DateTime from,
+    required DateTime to,
+  }) async* {
+    groupWatchCount++;
+    groupRanges.add((from: from, to: to));
+    yield const <TaskHistory>[];
+  }
+
+  @override
+  Future<Result<List<TaskHistory>>> loadRange({
+    required String ownerId,
+    required DateTime from,
+    required DateTime to,
+  }) async =>
+      const Result.ok(<TaskHistory>[]);
+
+  @override
+  Future<Result<void>> record({
+    required String ownerId,
+    required TaskHistory history,
+  }) async =>
+      const Result.ok(null);
+
+  @override
+  Future<Result<void>> deleteByBoard({
+    required String ownerId,
+    required String boardId,
+  }) async =>
+      const Result.ok(null);
+
+  @override
+  Future<Result<void>> deleteByOwner({required String ownerId}) async =>
+      const Result.ok(null);
+
+  @override
+  Future<Result<void>> deleteByGroup({required String groupId}) async =>
+      const Result.ok(null);
+
+  @override
+  Future<Result<void>> updateMinRoleByBoard({
+    required String groupId,
+    required String boardId,
+    required GroupRole minRole,
+  }) async =>
+      const Result.ok(null);
+}
+
 /// 히스토리 구독을 기록하는 대역.
 ///
 /// `watchRange`를 부를 때마다 `(ownerId, from, to)`를 적어 두고, 그 호출이
@@ -1200,6 +1272,71 @@ void main() {
 
       expect(viewModel.tasks.map((t) => t.id), ['개인']);
       expect(repo.groupTasksFor('g1').hasListener, isFalse);
+    });
+
+    test('개인 기록과 그룹 기록이 함께 보인다', () async {
+      final historyRepo = _ControlledHistoryRepository();
+      final group = FakeGroupViewModel()
+        ..pushGroups([g('g1', GroupRole.editor)])
+        ..pushScope(const AllScope());
+      addTearDown(group.dispose);
+
+      final viewModel = buildViewModel(
+        taskRepository: repo,
+        taskHistoryRepository: historyRepo,
+        groupViewModel: group,
+      );
+      addTearDown(viewModel.dispose);
+      await pumpEventQueue();
+
+      expect(historyRepo.groupWatchCount, 1,
+          reason: '그룹 기록도 읽어야 한다 — 그룹 태스크만 보이고 그 과거가 '
+              '비면 달력이 내부적으로 어긋난다');
+    });
+
+    test('My에서는 그룹 기록 쿼리를 열지 않는다', () async {
+      final historyRepo = _ControlledHistoryRepository();
+      final group = FakeGroupViewModel()
+        ..pushGroups([g('g1', GroupRole.editor)]);
+      addTearDown(group.dispose);
+
+      final viewModel = buildViewModel(
+        taskRepository: repo,
+        taskHistoryRepository: historyRepo,
+        groupViewModel: group,
+      );
+      addTearDown(viewModel.dispose);
+      await pumpEventQueue();
+
+      expect(historyRepo.groupWatchCount, 0);
+    });
+
+    test('기간이 바뀌면 그룹 기록도 새 범위로 다시 연다', () async {
+      final historyRepo = _ControlledHistoryRepository();
+      final group = FakeGroupViewModel()
+        ..pushGroups([g('g1', GroupRole.editor)])
+        ..pushScope(const AllScope());
+      addTearDown(group.dispose);
+
+      final viewModel = buildViewModel(
+        taskRepository: repo,
+        taskHistoryRepository: historyRepo,
+        groupViewModel: group,
+      );
+      addTearDown(viewModel.dispose);
+      await pumpEventQueue();
+      final before = historyRepo.groupWatchCount;
+      final firstRange = historyRepo.groupRanges.last;
+
+      viewModel.setViewMode(PeriodUnit.year);
+      await pumpEventQueue();
+
+      expect(historyRepo.groupWatchCount, greaterThan(before),
+          reason: '범위가 달라졌는데 옛 구독을 그대로 두면 지난 범위의 '
+              '기록만 계속 흐른다 — 출처 키는 그대로라 sync로는 못 잡는다');
+      expect(historyRepo.groupRanges.last.from,
+          isNot(equals(firstRange.from)),
+          reason: '새 구독이 정말로 새 범위를 들고 가야 한다');
     });
 
     test('dispose는 그룹 태스크 구독까지 끊는다', () async {

@@ -124,6 +124,24 @@ class CalendarViewModel extends ChangeNotifier {
     // 히스토리는 태스크와 달리 범위로만 흐른다 — 지금 창(모드+기준일)이
     // 덮는 구간이 바뀔 때마다(모드 전환·페이지 넘김·날짜 포커스) 구독을
     // 다시 연다. [_subscribeHistory]가 그 구독을 연다.
+    //
+    // 두 스트림 함수가 **호출 시점의** `_window`를 읽는다 — 여기서 창을
+    // 캡처해 두면 재구독이 영원히 첫 창의 범위로만 돈다.
+    _historySources = ScopedStreamMerger<TaskHistory>(
+      personal: () => _taskHistoryRepository.watchRange(
+        ownerId: _ownerId,
+        from: _window.start,
+        to: _window.end,
+      ),
+      group: (groupId, role) => _taskHistoryRepository.watchGroupHistory(
+        groupId: groupId,
+        myRole: role,
+        from: _window.start,
+        to: _window.end,
+      ),
+      onChanged: _onHistorySourcesChanged,
+      onError: _onHistoryStreamError,
+    );
     _subscribeHistory();
   }
 
@@ -171,10 +189,12 @@ class CalendarViewModel extends ChangeNotifier {
   /// 하나다 — 왜 하나로 합칠 수 없는지는 [ScopedStreamMerger]의 머리말.
   late final ScopedStreamMerger<Task> _taskSources;
 
-  /// 히스토리 구독. late가 아니라 nullable이다 — 모드·기준일이 바뀔 때마다
-  /// [_subscribeHistory]가 끊고 다시 열어야 하는데, late final은 한 번만
-  /// 대입할 수 있다.
-  StreamSubscription<List<TaskHistory>>? _historySubscription;
+  /// 스코프가 요구하는 히스토리 출처들.
+  ///
+  /// 태스크와 달리 **기간이 쿼리에 들어간다** — 창이 바뀔 때마다 같은
+  /// 출처를 새 범위로 다시 열어야 하고, 그것이 [_subscribeHistory]가
+  /// `sync`가 아니라 `reopenAll`을 쓰는 이유다.
+  late final ScopedStreamMerger<TaskHistory> _historySources;
 
   /// 보드와 태스크를 다시 읽는다. 재시도 버튼도 이 명령을 그대로 쓴다 —
   /// 옛 `ref.invalidate`가 하던 일이 ViewModel에서는 "load를 다시 실행한다"와
@@ -496,7 +516,7 @@ class CalendarViewModel extends ChangeNotifier {
     _taskSources.dispose();
     // 히스토리 구독도 같은 이유로 끊는다 — 안 끊으면 떠난 화면이 지금 창의
     // 히스토리 스트림을 계속 흘려받는다.
-    _historySubscription?.cancel();
+    _historySources.dispose();
     // 그룹 선택 리스너도 뗀다 — `_periodScope`와 같은 이유다.
     _groupViewModel?.removeListener(_onGroupChanged);
     // 전역 스코프 리스너도 뗀다 — 이 ViewModel보다 오래 사는
@@ -534,24 +554,39 @@ class CalendarViewModel extends ChangeNotifier {
   /// 리스너가 동시에 살아서, 모드/기준일을 빠르게 연타할 때 구독이
   /// 쌓인다(day 뷰로 바꿨는데 예전 month 창의 히스토리 스트림이 계속
   /// 돈다).
+  /// 히스토리 구독을 지금 창·지금 스코프에 맞게 다시 연다.
+  ///
+  /// **[ScopedStreamMerger.reopenAll]을 쓴다** — `sync`는 출처 키만 보므로
+  /// "같은 출처인데 쿼리 인자가 달라졌다"를 알아채지 못한다. 히스토리가
+  /// 정확히 그 모양이다: 기간(`from`/`to`)이 쿼리에 들어가지만 출처 키는
+  /// 그대로라, `sync`로는 창을 넘겨도 옛 범위의 기록만 계속 흐른다.
+  ///
+  /// 스트림을 만드는 함수가 **호출 시점의** `_window`를 읽는 것이 핵심이다
+  /// — 생성자에서 창을 캡처해 두면 이 재구독이 의미를 잃는다.
   void _subscribeHistory() {
-    final window = _window;
-    _historySubscription?.cancel();
-    _historySubscription = _taskHistoryRepository
-        .watchRange(ownerId: _ownerId, from: window.start, to: window.end)
-        .listen(_onHistory, onError: _onHistoryStreamError);
+    final group = _groupViewModel;
+    _historySources.reopenAll(
+      group?.scope ?? const MyScope(),
+      group?.myGroups ?? const [],
+      group?.myRole,
+    );
   }
 
-  void _onHistory(List<TaskHistory> history) {
+  /// 히스토리 출처들의 합친 결과가 바뀌었다.
+  void _onHistorySourcesChanged() {
     if (_disposed) return;
-    _history = history;
+    _history = _historySources.items;
     _notify();
   }
 
   /// 태스크 스트림 실패와 같은 규율 — 로그만 남기고 마지막 값을 유지한다.
-  void _onHistoryStreamError(Object error, StackTrace stackTrace) {
+  void _onHistoryStreamError(
+    String sourceKey,
+    Object error,
+    StackTrace stackTrace,
+  ) {
     _log.warning(
-      'history stream failed for owner $_ownerId',
+      'history stream failed (source=$sourceKey, owner=$_ownerId)',
       error,
       stackTrace,
     );
