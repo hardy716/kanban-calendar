@@ -13,6 +13,7 @@ import '../../../domain/use_cases/board/delete_board_with_tasks_use_case.dart';
 import '../../../domain/use_cases/group/set_board_visibility_use_case.dart';
 import '../../../utils/command.dart';
 import '../../../utils/result.dart';
+import '../../core/scoped_stream_merger.dart';
 import '../../group/view_models/group_viewmodel.dart';
 
 /// [BoardListViewModel.addBoard]의 인자 묶음.
@@ -115,6 +116,17 @@ class BoardListViewModel extends ChangeNotifier {
         _setBoardVisibilityUseCase = setBoardVisibilityUseCase,
         _groupViewModel = groupViewModel,
         _ownerId = ownerId {
+    _boardSources = ScopedStreamMerger<Board>(
+      personal: () => _boardRepository.watchAll(ownerId: _ownerId),
+      group: (groupId, role) =>
+          _boardRepository.watchGroupBoards(groupId: groupId, myRole: role),
+      onChanged: _onSourcesChanged,
+      onError: _onStreamError,
+      // 최신 보드가 위. 각 스트림은 이미 이 순서지만, 출처를 이어 붙이면
+      // 그 순서가 깨진다.
+      compare: (a, b) => b.createdAt.compareTo(a.createdAt),
+    );
+
     load = Command0(_load);
     addBoard = Command1(_addBoard);
     renameBoard = Command1(_renameBoard);
@@ -163,39 +175,13 @@ class BoardListViewModel extends ChangeNotifier {
   final String _ownerId;
   final Logger _log = Logger('BoardListViewModel');
 
-  /// 지금 열려 있는 보드 구독들, **출처별로**.
+  /// 지금 스코프가 요구하는 보드 출처들을 열고 닫고, 출처별 최신
+  /// 스냅샷을 합쳐 준다.
   ///
-  /// 키는 개인이 `'my'`, 그룹이 `'group:<gid>'`다. 하나였던 것이 맵이 된
-  /// 이유는 전체(All) 스코프다 — Firestore는 "개인 OR 그룹"을 한 쿼리로
-  /// 할 수 없고(규칙이 그룹 쿼리에 `groupId`·`minRole` 필터를 요구한다,
-  /// `firestore.rules`의 `isGroupDoc` 주석), 그래서 개인 1개 + 그룹당 1개를
-  /// 열어 클라이언트에서 합친다.
-  final Map<String, StreamSubscription<List<Board>>> _subscriptions = {};
-
-  /// 출처별 **최신 스냅샷**. [_boards]는 이것들을 합쳐 만든다.
-  ///
-  /// 출처마다 따로 들고 있어야 하는 이유: 한 출처의 스트림이 흐를 때
-  /// 그 목록으로 전체를 덮으면 다른 출처의 보드가 사라진다. 그룹 보드가
-  /// 하나 추가됐을 뿐인데 개인 보드가 화면에서 없어지는 식이다.
-  final Map<String, List<Board>> _boardsBySource = {};
-
-  /// 각 그룹 출처가 **어떤 역할로** 열렸는가. 역할이 바뀌면 그 쿼리의
-  /// `minRole` whereIn 인자가 달라지므로 구독을 다시 열어야 한다 —
-  /// 키만 보면 "이미 열려 있다"고 판단해 강등·승격이 반영되지 않는다.
-  /// 개인 출처는 null을 담는다.
-  final Map<String, GroupRole?> _roleByKey = {};
-
-  /// 개인 보드 출처의 키. 그룹 키는 [_groupSourcePrefix] + 그룹 id라
-  /// 이것과 충돌하지 않는다.
-  static const String _mySourceKey = 'my';
-  static const String _groupSourcePrefix = 'group:';
-
-  // 예전에는 "지금 반영 중인 scope의 지문"(`_subscribedScopeKey`) 문자열
-  // 하나로 구독 재개 여부를 판단했다. 전체 스코프가 생기면서 구독이
-  // 여럿이 되자 지문 하나로는 "무엇이 열려 있고 무엇이 더 필요한가"를
-  // 표현할 수 없게 됐다 — 그 역할은 이제 [_subscriptions]의 키 집합과
-  // [_roleByKey]가 함께 맡는다(둘을 비교하는 곳은 [_resubscribeBoards]
-  // 하나뿐이다).
+  /// 이 화면이 직접 구독 맵을 들고 있었는데, 달력이 태스크·히스토리·
+  /// 보드에 같은 일을 또 해야 해서 `ScopedStreamMerger`로 뽑아냈다 —
+  /// "왜 출처가 여럿인가"는 그 클래스의 머리말에 있다.
+  late final ScopedStreamMerger<Board> _boardSources;
 
   /// 목록 전체를 다시 읽는다. 재시도 버튼도 이 명령을 그대로 쓴다 —
   /// 옛 `ref.invalidate(boardListProvider)`가 하던 일이 ViewModel에서는
@@ -297,11 +283,8 @@ class BoardListViewModel extends ChangeNotifier {
     // 흘려두면 떠난 화면의 snapshots() 리스너가 계속 돌고, 로그아웃 직후
     // 그 리스너가 permission-denied로 터진다.
     // 전체 스코프에서는 구독이 여럿이다 — 하나라도 남으면 떠난 화면의
-    // 리스너가 계속 돈다.
-    for (final subscription in _subscriptions.values) {
-      subscription.cancel();
-    }
-    _subscriptions.clear();
+    // 리스너가 계속 돈다. 그 일괄 정리는 merger가 맡는다.
+    _boardSources.dispose();
     // 앱 전역 `GroupViewModel`의 리스너도 뗀다 — 생성자의 주석 참고.
     _groupViewModel.removeListener(_onGroupChanged);
     _disposed = true;
@@ -324,23 +307,10 @@ class BoardListViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 출처 [key]의 새 스냅샷이 왔다. 그 출처만 갈아 끼우고 전부 합친다.
-  void _onBoards(String key, List<Board> boards) {
+  /// 출처들의 합친 결과가 바뀌었다.
+  void _onSourcesChanged() {
     if (_disposed) return;
-    _boardsBySource[key] = boards;
-    _recombine();
-  }
-
-  /// 출처별 최신 스냅샷을 하나의 목록으로 합친다.
-  ///
-  /// **정렬은 여기서 한 번만 한다.** 각 스트림은 이미 `createdAt` 내림차순
-  /// 이지만, 서로 다른 출처를 이어 붙이면 그 순서가 깨진다 — 합친 뒤 다시
-  /// 정렬해야 "최신 보드가 위"라는 규칙이 전체 스코프에서도 성립한다.
-  void _recombine() {
-    final merged = <Board>[
-      for (final boards in _boardsBySource.values) ...boards,
-    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    _boards = merged;
+    _boards = _boardSources.items;
     _notify();
   }
 
@@ -359,81 +329,17 @@ class BoardListViewModel extends ChangeNotifier {
 
   void _onGroupChanged() => _resubscribeBoards();
 
-  /// 지금 그룹 선택에 맞는 보드 구독을 연다. scope가 바뀌지 않았으면
-  /// 아무것도 하지 않는다([_subscribedScopeKey]의 머리말).
-  ///
-  /// **scope가 바뀌면 옛 구독을 끊고 목록부터 비운다.** 새 스트림의 첫
-  /// 이벤트가 오기 전까지 옛 그룹(또는 My)의 보드가 화면에 남아 있으면
-  /// 안 된다 — Task 9 필수 검증 4. 다음 [_onBoards] 호출이 그 빈 목록을
-  /// 채운다.
-  /// 지금 스코프가 필요로 하는 구독들 — 키와 그 키의 역할.
-  ///
-  /// 개인은 `'my'`에 null 역할, 그룹은 `'group:<gid>'`에 그 그룹에서의 내
-  /// 역할이다.
-  ///
-  /// **역할을 모르는 그룹은 뺀다.** `minRole` 필터 없는 그룹 쿼리는 문서
-  /// 수와 무관하게 permission-denied다(규칙 스파이크 참고) — 역할이 오면
-  /// `GroupViewModel`이 `notifyListeners`로 다시 불러주므로
-  /// ([_onGroupChanged]) 그때 열린다.
-  ///
-  /// 전체에서 그룹별 역할은 `Group.role`에서 읽는다 — `watchMyGroups`가
-  /// 멤버 문서에서 이미 실어 보낸 값이라 추가 조회가 없다(`Group.role`의
-  /// dartdoc).
-  Map<String, GroupRole?> _wantedSources() {
-    final scope = _groupViewModel.scope;
-    switch (scope) {
-      case MyScope():
-        return {_mySourceKey: null};
-      case GroupScope(:final id):
-        final role = _groupViewModel.myRole;
-        return role == null ? {} : {'group:$id': role};
-      case AllScope():
-        return {
-          _mySourceKey: null,
-          for (final group in _groupViewModel.myGroups)
-            if (group.role != null) 'group:${group.id}': group.role,
-        };
-    }
-  }
-
-  /// 지금 스코프에 맞게 구독 집합을 맞춘다 — **없는 것만 열고 남는 것만
-  /// 닫는다.**
-  ///
-  /// 전부 끊었다 다시 여는 쪽이 코드는 짧지만, 전체 스코프에서 그룹이
-  /// 하나 늘 때마다 모든 스트림이 다시 열려 화면이 깜빡이고 읽기 비용이
-  /// 두 배가 된다. 그룹 목록은 `watchMyGroups` 스냅샷마다 흐르므로 이
-  /// 경로는 자주 탄다.
+  /// 지금 스코프에 맞게 보드 구독 집합을 맞춘다.
   ///
   /// **사라진 출처의 보드는 즉시 걷어낸다.** 그룹에서 빠졌는데 그 그룹의
   /// 보드가 화면에 남아 있으면 안 된다 — Task 9 필수 검증 4를 출처 단위로
-  /// 적용한 것이다.
-  void _resubscribeBoards() {
-    final wanted = _wantedSources();
-
-    var changed = false;
-
-    // 남는 것부터 닫는다. 닫고 열어야 같은 키를 다시 여는 경우(역할 변경)에
-    // 리스너가 겹치지 않는다.
-    for (final key in _subscriptions.keys.toList()) {
-      if (wanted.containsKey(key) && _roleByKey[key] == wanted[key]) continue;
-      _subscriptions.remove(key)?.cancel();
-      _boardsBySource.remove(key);
-      _roleByKey.remove(key);
-      changed = true;
-    }
-
-    for (final entry in wanted.entries) {
-      if (_subscriptions.containsKey(entry.key)) continue;
-      _roleByKey[entry.key] = entry.value;
-      _subscriptions[entry.key] = _streamFor(entry.key, entry.value).listen(
-        (boards) => _onBoards(entry.key, boards),
-        onError: (Object e, StackTrace s) => _onStreamError(entry.key, e, s),
+  /// 적용한 것이다. 없는 것만 열고 남는 것만 닫는 규율과 역할 비교는
+  /// [ScopedStreamMerger]가 맡는다(그 클래스의 머리말 참고).
+  void _resubscribeBoards() => _boardSources.sync(
+        _groupViewModel.scope,
+        _groupViewModel.myGroups,
+        _groupViewModel.myRole,
       );
-      changed = true;
-    }
-
-    if (changed) _recombine();
-  }
 
   /// 카드마다 소속(내 보드 / 그룹 이름)을 보여줘야 하는가.
   ///
@@ -462,13 +368,6 @@ class BoardListViewModel extends ChangeNotifier {
       if (group.id == groupId) return group.name;
     }
     return null;
-  }
-
-  /// 출처 키 하나에 해당하는 스트림.
-  Stream<List<Board>> _streamFor(String key, GroupRole? role) {
-    if (key == _mySourceKey) return _boardRepository.watchAll(ownerId: _ownerId);
-    final groupId = key.substring(_groupSourcePrefix.length);
-    return _boardRepository.watchGroupBoards(groupId: groupId, myRole: role!);
   }
 
   Future<Result<void>> _load() async {

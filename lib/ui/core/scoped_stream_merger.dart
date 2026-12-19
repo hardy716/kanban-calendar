@@ -28,10 +28,13 @@ class ScopedStreamMerger<T> {
     required Stream<List<T>> Function() personal,
     required Stream<List<T>> Function(String groupId, GroupRole role) group,
     required void Function() onChanged,
+    void Function(String sourceKey, Object error, StackTrace stackTrace)?
+        onError,
     int Function(T a, T b)? compare,
   })  : _personal = personal,
         _group = group,
         _onChanged = onChanged,
+        _onError = onError,
         _compare = compare;
 
   /// 개인 출처의 스트림을 만든다. **부를 때마다 새로 만든다** — 같은
@@ -45,6 +48,17 @@ class ScopedStreamMerger<T> {
 
   /// 합친 목록이 바뀔 때마다 불린다. ViewModel의 `notifyListeners`다.
   final void Function() _onChanged;
+
+  /// 출처 하나가 오류로 끝났다. 어느 출처인지 함께 넘긴다 — 전체
+  /// 스코프에서는 구독이 여럿이라 "어느 그룹이 거부당했는가"가 로그에
+  /// 남아야 추적이 된다.
+  ///
+  /// **주지 않으면 오류를 삼킨다.** 그래도 잡히지 않은 비동기 오류로
+  /// 터지지는 않게 한다 — 스트림 하나가 실패했다고 화면 전체가 죽는 것은
+  /// 과한 반응이고, 호출부가 마지막 목록을 유지하는 쪽이 낫다
+  /// (`BoardListViewModel._onStreamError`의 계약).
+  final void Function(String sourceKey, Object error, StackTrace stackTrace)?
+      _onError;
 
   /// 합친 뒤의 정렬. null이면 출처 순서대로 이어 붙인다.
   final int Function(T a, T b)? _compare;
@@ -133,6 +147,8 @@ class ScopedStreamMerger<T> {
       _roleByKey[entry.key] = entry.value;
       _subscriptions[entry.key] = _streamFor(entry.key, entry.value).listen(
         (items) => _onItems(entry.key, items),
+        onError: (Object error, StackTrace stackTrace) =>
+            _onError?.call(entry.key, error, stackTrace),
       );
       changed = true;
     }

@@ -167,6 +167,40 @@ void main() {
         reason: '달력의 기간이 바뀌면 쿼리 인자가 달라져 다시 열어야 한다');
   });
 
+  test('출처 하나가 실패하면 그 키와 함께 알리고, 나머지는 계속 흐른다',
+      () async {
+    final failures = <String>[];
+    final m = ScopedStreamMerger<int>(
+      personal: () => controllerFor('my').stream,
+      group: (groupId, role) => controllerFor('group:$groupId').stream,
+      onChanged: () {},
+      onError: (key, _, __) => failures.add(key),
+    );
+    addTearDown(m.dispose);
+    m.sync(const AllScope(), [_g('g1')], null);
+
+    controllerFor('group:g1').addError(Exception('denied'));
+    controllerFor('my').add([7]);
+    await pumpEventQueue();
+
+    expect(failures, ['group:g1'],
+        reason: '전체에서는 구독이 여럿이라 어느 출처가 거부당했는지가 '
+            '로그에 남아야 추적이 된다');
+    expect(m.items, [7], reason: '한 출처가 죽어도 나머지는 계속 흐른다');
+  });
+
+  test('onError를 주지 않아도 잡히지 않은 비동기 오류로 터지지 않는다',
+      () async {
+    merger.sync(const AllScope(), [_g('g1')], null);
+
+    controllerFor('group:g1').addError(Exception('denied'));
+    await pumpEventQueue();
+
+    // 여기까지 왔다는 것 자체가 단정이다 — 삼키지 않으면 테스트 러너가
+    // 잡히지 않은 오류로 이 테스트를 실패시킨다.
+    expect(merger.items, isEmpty);
+  });
+
   test('dispose는 모든 출처를 닫는다', () {
     merger.sync(const AllScope(), [_g('g1')], null);
 
