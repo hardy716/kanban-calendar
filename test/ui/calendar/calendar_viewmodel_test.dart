@@ -1423,6 +1423,74 @@ void main() {
               '다음 스냅샷이 올 때까지 그룹 태스크가 사라진다');
     });
 
+    test('그룹 보드에 만들면 그룹 태스크가 된다 — 보드의 minRole을 복사한다',
+        () async {
+      final boardRepo = _ControlledBoardRepository();
+      final group = FakeGroupViewModel()
+        ..pushGroups([g('g1', GroupRole.admin)])
+        ..pushScope(const AllScope());
+      addTearDown(group.dispose);
+
+      final viewModel = buildViewModel(
+        boardRepository: boardRepo,
+        groupViewModel: group,
+      );
+      addTearDown(viewModel.dispose);
+      await pumpEventQueue();
+
+      boardRepo.groupFor('g1').add([
+        Board(
+          id: '팀보드',
+          name: '팀보드',
+          ownerId: 'group:g1',
+          groupId: 'g1',
+          minRole: GroupRole.editor,
+          createdAt: DateTime(2026, 10, 1),
+        ),
+      ]);
+      await pumpEventQueue();
+
+      await viewModel.addTask.execute(task(id: '새', boardId: '팀보드'));
+
+      expect(viewModel.addTask.completed, isTrue);
+      final call = tasks.addGroupTaskCalls.single;
+      expect(call.groupId, 'g1');
+      expect(call.minRole, GroupRole.editor,
+          reason: '보드의 공개범위를 그대로 따른다 — 내 역할(admin)이 아니다. '
+              '내 역할을 쓰면 보드의 공개범위가 만든 사람마다 갈라진다');
+      expect(
+        (tasks.tasksByOwner[ownerId] ?? const []).map((t) => t.title),
+        isNot(contains('새')),
+        reason: '개인 쪽에 만들어지면 안 된다(setUp이 심어 둔 t1은 그대로 '
+            '남아 있는 것이 정상이다)',
+      );
+    });
+
+    test('개인 보드에 만들면 예전처럼 개인 태스크다', () async {
+      final boardRepo = _ControlledBoardRepository();
+      final group = FakeGroupViewModel()..pushScope(const AllScope());
+      addTearDown(group.dispose);
+
+      final viewModel = buildViewModel(
+        boardRepository: boardRepo,
+        groupViewModel: group,
+      );
+      addTearDown(viewModel.dispose);
+      await pumpEventQueue();
+
+      boardRepo.personal.add([board(id: '개인보드')]);
+      await pumpEventQueue();
+
+      await viewModel.addTask.execute(task(id: '새', boardId: '개인보드'));
+
+      expect(
+        tasks.tasksByOwner[ownerId]!.map((t) => t.title),
+        contains('새'),
+      );
+      expect(tasks.addGroupTaskCalls, isEmpty,
+          reason: '개인 보드는 그룹 경로를 타지 않는다');
+    });
+
     test('dispose는 그룹 태스크 구독까지 끊는다', () async {
       final group = FakeGroupViewModel()
         ..pushGroups([g('g1', GroupRole.editor)])

@@ -17,6 +17,7 @@ import '../../../domain/models/filter/date_range_filter.dart';
 import '../../../domain/models/filter/period_scope.dart';
 import '../../../domain/models/group/board_scope.dart';
 import '../../../domain/models/group/group.dart';
+import '../../../domain/models/group/group_role.dart';
 import '../../../domain/models/history/task_history.dart';
 import '../../../domain/models/task/task.dart';
 import '../../../domain/use_cases/calendar/calendar_rows_use_case.dart';
@@ -707,12 +708,38 @@ class CalendarViewModel extends ChangeNotifier {
   }
 
   /// 만들어진 태스크는 버린다 — 목록은 스트림이 가져온다(칸반과 같은 모양).
+  ///
+  /// **대상 보드가 그룹 것이면 그룹 태스크로 만든다.** 달력의 추가 흐름은
+  /// 보드를 먼저 고르므로 추측할 필요가 없다 — 그 보드가 `groupId`와
+  /// `minRole`을 들고 있다. 공개범위를 **보드에서 복사하는** 것이 규율이다
+  /// (`KanbanViewModel`의 그룹 태스크 생성과 같다): 내 역할을 쓰면 admin이
+  /// 만든 태스크만 admin에게 보이는 식으로 보드의 공개범위가 조용히
+  /// 갈라진다.
   Future<Result<void>> _addTask(Task task) async {
-    final result = await _taskRepository.add(ownerId: _ownerId, task: task);
+    final board = _boardOf(task.boardId);
+    final groupId = board?.groupId;
+
+    // 보드를 못 찾으면 개인 경로다 — 그쪽이 안전한 기본값이다(그 사람
+    // 자신의 데이터이고, 규칙도 자기 문서 생성은 막지 않는다).
+    final result = groupId == null
+        ? await _taskRepository.add(ownerId: _ownerId, task: task)
+        : await _taskRepository.addGroupTask(
+            groupId: groupId,
+            minRole: board!.minRole ?? GroupRole.viewer,
+            task: task,
+          );
     return switch (result) {
       Ok() => const Result.ok(null),
       Error(:final error) => Result.error(error),
     };
+  }
+
+  /// [boardId]의 보드. 모르면 null이다.
+  Board? _boardOf(String boardId) {
+    for (final board in _boards) {
+      if (board.id == boardId) return board;
+    }
+    return null;
   }
 
   Future<Result<void>> _updateTask(Task task) =>
