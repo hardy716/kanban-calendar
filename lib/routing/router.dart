@@ -183,6 +183,10 @@ GoRouter router(AuthRepository authRepository) => GoRouter(
               periodScopeViewModel: context.read(),
               // 세션이 없으면 위의 redirect가 이미 /login으로 보냈다.
               ownerId: context.read<AuthRepository>().userId ?? '',
+              // 앱 전역 스코프 — 달력도 전체(All)에서는 그룹 태스크를
+              // 함께 보여준다. 1.1.0 설계의 "달력은 개인 전용"을 되돌린
+              // 자리이고, 그 이유는 `CalendarViewModel` 생성자 주석에 있다.
+              groupViewModel: context.read(),
             ),
           ),
         ),

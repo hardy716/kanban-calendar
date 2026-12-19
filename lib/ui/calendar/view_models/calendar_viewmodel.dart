@@ -15,6 +15,7 @@ import '../../../domain/models/filter/board_filter.dart';
 import '../../../domain/models/calendar/task_span.dart';
 import '../../../domain/models/filter/date_range_filter.dart';
 import '../../../domain/models/filter/period_scope.dart';
+import '../../../domain/models/group/board_scope.dart';
 import '../../../domain/models/history/task_history.dart';
 import '../../../domain/models/task/task.dart';
 import '../../../domain/use_cases/calendar/calendar_rows_use_case.dart';
@@ -22,6 +23,8 @@ import '../../../domain/use_cases/calendar/recurrence_ghosts_use_case.dart';
 import '../../../domain/use_cases/calendar/year_density_use_case.dart';
 import '../../../domain/use_cases/task/visible_tasks_use_case.dart';
 import '../../../utils/command.dart';
+import '../../core/scoped_stream_merger.dart';
+import '../../group/view_models/group_viewmodel.dart';
 import '../../../utils/dates.dart';
 import '../../../utils/result.dart';
 import '../../core/themes/board_color.dart' as board_color;
@@ -69,7 +72,9 @@ class CalendarViewModel extends ChangeNotifier {
     required YearDensityUseCase yearDensityUseCase,
     required PeriodScopeViewModel periodScopeViewModel,
     required String ownerId,
-  })  : _taskRepository = taskRepository,
+    GroupViewModel? groupViewModel,
+  })  : _groupViewModel = groupViewModel,
+        _taskRepository = taskRepository,
         _boardRepository = boardRepository,
         _yearDensityUseCase = yearDensityUseCase,
         _taskHistoryRepository = taskHistoryRepository,
@@ -85,11 +90,27 @@ class CalendarViewModel extends ChangeNotifier {
     // 구독은 생성자에서 시작한다 — 쓰기 결과가 스트림으로 돌아오므로,
     // load가 끝나기 전에 끊겨 있으면 첫 쓰기의 결과를 놓친다.
     //
-    // 보드 하나가 아니라 소유자의 모든 태스크를 본다 — 달력은 보드 경계를
-    // 넘어 하나의 그리드를 그리는 화면이다(옛 `tasksAcrossBoardsProvider`).
-    _subscription = _taskRepository
-        .watchAll(ownerId: _ownerId)
-        .listen(_onTasks, onError: _onStreamError);
+    // 보드 하나가 아니라 **스코프 전체**의 태스크를 본다 — 달력은 보드
+    // 경계를 넘어 하나의 그리드를 그리는 화면이다(옛
+    // `tasksAcrossBoardsProvider`). 그룹 쿼리에 `boardId`를 주지 않는 것도
+    // 같은 이유다.
+    //
+    // 1.1.0 설계는 "달력은 개인 전용"으로 못 박았었다(§7.6의 화면 목록에
+    // 달력이 없었다). 전체(All) 스코프가 달력까지 덮기로 하면서 그 결정을
+    // 되돌렸다 — 저장소에는 그룹 메서드가 이미 있었고, 달력만 쓰지 않고
+    // 있었다.
+    _taskSources = ScopedStreamMerger<Task>(
+      personal: () => _taskRepository.watchAll(ownerId: _ownerId),
+      group: (groupId, role) =>
+          _taskRepository.watchGroupTasks(groupId: groupId, myRole: role),
+      onChanged: _onTaskSourcesChanged,
+      onError: _onStreamError,
+    );
+    _syncTaskSources();
+
+    // 그룹 선택을 듣는다 — 스코프가 바뀌면 다른 컬렉션을 구독해야 한다.
+    // `_periodScope` 리스너와 같은 이유로 dispose에서 반드시 뗀다.
+    _groupViewModel?.addListener(_onGroupChanged);
 
     // 전역 스코프를 듣는다 — 단위·기준일이 바뀔 때마다(칸반에서 바꿨어도!)
     // 히스토리 구독을 다시 걸고 화면에 알려야 한다. dispose에서 반드시
@@ -105,6 +126,14 @@ class CalendarViewModel extends ChangeNotifier {
     // 다시 연다. [_subscribeHistory]가 그 구독을 연다.
     _subscribeHistory();
   }
+
+  /// 앱 전역 "지금 보고 있는 스코프". 이 화면의 주인이 아니다 — 듣기만
+  /// 한다(`GroupViewModel`의 머리말).
+  ///
+  /// **nullable인 이유**는 `KanbanViewModel`과 같다 — 개인만 다루는 기존
+  /// 호출부(달력 테스트 수십 개)가 아무것도 바꾸지 않고 그대로 컴파일되게
+  /// 한다. null이면 [MyScope]로 본다: 1.0.0과 똑같은 동작이다.
+  final GroupViewModel? _groupViewModel;
 
   final TaskRepository _taskRepository;
   final BoardRepository _boardRepository;
@@ -138,7 +167,9 @@ class CalendarViewModel extends ChangeNotifier {
 
   final Logger _log = Logger('CalendarViewModel');
 
-  late final StreamSubscription<List<Task>> _subscription;
+  /// 스코프가 요구하는 태스크 출처들. My는 하나, 전체는 개인 + 그룹마다
+  /// 하나다 — 왜 하나로 합칠 수 없는지는 [ScopedStreamMerger]의 머리말.
+  late final ScopedStreamMerger<Task> _taskSources;
 
   /// 히스토리 구독. late가 아니라 nullable이다 — 모드·기준일이 바뀔 때마다
   /// [_subscribeHistory]가 끊고 다시 열어야 하는데, late final은 한 번만
@@ -460,10 +491,14 @@ class CalendarViewModel extends ChangeNotifier {
     // 손으로 끊는다 — Riverpod의 autoDispose가 하던 일이다. 흘려두면 떠난
     // 화면의 snapshots() 리스너가 계속 돌고, 로그아웃 직후 그 리스너가
     // permission-denied로 터진다.
-    _subscription.cancel();
+    // 전체 스코프에서는 태스크 구독이 여럿이다 — 일괄 정리는 merger가
+    // 맡는다.
+    _taskSources.dispose();
     // 히스토리 구독도 같은 이유로 끊는다 — 안 끊으면 떠난 화면이 지금 창의
     // 히스토리 스트림을 계속 흘려받는다.
     _historySubscription?.cancel();
+    // 그룹 선택 리스너도 뗀다 — `_periodScope`와 같은 이유다.
+    _groupViewModel?.removeListener(_onGroupChanged);
     // 전역 스코프 리스너도 뗀다 — 이 ViewModel보다 오래 사는
     // ChangeNotifier에 매달아 둔 것이므로, 떼지 않으면 다음 스코프 변경이
     // 떠난 화면의 콜백을 또 부른다.
@@ -533,10 +568,27 @@ class CalendarViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _onTasks(List<Task> tasks) {
+  /// 태스크 출처들의 합친 결과가 바뀌었다.
+  void _onTaskSourcesChanged() {
     if (_disposed) return;
-    _tasks = tasks;
+    _tasks = _taskSources.items;
     _notify();
+  }
+
+  /// 그룹 선택이 바뀌었다 — 태스크 출처를 다시 맞춘다.
+  void _onGroupChanged() => _syncTaskSources();
+
+  /// 지금 스코프에 맞게 태스크 구독 집합을 맞춘다.
+  ///
+  /// `_groupViewModel`이 null이면 개인 전용이다 — 1.0.0과 같은 동작이고,
+  /// 그룹 쿼리는 한 번도 열리지 않는다.
+  void _syncTaskSources() {
+    final group = _groupViewModel;
+    _taskSources.sync(
+      group?.scope ?? const MyScope(),
+      group?.myGroups ?? const [],
+      group?.myRole,
+    );
   }
 
   /// 스트림 실패는 로그만 남기고 마지막 목록을 유지한다.
@@ -544,8 +596,12 @@ class CalendarViewModel extends ChangeNotifier {
   /// 명령의 실패와 섞지 않는다 — 뷰의 오류 표시는 [load]의 결과를 보고,
   /// 재시도도 [load]가 받는다. 스트림이 회복하면 다음 이벤트로 알아서
   /// 되돌아온다.
-  void _onStreamError(Object error, StackTrace stackTrace) {
-    _log.warning('task stream failed for owner $_ownerId', error, stackTrace);
+  void _onStreamError(String sourceKey, Object error, StackTrace stackTrace) {
+    _log.warning(
+      'task stream failed (source=$sourceKey, owner=$_ownerId)',
+      error,
+      stackTrace,
+    );
   }
 
   Future<Result<void>> _load() async {

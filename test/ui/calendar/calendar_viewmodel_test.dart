@@ -15,6 +15,8 @@ import 'package:kanban_board/domain/models/board/board.dart';
 import 'package:kanban_board/domain/models/calendar/calendar_entry.dart';
 import 'package:kanban_board/domain/models/filter/period_scope.dart';
 import 'package:kanban_board/domain/models/filter/board_filter.dart';
+import 'package:kanban_board/domain/models/group/board_scope.dart';
+import 'package:kanban_board/domain/models/group/group.dart';
 import 'package:kanban_board/domain/models/group/group_role.dart';
 import 'package:kanban_board/domain/models/history/task_history.dart';
 import 'package:kanban_board/domain/models/task/recurrence.dart';
@@ -26,6 +28,7 @@ import 'package:kanban_board/domain/use_cases/calendar/year_density_use_case.dar
 import 'package:kanban_board/domain/use_cases/task/visible_tasks_use_case.dart';
 import 'package:kanban_board/ui/calendar/view_models/calendar_viewmodel.dart';
 import 'package:kanban_board/ui/core/themes/board_color.dart';
+import 'package:kanban_board/ui/group/view_models/group_viewmodel.dart';
 import 'package:kanban_board/ui/settings/view_models/period_scope_viewmodel.dart';
 import 'package:kanban_board/utils/result.dart';
 
@@ -33,6 +36,7 @@ import '../../data/repositories/board_repository_test.dart'
     show InMemoryBoardRepository;
 import '../../data/repositories/task_repository_test.dart'
     show InMemoryTaskRepository;
+import '../board_list/board_list_viewmodel_test.dart' show FakeGroupViewModel;
 import '../../data/repositories/settings_repository_test.dart'
     show InMemorySettingsRepository;
 
@@ -51,12 +55,39 @@ class _ControlledTaskRepository extends InMemoryTaskRepository {
   final StreamController<List<Task>> allTasks =
       StreamController<List<Task>>.broadcast();
 
+  /// 그룹마다 다른 스트림. 전체(All) 스코프는 개인 1 + 그룹 N개를 동시에
+  /// 구독하므로, 각 그룹이 독립된 스트림이어야 합치기가 실제로 검증된다.
+  final Map<String, StreamController<List<Task>>> groupTasks = {};
+
+  /// 그룹 쿼리를 몇 번 열었는가. "My에서는 그룹 쿼리를 아예 열지 않는다"를
+  /// 보는 데 쓴다 — 열어 놓고 결과가 비는 것과는 전혀 다른 이야기다.
+  int groupWatchCount = 0;
+
+  StreamController<List<Task>> groupTasksFor(String groupId) =>
+      groupTasks.putIfAbsent(
+        groupId,
+        () => StreamController<List<Task>>.broadcast(),
+      );
+
   @override
   Stream<List<Task>> watchAll({required String ownerId}) => allTasks.stream;
 
   @override
+  Stream<List<Task>> watchGroupTasks({
+    required String groupId,
+    required GroupRole myRole,
+    String? boardId,
+  }) {
+    groupWatchCount++;
+    return groupTasksFor(groupId).stream;
+  }
+
+  @override
   void dispose() {
     allTasks.close();
+    for (final c in groupTasks.values) {
+      c.close();
+    }
     super.dispose();
   }
 }
@@ -190,6 +221,7 @@ void main() {
     TaskRepository? taskRepository,
     TaskHistoryRepository? taskHistoryRepository,
     PeriodScopeViewModel? periodScopeViewModel,
+    GroupViewModel? groupViewModel,
   }) =>
       CalendarViewModel(
         taskRepository: taskRepository ?? tasks,
@@ -201,6 +233,7 @@ void main() {
         visibleTasksUseCase: const VisibleTasksUseCase(),
         periodScopeViewModel: periodScopeViewModel ?? periodScope,
         ownerId: ownerId,
+        groupViewModel: groupViewModel,
       );
 
   setUp(() {
@@ -1079,6 +1112,111 @@ void main() {
       expect(periodScope.scope.anchor, DateTime(2026, 9, 1), reason: '시각 성분은 버린다');
       expect(viewModel.mode, PeriodUnit.month);
       expect(viewModel.anchor, DateTime(2026, 9, 1));
+    });
+  });
+
+  // 전체(All) 스코프 — 달력이 그룹 태스크도 함께 본다.
+  //
+  // 1.1.0 설계는 "달력은 개인 전용"으로 못 박았었다. 전체가 달력까지
+  // 덮기로 하면서 그 결정을 되돌렸다 — 저장소에는 그룹 메서드가 이미
+  // 있었고 달력만 쓰지 않고 있었다.
+  group('전체 스코프', () {
+    late _ControlledTaskRepository repo;
+
+    Group g(String id, GroupRole role) => Group(
+          id: id,
+          name: id,
+          ownerId: ownerId,
+          createdAt: DateTime(2026, 1, 1),
+          role: role,
+        );
+
+    setUp(() => repo = _ControlledTaskRepository());
+    tearDown(() => repo.dispose());
+
+    test('개인 태스크와 그룹 태스크가 함께 보인다', () async {
+      final group = FakeGroupViewModel()
+        ..pushGroups([g('g1', GroupRole.editor)])
+        ..pushScope(const AllScope());
+      addTearDown(group.dispose);
+
+      final viewModel =
+          buildViewModel(taskRepository: repo, groupViewModel: group);
+      addTearDown(viewModel.dispose);
+      await pumpEventQueue();
+
+      repo.allTasks.add([task(id: '개인')]);
+      repo.groupTasksFor('g1').add([task(id: '팀')]);
+      await pumpEventQueue();
+
+      expect(viewModel.tasks.map((t) => t.id), containsAll(['개인', '팀']));
+    });
+
+    test('My에서는 그룹 쿼리를 아예 열지 않는다 — 1.0.0과 같은 동작', () async {
+      final group = FakeGroupViewModel()
+        ..pushGroups([g('g1', GroupRole.editor)]);
+      addTearDown(group.dispose);
+
+      final viewModel =
+          buildViewModel(taskRepository: repo, groupViewModel: group);
+      addTearDown(viewModel.dispose);
+      await pumpEventQueue();
+
+      expect(repo.groupWatchCount, 0,
+          reason: '열어 놓고 결과가 비는 것과 아예 열지 않는 것은 다르다 — '
+              '그룹 쿼리 하나가 읽기 비용이다');
+    });
+
+    test('groupViewModel이 없으면 개인 전용이다 — 기존 호출부가 그대로 돈다',
+        () async {
+      final viewModel = buildViewModel(taskRepository: repo);
+      addTearDown(viewModel.dispose);
+      await pumpEventQueue();
+
+      repo.allTasks.add([task(id: '개인')]);
+      await pumpEventQueue();
+
+      expect(repo.groupWatchCount, 0);
+      expect(viewModel.tasks.map((t) => t.id), ['개인']);
+    });
+
+    test('스코프를 My로 좁히면 그룹 태스크가 사라진다', () async {
+      final group = FakeGroupViewModel()
+        ..pushGroups([g('g1', GroupRole.editor)])
+        ..pushScope(const AllScope());
+      addTearDown(group.dispose);
+
+      final viewModel =
+          buildViewModel(taskRepository: repo, groupViewModel: group);
+      addTearDown(viewModel.dispose);
+      await pumpEventQueue();
+      repo.allTasks.add([task(id: '개인')]);
+      repo.groupTasksFor('g1').add([task(id: '팀')]);
+      await pumpEventQueue();
+      expect(viewModel.tasks.length, 2, reason: '비공허성 — 정말로 섞여 있었다');
+
+      group.pushScope(const MyScope());
+      await pumpEventQueue();
+
+      expect(viewModel.tasks.map((t) => t.id), ['개인']);
+      expect(repo.groupTasksFor('g1').hasListener, isFalse);
+    });
+
+    test('dispose는 그룹 태스크 구독까지 끊는다', () async {
+      final group = FakeGroupViewModel()
+        ..pushGroups([g('g1', GroupRole.editor)])
+        ..pushScope(const AllScope());
+      addTearDown(group.dispose);
+
+      final viewModel =
+          buildViewModel(taskRepository: repo, groupViewModel: group);
+      await pumpEventQueue();
+      expect(repo.groupTasksFor('g1').hasListener, isTrue);
+
+      viewModel.dispose();
+
+      expect(repo.allTasks.hasListener, isFalse);
+      expect(repo.groupTasksFor('g1').hasListener, isFalse);
     });
   });
 }
